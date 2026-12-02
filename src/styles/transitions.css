@@ -523,12 +523,3 @@
   .phase-banner,
   .night-skill-overlay { animation: none; }
 }
-
-/* Deferred particle field eases in instead of popping on. */
-#tsparticles canvas {
-  animation: particleFieldIn 1.4s ease-out;
-}
-@keyframes particleFieldIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
