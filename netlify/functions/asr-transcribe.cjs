@@ -11,6 +11,19 @@
 // The `qwen-audio-3.1-asr-flash-message` / `-streaming` models are WebSocket
 // real-time models. This function is a single-shot HTTP proxy, so it uses the
 // non-realtime Qwen3-ASR-Flash sibling with the same `input_audio` contract.
+const {
+  resolveAllowedOrigin,
+  clientIpFromHeaders,
+  getSessionSecret,
+  isProductionRuntime,
+  verifySessionToken,
+  checkRateLimit,
+  getDailySpend,
+  adjustDailySpend,
+  incrementDailyTelemetry,
+  resetGuardMemory,
+} = require('./_shared/guardStore.cjs');
+
 const MODEL = 'qwen3-asr-flash';
 // OpenAI-compatible Qwen ASR endpoint (single-shot request, `messages` input).
 const ASR_ENDPOINT = 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
@@ -19,7 +32,18 @@ const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
 const MAX_DURATION_MS = 60_000;
 const LANGUAGES = ['en-US', 'zh-CN'];
+const ASR_BURST_LIMIT = 40;
+const ASR_BURST_WINDOW_MS = 10 * 60 * 1000;
+const ASR_DAILY_IP_LIMIT = 120;
+const ASR_DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const ASR_COST_PER_CHUNK_USD = 0.0005;
+const DEFAULT_ASR_DAILY_BUDGET_USD = 1.00;
 const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+
+const asrDailyBudget = () => {
+  const raw = Number(process.env.ASR_DAILY_BUDGET_USD);
+  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_ASR_DAILY_BUDGET_USD;
+};
 
 const jsonResponse = (statusCode, payload) => ({
   statusCode,
@@ -33,9 +57,14 @@ const header = (event, name) =>
   Object.entries(event.headers || {}).find(([key]) => key.toLowerCase() === name)?.[1] || '';
 
 // Only the site's own pages may call this function (same-origin browser POST).
+// When ALLOWED_ORIGIN is configured, the Origin must also be allowlisted.
 function isSameOrigin(event) {
   const origin = header(event, 'origin');
   if (!origin) return false;
+  if (process.env.ALLOWED_ORIGIN) {
+    const allowed = resolveAllowedOrigin(event.headers);
+    if (!allowed || allowed !== origin) return false;
+  }
   try {
     const target = new URL(event.rawUrl);
     if (!['http:', 'https:'].includes(target.protocol)) return false;
@@ -172,14 +201,65 @@ exports.handler = async (event = {}) => {
   const key = process.env.QWEN_API_KEY;
   if (!key) return errorResponse(503, 'ASR_NOT_CONFIGURED');
 
+  // Enforce short-lived HMAC session token whenever configured (mandatory in production).
+  const secretConfigured = Boolean(getSessionSecret());
+  if (isProductionRuntime() && !secretConfigured) {
+    return errorResponse(503, 'ASR_NOT_CONFIGURED');
+  }
+  let sessionId = '';
+  if (secretConfigured) {
+    const sessionToken = header(event, 'x-session-token');
+    const verified = verifySessionToken(sessionToken);
+    if (!verified) return errorResponse(401, 'SESSION_TOKEN_REQUIRED');
+    sessionId = verified.sid;
+  }
+
   const request = parseRequest(event);
   if (!request || Number.isInteger(request.statusCode)) {
     return errorResponse(request.statusCode, request.code);
   }
 
+  const ip = clientIpFromHeaders(event.headers);
+  const rateId = sessionId ? `${ip}:${sessionId}` : ip;
+  const burstLimit = await checkRateLimit({
+    scope: 'asr-burst',
+    identifier: rateId,
+    limit: ASR_BURST_LIMIT,
+    windowMs: ASR_BURST_WINDOW_MS,
+    lambdaEvent: event,
+  });
+  if (!burstLimit.allowed) {
+    void incrementDailyTelemetry({ counters: { asr_rate_limited: 1 }, lambdaEvent: event });
+    return errorResponse(429, 'ASR_RATE_LIMITED');
+  }
+  const dailyIp = await checkRateLimit({
+    scope: 'asr-daily-ip',
+    identifier: ip,
+    limit: ASR_DAILY_IP_LIMIT,
+    windowMs: ASR_DAY_WINDOW_MS,
+    lambdaEvent: event,
+  });
+  if (!dailyIp.allowed) {
+    void incrementDailyTelemetry({ counters: { asr_rate_limited: 1 }, lambdaEvent: event });
+    return errorResponse(429, 'ASR_RATE_LIMITED');
+  }
+
+  const spent = await getDailySpend({ scope: 'asr', lambdaEvent: event });
+  if (spent + ASR_COST_PER_CHUNK_USD > asrDailyBudget()) {
+    void incrementDailyTelemetry({ counters: { asr_budget_exceeded: 1 }, lambdaEvent: event });
+    return errorResponse(503, 'ASR_BUDGET_EXCEEDED');
+  }
+
   try {
-    return await transcribe(request, key);
+    await adjustDailySpend({ scope: 'asr', deltaUsd: ASR_COST_PER_CHUNK_USD, lambdaEvent: event });
+    const result = await transcribe(request, key);
+    void incrementDailyTelemetry({
+      counters: result.statusCode === 200 ? { asr_calls: 1, asr_success: 1 } : { asr_calls: 1, asr_failures: 1 },
+      lambdaEvent: event,
+    });
+    return result;
   } catch (error) {
+    void incrementDailyTelemetry({ counters: { asr_calls: 1, asr_failures: 1 }, lambdaEvent: event });
     logAsrEvent(isTimeout(error) ? 'asr_timeout' : 'asr_unavailable', request, null);
     return errorResponse(502, 'ASR_UNAVAILABLE');
   }
@@ -190,3 +270,4 @@ exports.ASR_ENDPOINT = ASR_ENDPOINT;
 exports.ASR_TIMEOUT_MS = ASR_TIMEOUT_MS;
 exports.MAX_AUDIO_BYTES = MAX_AUDIO_BYTES;
 exports.parseRequest = parseRequest;
+exports.resetAsrGuardState = resetGuardMemory;

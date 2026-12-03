@@ -6,6 +6,7 @@
  * provider key — the function reads it from the server environment.
  */
 import type { DisplayLanguage } from '../i18n';
+import { getSessionToken } from './sessionToken';
 
 export type SttLanguage = 'en-US' | 'zh-CN';
 
@@ -182,7 +183,12 @@ export const splitWavIntoChunks = (bytes: Uint8Array): WavChunk[] | null => {
   return chunks;
 };
 
-/** Joins overlapping chunk transcripts, removing a duplicated word suffix/prefix. */
+const hasCjk = (text: string): boolean => /[\u3400-\u9fff]/.test(text);
+
+/**
+ * Joins overlapping chunk transcripts, removing duplicated suffix/prefix text
+ * for both whitespace-delimited English and character-level CJK transcripts.
+ */
 export const mergeTranscripts = (texts: string[]): string => {
   let merged = '';
   for (const raw of texts) {
@@ -190,6 +196,21 @@ export const mergeTranscripts = (texts: string[]): string => {
     if (!next) continue;
     if (!merged) {
       merged = next;
+      continue;
+    }
+    if (hasCjk(merged) && hasCjk(next)) {
+      const stripTail = merged.replace(/[，。！？、；：,\.!?;:\s]+$/u, '');
+      const stripHead = next.replace(/^[，。！？、；：,\.!?;:\s]+/u, '');
+      const maxOverlap = Math.min(stripTail.length, stripHead.length, 8);
+      let charOverlap = 0;
+      for (let len = maxOverlap; len >= 1; len -= 1) {
+        if (stripTail.slice(-len) === stripHead.slice(0, len)) {
+          charOverlap = len;
+          break;
+        }
+      }
+      const remainder = stripHead.slice(charOverlap);
+      if (remainder) merged = `${stripTail}${remainder}`;
       continue;
     }
     const previousWords = merged.split(/\s+/);
@@ -241,11 +262,15 @@ export const createCloudTranscribe = ({
       durationMs: clampDurationMs(durationMs),
     });
 
+    const sessionToken = await getSessionToken();
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (sessionToken) headers['X-Session-Token'] = sessionToken;
+
     let response: Response;
     try {
       response = await fetchImpl(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body,
         signal: controller.signal,
       });

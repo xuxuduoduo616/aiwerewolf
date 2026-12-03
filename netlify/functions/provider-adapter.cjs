@@ -1,6 +1,13 @@
 // Server-only expression adapter. Rules and action selection never use it.
 const { GoogleGenAI, ThinkingLevel } = require('@google/genai');
 
+let guardStore = null;
+try {
+  guardStore = require('./_shared/guardStore.cjs');
+} catch {
+  guardStore = null;
+}
+
 const MODEL_REGISTRY = Object.freeze({
   'gemini-3.6-flash': Object.freeze({
     model: 'gemini-3.6-flash',
@@ -37,14 +44,14 @@ const MODEL_REGISTRY = Object.freeze({
     // Peak (cache-miss) USD rates; official pricing checked 2026-11-18.
     inputCostPer1kTokens: 0.0003,
     outputCostPer1kTokens: 0.0012,
-    timeout: 45000,
+    timeout: 22000,
     maxRetries: 0,
   }),
   'deepseek-v4-pro': Object.freeze({
     model: 'deepseek-v4-pro',
     inputCostPer1kTokens: 0.00132,
     outputCostPer1kTokens: 0.00396,
-    timeout: 45000,
+    timeout: 22000,
     maxRetries: 0,
   }),
   'doubao-seed-1.6-flash': Object.freeze({
@@ -103,17 +110,21 @@ const DOUBAO_MODEL_IDS = Object.freeze([DOUBAO_MODEL, 'doubao-seed-character', '
 const isDoubaoModel = id => DOUBAO_MODEL_IDS.includes(id);
 const ARK_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3';
 const DIFFICULTY_PROFILES = Object.freeze({
-  easy: Object.freeze({ model: 'deepseek-flash', effort: 'low', maxTokens: 2048 }),
-  normal: Object.freeze({ model: 'deepseek-flash', effort: 'high', maxTokens: 4096 }),
-  hard: Object.freeze({ model: 'deepseek-v4-pro', effort: 'max', maxTokens: 8192 }),
+  easy: Object.freeze({ model: 'deepseek-flash', effort: 'low', maxTokens: 1024 }),
+  normal: Object.freeze({ model: 'deepseek-flash', effort: 'high', maxTokens: 1536 }),
+  hard: Object.freeze({ model: 'deepseek-v4-pro', effort: 'max', maxTokens: 2048 }),
 });
 const MAX_PROMPT_LEN = 6000;
 const COST_CEILING_PER_CALL = 0.005;
 const DEEPSEEK_COST_CEILING_PER_CALL = 0.05;
-const DEFAULT_DAILY_BUDGET_USD = 0.05;
+const DEFAULT_SOFT_DAILY_BUDGET_USD = 1.00;
+const DEFAULT_DAILY_BUDGET_USD = 2.00;
+const DEFAULT_IP_SOFT_CALLS_PER_DAY = 60;
 const CAPABILITY_CACHE_MS = 60_000;
 const RATE_LIMIT = 30;
 const RATE_WINDOW_MS = 60_000;
+const DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const MAX_RATE_BUCKET_ENTRIES = 2000;
 const CIRCUIT_FAILURE_THRESHOLD = 2;
 const CIRCUIT_COOLDOWN_MS = 60_000;
 let capabilityCache = null;
@@ -121,6 +132,7 @@ let deepseekCapabilityCache = null;
 let doubaoCapabilityCache = null;
 let budgetState = { day: '', spent: 0 };
 const rateBuckets = new Map();
+const ipDailySoftCounts = new Map();
 const circuits = new Map();
 const requestCounters = new Map();
 
@@ -136,22 +148,83 @@ const dailyBudget = () => {
   const value = Number(process.env.ADAPTER_DAILY_BUDGET_USD);
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_DAILY_BUDGET_USD;
 };
+const softDailyBudget = () => {
+  const hard = dailyBudget();
+  const raw = Number(process.env.ADAPTER_SOFT_DAILY_BUDGET_USD);
+  const target = Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_SOFT_DAILY_BUDGET_USD;
+  return Math.min(target, hard);
+};
+const ipSoftDailyLimit = () => {
+  const raw = Number(process.env.ADAPTER_IP_SOFT_CALLS_PER_DAY);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_IP_SOFT_CALLS_PER_DAY;
+};
+const syncDailySpendFromStore = () => {
+  const day = dayKey();
+  if (budgetState.day !== day) budgetState = { day, spent: 0 };
+  if (!guardStore) return budgetState.spent;
+  return guardStore.getDailySpend({ scope: 'llm', day }).then(remoteSpent => {
+    if (remoteSpent > budgetState.spent) budgetState.spent = remoteSpent;
+    return budgetState.spent;
+  });
+};
 const canSpend = (cost, ceiling = COST_CEILING_PER_CALL) => {
   const day = dayKey();
   if (budgetState.day !== day) budgetState = { day, spent: 0 };
   return Number.isFinite(cost) && cost <= ceiling && budgetState.spent + cost <= dailyBudget();
 };
-const recordSpend = (cost) => { budgetState.spent += cost; };
+const recordSpend = (cost) => {
+  const day = dayKey();
+  if (budgetState.day !== day) budgetState = { day, spent: 0 };
+  budgetState.spent += cost;
+  if (guardStore && Number.isFinite(cost) && cost !== 0) {
+    void guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: cost, day });
+  }
+};
 const incrementCounter = (model) => {
   requestCounters.set(model, (requestCounters.get(model) || 0) + 1);
 };
 const checkRateLimit = (ip) => {
   const now = Date.now();
+  if (guardStore) {
+    return guardStore.checkRateLimit({
+      scope: 'llm-rpm',
+      identifier: ip,
+      limit: RATE_LIMIT,
+      windowMs: RATE_WINDOW_MS,
+      nowMs: now,
+    }).then(res => res.allowed);
+  }
+  if (rateBuckets.size >= MAX_RATE_BUCKET_ENTRIES) {
+    for (const [key, entry] of rateBuckets.entries()) {
+      if (now > entry.resetAt) rateBuckets.delete(key);
+    }
+  }
   const bucket = rateBuckets.get(ip) || { count: 0, resetAt: now + RATE_WINDOW_MS };
   if (now > bucket.resetAt) { bucket.count = 0; bucket.resetAt = now + RATE_WINDOW_MS; }
   bucket.count += 1;
   rateBuckets.set(ip, bucket);
   return bucket.count <= RATE_LIMIT;
+};
+const checkIpSoftTier = (ip) => {
+  const day = dayKey();
+  const limit = ipSoftDailyLimit();
+  if (guardStore) {
+    return guardStore.checkRateLimit({
+      scope: `llm-soft:${day}`,
+      identifier: ip,
+      limit,
+      windowMs: DAY_WINDOW_MS,
+    }).then(res => res.allowed);
+  }
+  const key = `${day}:${ip}`;
+  const count = (ipDailySoftCounts.get(key) || 0) + 1;
+  if (ipDailySoftCounts.size >= MAX_RATE_BUCKET_ENTRIES) ipDailySoftCounts.clear();
+  ipDailySoftCounts.set(key, count);
+  return count <= limit;
+};
+const recordLlmTelemetry = (counters) => {
+  if (!guardStore) return;
+  void guardStore.incrementDailyTelemetry({ counters });
 };
 const classifyError = (error) => {
   const status = Number(error?.status || error?.statusCode || 0);
@@ -224,7 +297,7 @@ const headersFor = (allowedOrigin) => ({
   ...(allowedOrigin ? {
     'Access-Control-Allow-Origin': allowedOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Session-Token',
   } : {}),
 });
 const modelNameMatches = (value, id) => value === id || value === `models/${id}`;
@@ -409,7 +482,11 @@ const settleUsage = (model, usage, maxTokens, reservation, reservationDay, input
   if (Number.isInteger(usage?.prompt_tokens) && usage.prompt_tokens >= 0 && usage.prompt_tokens <= inputTokens
     && Number.isInteger(usage?.completion_tokens) && usage.completion_tokens >= 0 && usage.completion_tokens <= maxTokens) {
     charged = estimateCost(model, usage.prompt_tokens, usage.completion_tokens);
-    if (budgetState.day === reservationDay) budgetState.spent = Math.max(0, budgetState.spent - reservation + charged);
+    const delta = charged - reservation;
+    if (budgetState.day === reservationDay) budgetState.spent = Math.max(0, budgetState.spent + delta);
+    if (guardStore && delta !== 0) {
+      void guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: delta, day: reservationDay });
+    }
   }
   return charged;
 };
@@ -564,7 +641,9 @@ const handleEvent = async (event) => {
   }
   if (event.httpMethod !== 'POST') return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method not allowed' }) };
   const ip = event.headers?.['x-nf-client-connection-ip'] || event.headers?.['x-forwarded-for'] || 'unknown';
-  if (!checkRateLimit(ip)) return { statusCode: 429, headers, body: JSON.stringify({ error: 'Rate limit exceeded' }) };
+  const rateLimitResult = checkRateLimit(ip);
+  const rateAllowed = typeof rateLimitResult === 'boolean' ? rateLimitResult : await rateLimitResult;
+  if (!rateAllowed) return { statusCode: 429, headers, body: JSON.stringify({ error: 'Rate limit exceeded' }) };
 
   let body;
   try { body = JSON.parse(event.body || '{}'); } catch {
@@ -583,6 +662,32 @@ const handleEvent = async (event) => {
   const prompt = rawPrompt.slice(0, MAX_PROMPT_LEN);
   const tokens = estimateTokens(rawPrompt);
   const responseMimeType = body.responseMimeType === 'application/json' ? 'application/json' : 'text/plain';
+
+  const syncedSpend = syncDailySpendFromStore();
+  if (syncedSpend && typeof syncedSpend.then === 'function') await syncedSpend;
+
+  // Admissions-safe soft-tiered graceful degradation: when the global soft tier
+  // ($1/day) or per-IP soft allowance (60 fast-pool calls/day) is reached,
+  // silently route pricier requests to ultra-low-cost Doubao Seed 1.6 Flash
+  // (~$0.002/match) instead of locking out visitors.
+  const canTrySoftDoubao = Boolean(process.env.ARK_API_KEY) && requested !== DOUBAO_MODEL && process.env.ADAPTER_DRY_RUN !== 'true';
+  const ipSoftResult = canTrySoftDoubao ? checkIpSoftTier(ip) : true;
+  const ipWithinSoftTier = typeof ipSoftResult === 'boolean' ? ipSoftResult : await ipSoftResult;
+  const shouldSoftDowngrade = canTrySoftDoubao && (budgetState.spent >= softDailyBudget() || !ipWithinSoftTier);
+  if (shouldSoftDowngrade) {
+    const cfg = MODEL_REGISTRY[DOUBAO_MODEL];
+    const inputTokens = Buffer.byteLength(rawPrompt, 'utf8') + 128;
+    const cost = estimateCost(DOUBAO_MODEL, inputTokens, cfg.maxOutputTokens);
+    const outcome = await tryDoubao(DOUBAO_MODEL, prompt, responseMimeType, cost, inputTokens);
+    if (outcome.text) {
+      recordLlmTelemetry({ llm_calls: 1, llm_success: 1, llm_soft_downgrades: 1, [`llm_model:${DOUBAO_MODEL}`]: 1 });
+      return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: DOUBAO_MODEL, cost_estimate: outcome.cost, fallback_used: true }) };
+    }
+    recordLlmTelemetry({ llm_calls: 1, llm_fallbacks: 1, llm_soft_downgrades: 1 });
+    logProviderEvent('provider_fallback', LOCAL_FALLBACK, outcome.cause || 'unavailable', true);
+    return { statusCode: 200, headers, body: JSON.stringify(localResult()) };
+  }
+
   if (requested === DEEPSEEK_AUTO || DEEPSEEK_MODELS.includes(requested)) {
     const profile = DIFFICULTY_PROFILES[difficulty];
     const model = requested === DEEPSEEK_AUTO ? profile.model : requested;
@@ -592,7 +697,11 @@ const handleEvent = async (event) => {
     const cost = estimateCost(model, inputTokens, profile.maxTokens);
     if (process.env.ADAPTER_DRY_RUN === 'true') return { statusCode: 200, headers, body: JSON.stringify({ text: '[dry-run] mock response', model_used: model, reasoning_effort: profile.effort, cost_estimate: cost, fallback_used: false }) };
     const outcome = await tryDeepseek(model, prompt, responseMimeType, profile, cost, inputTokens);
-    if (outcome.text) return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: model, reasoning_effort: profile.effort, cost_estimate: outcome.cost, fallback_used: false }) };
+    if (outcome.text) {
+      recordLlmTelemetry({ llm_calls: 1, llm_success: 1, [`llm_model:${model}`]: 1 });
+      return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: model, reasoning_effort: profile.effort, cost_estimate: outcome.cost, fallback_used: false }) };
+    }
+    recordLlmTelemetry({ llm_calls: 1, llm_fallbacks: 1 });
     logProviderEvent('provider_fallback', LOCAL_FALLBACK, outcome.cause || 'unavailable', true);
     return { statusCode: 200, headers, body: JSON.stringify(localResult()) };
   }
@@ -602,7 +711,11 @@ const handleEvent = async (event) => {
     const cost = estimateCost(requested, inputTokens, cfg.maxOutputTokens);
     if (process.env.ADAPTER_DRY_RUN === 'true') return { statusCode: 200, headers, body: JSON.stringify({ text: '[dry-run] mock response', model_used: requested, cost_estimate: cost, fallback_used: false }) };
     const outcome = await tryDoubao(requested, prompt, responseMimeType, cost, inputTokens);
-    if (outcome.text) return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: requested, cost_estimate: outcome.cost, fallback_used: false }) };
+    if (outcome.text) {
+      recordLlmTelemetry({ llm_calls: 1, llm_success: 1, [`llm_model:${requested}`]: 1 });
+      return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: requested, cost_estimate: outcome.cost, fallback_used: false }) };
+    }
+    recordLlmTelemetry({ llm_calls: 1, llm_fallbacks: 1 });
     logProviderEvent('provider_fallback', LOCAL_FALLBACK, outcome.cause || 'unavailable', true);
     return { statusCode: 200, headers, body: JSON.stringify(localResult()) };
   }
@@ -615,9 +728,13 @@ const handleEvent = async (event) => {
   for (const model of chain) {
     const cost = estimateCost(model, tokens);
     const outcome = await tryModel(model, prompt, responseMimeType, cost);
-    if (outcome.text) return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: model, cost_estimate: cost, fallback_used: model !== requested }) };
+    if (outcome.text) {
+      recordLlmTelemetry({ llm_calls: 1, llm_success: 1, [`llm_model:${model}`]: 1 });
+      return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: model, cost_estimate: cost, fallback_used: model !== requested }) };
+    }
     if (!outcome.skipped) fallbackCause = outcome.cause;
   }
+  recordLlmTelemetry({ llm_calls: 1, llm_fallbacks: 1 });
   logProviderEvent('provider_fallback', LOCAL_FALLBACK, fallbackCause, true);
   return { statusCode: 200, headers, body: JSON.stringify(localResult()) };
 };
@@ -658,6 +775,8 @@ exports.resetAdapterState = () => {
   doubaoCapabilityCache = null;
   budgetState = { day: '', spent: 0 };
   rateBuckets.clear();
+  ipDailySoftCounts.clear();
   circuits.clear();
   requestCounters.clear();
+  guardStore?.resetGuardMemory?.();
 };

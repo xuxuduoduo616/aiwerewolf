@@ -170,8 +170,9 @@ describe('generateAIDialogue — LLM layer language threading', () => {
 
     expect(result.en).toBe(en);
     const [systemPrompt, userPrompt] = mockLLM.mock.calls[0];
-    expect(userPrompt).toContain('full daytime speech in ENGLISH');
-    expect(systemPrompt).not.toContain('狼人杀高手');
+    expect(userPrompt).toContain('daytime speech in ENGLISH');
+    expect(systemPrompt).toContain('Jianghu character voice');
+    expect(systemPrompt).not.toContain('狼人杀对局');
   });
 
   it('EN mode rejects a short stub in en and falls to the next layer', async () => {
@@ -185,29 +186,35 @@ describe('generateAIDialogue — LLM layer language threading', () => {
     expect(hasCJK(result.en)).toBe(false);
   });
 
-  it('explicit zh keeps today\'s Chinese prompt and isChinese acceptance', async () => {
+  it('explicit zh keeps Chinese Jianghu prompt and isChinese acceptance', async () => {
     const players = makeBoard();
-    const zh = '我站好人视角，三号的发言前后矛盾，今天建议大家重点盘三号的逻辑，票型也要跟上。';
+    const zh = '老夫观之，三号的发言前后矛盾，今天建议大家重点盘三号的逻辑，票型也要跟上。';
     mockLLM.mockResolvedValue({ zh, en: 'short summary' });
 
     const result = await dialogue(players[7], players, 'zh');
 
     expect(result.zh).toBe(zh);
     const [systemPrompt, userPrompt] = mockLLM.mock.calls[0];
-    expect(systemPrompt).toContain('你是一名狼人杀高手');
-    expect(userPrompt).toContain('请输出一段白天发言（80-180中文字符，必须提到具体玩家编号）');
+    expect(systemPrompt).toContain('水墨江湖村庄');
+    expect(systemPrompt).toContain('江湖人物口吻');
+    expect(userPrompt).toContain('45-95中文字符');
   });
 });
 
 describe('generateAIDialogue — library layer', () => {
-  it('EN mode asks the library for English and appends an English mention', async () => {
+  it('EN mode asks the library for English with archetype and target, appending mention if needed', async () => {
     const players = makeBoard();
     const libText = 'I want to hear more from the quiet seats before we vote anyone out today.';
     mockPickSpeech.mockResolvedValue(libText);
 
     const result = await dialogue(players[7], players, 'en');
 
-    expect(mockPickSpeech).toHaveBeenCalledWith(Role.VILLAGER, [], 1, { language: 'en' });
+    expect(mockPickSpeech).toHaveBeenCalledWith(
+      Role.VILLAGER,
+      expect.any(Array),
+      1,
+      expect.objectContaining({ language: 'en', archetypeId: expect.any(String) }),
+    );
     expect(result.en).toContain(libText);
     expect(result.en).toMatch(/\(watching Player \d+\)/);
     expect(hasCJK(result.en)).toBe(false);
@@ -232,7 +239,12 @@ describe('generateAIDialogue — library layer', () => {
 
     const result = await dialogue(players[7], players, 'zh');
 
-    expect(mockPickSpeech).toHaveBeenCalledWith(Role.VILLAGER, [], 1, { language: 'zh' });
+    expect(mockPickSpeech).toHaveBeenCalledWith(
+      Role.VILLAGER,
+      expect.any(Array),
+      1,
+      expect.objectContaining({ language: 'zh', archetypeId: expect.any(String) }),
+    );
     expect(result.zh).toContain(libText);
     expect(result.zh).toMatch(/（关注\d+号）/);
     expect(result.en).toBe('Speaks based on game situation.');
@@ -536,8 +548,8 @@ describe('per-seat public speech persona', () => {
       expect(language === 'en' ? systemPrompt : userPrompt)
         .toContain(language === 'en' ? 'OUTPUT LANGUAGE: English only' : '中文字符');
       expect(userPrompt).toContain(id === 'brief-hesitant'
-        ? (language === 'en' ? '20-60 English words' : '30-80中文字符')
-        : (language === 'en' ? '60-160 English words' : '80-180中文字符'));
+        ? (language === 'en' ? '20-40 English words' : '30-65中文字符')
+        : (language === 'en' ? '25-55 English words' : '45-95中文字符'));
     }
   });
 
@@ -591,7 +603,7 @@ describe('per-seat public speech persona', () => {
     await dialogue(speaker, players);
 
     const prompts = mockLLM.mock.calls.map(([prompt]) => prompt);
-    expect(prompts[0]).toContain('Personality: You are the calm, controlling leader');
+    expect(prompts[0]).toContain('Delivery tone: You are the calm, controlling leader');
     expect(prompts).toEqual([prompts[0], prompts[0], prompts[0]]);
   });
 });

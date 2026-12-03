@@ -109,6 +109,24 @@
       "reason": "Speech-generation input is not rendered interface copy."
     },
     {
+      "id": "AI_JIANGHU_ARCHETYPES",
+      "path": "src/services/jianghuArchetypes.ts",
+      "symbol": "JIANGHU_ARCHETYPES",
+      "property": "zh",
+      "category": "AI_OR_PLAYER_SPEECH_OR_CHAT",
+      "provenance": "Role-agnostic Jianghu folk archetype metadata and Chinese speech prompts.",
+      "reason": "Speech-generation archetype prompts are not rendered interface chrome."
+    },
+    {
+      "id": "AI_JIANGHU_STYLE_RULE",
+      "path": "src/services/jianghuArchetypes.ts",
+      "symbol": "JIANGHU_STYLE_RULE",
+      "property": "zh",
+      "category": "AI_OR_PLAYER_SPEECH_OR_CHAT",
+      "provenance": "Chinese Jianghu style guidance injected into AI speech-generation prompts.",
+      "reason": "Speech-generation style rule is prompt input, not interface chrome."
+    },
+    {
       "id": "AI_ROSTER_PLACEHOLDERS",
       "path": "src/services/rosterGuard.ts",
       "symbol": "PLACEHOLDERS",

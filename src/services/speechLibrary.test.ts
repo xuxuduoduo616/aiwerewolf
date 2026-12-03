@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { Role } from '../types';
 import {
+  isChineseText,
   pickSpeechFromEntries,
   revealsHiddenRole,
   type SpeechEntry,
 } from './speechLibrary';
+import { parseSpeechEvidence } from '../ai/speechEvidenceParser';
 import entities from '../diagnostics/aiwolf-entities.json';
-import bodyguardPool from '../data/bodyguard_speeches.json';
-import mediumPool from '../data/medium_speeches.json';
-import possessedPool from '../data/possessed_speeches.json';
+import hunterPool from '../data/hunter_speeches.json';
+import idiotPool from '../data/idiot_speeches.json';
 import seerPool from '../data/seer_speeches.json';
 import villagerPool from '../data/villager_speeches.json';
 import werewolfPool from '../data/werewolf_speeches.json';
+import witchPool from '../data/witch_speeches.json';
 
 const entry = (text: string, overrides: Partial<SpeechEntry> = {}): SpeechEntry => ({
   text,
@@ -195,25 +197,67 @@ describe('pickSpeechFromEntries — existing behavior retained', () => {
  * known AIWolf personal names (sanitized by scripts/sanitize-speech-corpus.mjs;
  * same boundary rules as src/diagnostics/nameDetector.ts).
  */
-describe('speech corpus — sanitized pools (H1, invariant 3)', () => {
+describe('original bilingual Jianghu speech corpus — hygiene, language purity & parser alignment', () => {
   const pools: Record<string, SpeechEntry[]> = {
-    bodyguard: bodyguardPool as SpeechEntry[],
-    medium: mediumPool as SpeechEntry[],
-    possessed: possessedPool as SpeechEntry[],
+    hunter: hunterPool as SpeechEntry[],
+    idiot: idiotPool as SpeechEntry[],
     seer: seerPool as SpeechEntry[],
     villager: villagerPool as SpeechEntry[],
     werewolf: werewolfPool as SpeechEntry[],
+    witch: witchPool as SpeechEntry[],
   };
   const latinRe = new RegExp(`(?<![A-Za-z])(?:${entities.latinNames.join('|')})(?![a-z])`);
   const katakanaRe = new RegExp(`(?<![ァ-ヶー])(?:${entities.katakanaNames.join('|')})(?![ァ-ヶー])`);
+  const kanaRe = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 
-  it('contains no Agent[XX] references and no known AIWolf names in any pool', () => {
+  it('contains zero Japanese kana, zero Agent[XX] refs, zero AIWolf names, and both EN + ZH entries in every active pool', () => {
     for (const [name, pool] of Object.entries(pools)) {
-      expect(pool.length, name).toBeGreaterThan(100); // sanitization must not gut a pool
+      expect(pool.length, name).toBeGreaterThanOrEqual(60);
       const joined = pool.map(e => e.text).join('\n');
       expect(/Agent\s*\[\s*\d+\s*\]/.test(joined), `${name}: Agent ref`).toBe(false);
       expect(latinRe.test(joined), `${name}: latin AIWolf name`).toBe(false);
       expect(katakanaRe.test(joined), `${name}: katakana AIWolf name`).toBe(false);
+      expect(kanaRe.test(joined), `${name}: Japanese kana`).toBe(false);
+      const zhCount = pool.filter(e => isChineseText(e.text)).length;
+      const enCount = pool.filter(e => !isChineseText(e.text)).length;
+      expect(zhCount, `${name}: zh entries`).toBeGreaterThanOrEqual(30);
+      expect(enCount, `${name}: en entries`).toBeGreaterThanOrEqual(30);
+    }
+  });
+
+  it('rejects Japanese kanji+kana text in isChineseText', () => {
+    expect(isChineseText('老夫昨夜夜观天象，查验3号乃是狼人。')).toBe(true);
+    expect(isChineseText('あの人は私の占い師としての洞察を信じる。')).toBe(false);
+  });
+
+  it('interpolates real seat numbers cleanly and hits parseSpeechEvidence in both EN and ZH', () => {
+    const roster = [1, 2, 3, 4, 5].map(id => ({
+      id,
+      name: `Player ${id}`,
+      role: Role.VILLAGER,
+      camp: 'VILLAGE' as const,
+      isHuman: id === 1,
+      isAlive: true,
+      canVote: true,
+      isRevealed: false,
+      avatarUrl: '',
+      aiPersonality: '',
+      traits: [],
+      aiModelLabel: '',
+      publicClaims: [],
+      privateKnowledge: [],
+      suspicionMap: {},
+    }));
+    for (const lang of ['en', 'zh'] as const) {
+      const line = pickSpeechFromEntries(pools.seer, Role.SEER, ['seer_check_wolf'], 1, {
+        language: lang,
+        targetId: 3,
+        archetypeId: 'elder',
+      });
+      expect(line).not.toContain('{target}');
+      expect(line).not.toContain('{trust}');
+      const parsed = parseSpeechEvidence(line, 2, roster, { round: 1 });
+      expect(parsed.claims.some(c => c.targetId === 3 && (c.polarity === 'check-wolf' || c.polarity === 'accuse'))).toBe(true);
     }
   });
 });

@@ -1,20 +1,17 @@
 import React from 'react';
 import TabBar from './TabBar';
 
-type SubTab = 'outfits' | 'decorations' | 'runwolf' | 'scenes' | 'skins' | 'backpack';
+export type ProfileSubTab = 'outfits' | 'skins' | 'history';
 
 interface Props {
-  active: SubTab;
-  onSelect: (tab: SubTab) => void;
+  active: ProfileSubTab;
+  onSelect: (tab: ProfileSubTab) => void;
 }
 
 const TABS = [
-  { key: 'outfits' as const,     label: 'Outfits' },
-  { key: 'decorations' as const, label: 'Decor' },
-  { key: 'runwolf' as const,     label: 'Run Wolf' },
-  { key: 'scenes' as const,      label: 'Scenes' },
-  { key: 'skins' as const,       label: 'Skins' },
-  { key: 'backpack' as const,    label: 'Backpack' },
+  { key: 'outfits' as const, label: 'Outfits' },
+  { key: 'skins' as const,   label: 'Skins' },
+  { key: 'history' as const, label: 'History' },
 ];
 
 const ProfileSubTabs: React.FC<Props> = ({ active, onSelect }) => (

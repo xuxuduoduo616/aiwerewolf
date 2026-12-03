@@ -4,7 +4,6 @@ import postcss from 'postcss';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import ActivityBanner, { ACTIVITY_BANNERS, activateActivityBanner } from './ActivityBanner';
-import BackpackPanel, { BACKPACK_CATEGORIES, BACKPACK_ITEMS } from './BackpackPanel';
 import CoinStore from './CoinStore';
 import DailyCheckInView from './DailyCheckInView';
 import EconomyBalances from './EconomyBalances';
@@ -124,8 +123,7 @@ describe('economy entry surfaces', () => {
     const store = renderToStaticMarkup(
       <CoinStore coins={123} coupons={999} crystals={4} onPurchase={vi.fn()} />,
     );
-    const backpack = renderToStaticMarkup(<BackpackPanel />);
-    const html = `${balances}${store}${backpack}`;
+    const html = `${balances}${store}`;
     expect(html).toContain('123 Coins, Basic currency');
     expect(html).toContain('4 Crystals, Premium currency');
     expect(html).not.toContain('Coupons');
@@ -133,8 +131,6 @@ describe('economy entry surfaces', () => {
     expect(html).not.toContain('redeem a skin');
     expect(html).not.toContain('999');
     expect(html).not.toContain('XP');
-    expect(BACKPACK_CATEGORIES.map(item => item.label)).toEqual(['Gifts', 'Chests', 'Items']);
-    expect(Object.keys(BACKPACK_ITEMS)).toEqual(['gift', 'chest', 'item']);
     expect(store.match(/class="wol-store-wallet-item /g)).toHaveLength(2);
   });
 

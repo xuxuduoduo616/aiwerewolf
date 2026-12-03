@@ -26,12 +26,12 @@ export interface ProviderCapabilities {
   verified_models?: AIExpressionModelId[];
 }
 
-// The conservative client default is usable without a server capability proof.
+// Default Multi-AI pool excludes slow/costly deepseek-v4-pro to prevent
+// Netlify 504 timeouts and budget spikes; Pro remains selectable in Single-Model Options.
 export const MIXED_POOL_MODEL_IDS = [
   'gemini-3.6-flash',
   'gemini-3.8-flash',
   'deepseek-flash',
-  'deepseek-v4-pro',
   'doubao-seed-1.6-flash',
   'doubao-seed-character',
   'doubao-seed-2.1-lite',

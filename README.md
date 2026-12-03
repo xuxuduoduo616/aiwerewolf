@@ -1,6 +1,6 @@
-# AI Werewolf
+# AI Werewolf — Shadows of the Village
 
-AI Werewolf is a browser-based social deduction game where one human player faces strategic AI agents in complete, rules-driven Werewolf matches.
+AI Werewolf is a browser-based social deduction game built around a **deterministic rules engine**, **visibility-isolated belief tracking**, and an **ink-wash Wuxia aesthetic**, where one human player faces strategic AI agents in complete 9-player and 12-player Werewolf matches.
 
 [![Production build](https://github.com/xuxuduoduo616/aiwerewolf/actions/workflows/deploy.yml/badge.svg)](https://github.com/xuxuduoduo616/aiwerewolf/actions/workflows/deploy.yml)
 [![React](https://img.shields.io/badge/React-18-61dafb?logo=react&logoColor=white)](https://react.dev/)
@@ -29,7 +29,8 @@ The project separates game rules from generated expression. A deterministic rule
 - Post-game replay review with suspicion curves, vote reasons, and werewolf night chat
 - Client-side share card export for a finished match
 - Click-to-record voice input with editable transcription
-- Multi-AI Models matches with stable seat assignments across the verified pool (Gemini 3.6 Flash, Gemini 3.8 Flash, DeepSeek V4.1 Flash, DeepSeek V4 Pro, and Doubao Seed routes), a side-by-side Single-Model Options entry housing Gemini 2.5 Flash and discovered single models, and truthful fallback badges
+- Multi-AI Models matches with stable seat assignments across the fast verified pool (Gemini 3.6 Flash, Gemini 3.8 Flash, DeepSeek V4.1 Flash, and Doubao Seed routes), soft-tiered graceful cost degradation, a side-by-side Single-Model Options entry housing Gemini 2.5 Flash and DeepSeek V4 Pro, and truthful fallback badges
+- Six role-agnostic Jianghu folk speech archetypes (Village Elder, Cold Swordsman, Wandering Scholar, Tavern Regular, Misty Hermit, Sharp-Eyed Ranger) unified across live LLM prompts and a 100% original bilingual (EN + ZH) fallback corpus
 - Email OTP authentication, guest trial, local guest records, and player statistics
 - Responsive desktop, tablet, and mobile layouts with keyboard and safe-area support
 - English application interface with source-authored player and AI dialogue preserved
@@ -80,7 +81,7 @@ Multiplayer rooms, premium purchases, real rewards, and live payment processing 
 | Social lobby surfaces | Preview only |
 | Real-player multiplayer | Planned |
 | Payment processing | Disabled; provider integration not configured |
-| Cloud text-to-speech | Complete for eligible signed-in pilot; browser fallback remains |
+| Cloud text-to-speech | Complete; public access with session-token/rate-limit/budget guards and browser fallback |
 | Post-game replay review | Complete; local replay storage |
 | Share card export | Complete; client-side PNG |
 | Voice input | Complete; requires `QWEN_API_KEY` |
@@ -144,8 +145,6 @@ The released game is single-player with AI opponents. Social interaction and hum
 
 Bug reports and focused improvements are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull request. Security concerns should follow [SECURITY.md](SECURITY.md) rather than a public issue.
 
-## License and Data Notice
+## License
 
-This repository is currently source-available under the terms in [LICENSE](LICENSE); it is not yet released under an OSI-approved open-source license.
-
-The provenance and redistribution rights of the bundled role-specific speech corpus are still being reviewed. Do not redistribute or reuse corpus files independently. A permissive software license will be considered only after those rights are resolved or the corpus is replaced.
+This repository is currently source-available under the terms in [LICENSE](LICENSE); it is not yet released under an OSI-approved open-source license. All bundled bilingual speech fallback entries are 100% original to this project.

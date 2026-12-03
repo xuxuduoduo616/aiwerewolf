@@ -1,20 +1,26 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { CalendarDays, History } from 'lucide-react';
 import type { UseEconomyResult } from '../hooks/useEconomy';
+import type { GameRecord } from '../types';
 import OutfitsPanel from './OutfitsPanel';
-import BackpackPanel from './BackpackPanel';
 import SkinCollectionPanel from './SkinCollectionPanel';
-import ProfileSubTabs from './ProfileSubTabs';
+import RecordsPanel from './RecordsPanel';
+import ReplayReview from './ReplayReview';
+import ProfileSubTabs, { type ProfileSubTab } from './ProfileSubTabs';
 import { getTabId, getTabPanelId } from './TabBar';
 import WuxiaAvatar from './WuxiaAvatar';
 import { resolveEquippedAvatarFrame, resolveEquippedSkinProduct } from '../economy/equippedSkin';
+import { listReplays } from '../replay/replayStore';
 
-type SubTab = 'outfits' | 'decorations' | 'runwolf' | 'scenes' | 'skins' | 'backpack';
-const PROFILE_TABS: readonly SubTab[] = ['outfits', 'decorations', 'runwolf', 'scenes', 'skins', 'backpack'];
+const PROFILE_TABS: readonly ProfileSubTab[] = ['outfits', 'skins', 'history'];
 
 interface Props {
   onBack?: () => void;
   economy?: UseEconomyResult;
   onOpenStore?: () => void;
+  onOpenDailyCheckIn?: () => void;
+  records?: GameRecord[];
+  recordsError?: string;
   identityName: string;
   identityHandle: string;
   isGuest: boolean;
@@ -22,28 +28,94 @@ interface Props {
   onSignOut?: () => void;
 }
 
-const ProfileView: React.FC<Props> = ({ identityName, identityHandle, isGuest, onSignIn, onSignOut, economy, onOpenStore }) => {
-  const [subTab, setSubTab] = useState<SubTab>('outfits');
+const ProfileView: React.FC<Props> = ({
+  identityName,
+  identityHandle,
+  isGuest,
+  onSignIn,
+  onSignOut,
+  economy,
+  onOpenStore,
+  onOpenDailyCheckIn,
+  records = [],
+  recordsError,
+}) => {
+  const [subTab, setSubTab] = useState<ProfileSubTab>('outfits');
   const equippedSkin = economy ? resolveEquippedSkinProduct(economy) : null;
   const equippedFrame = economy ? resolveEquippedAvatarFrame(economy) : null;
+  const savedReplays = useMemo(() => {
+    try {
+      return listReplays();
+    } catch {
+      return [];
+    }
+  }, [subTab]);
 
   const renderPanel = () => {
     switch (subTab) {
       case 'outfits':
         return <OutfitsPanel economy={economy} onOpenStore={onOpenStore} />;
-      case 'backpack':
-        return <BackpackPanel />;
       case 'skins':
         return <SkinCollectionPanel economy={economy} onOpenStore={onOpenStore} />;
-      default:
+      case 'history':
         return (
-          <div style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            minHeight: 200, color: 'rgba(255,255,255,0.25)', fontSize: 13,
-          }}>
-            Coming Soon
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '8px 4px 20px' }}>
+            <RecordsPanel
+              records={records}
+              show
+              error={recordsError}
+              compact
+              isGuest={isGuest}
+            />
+            <section
+              aria-label="Local match replays"
+              style={{
+                borderRadius: 10,
+                border: '1px solid rgba(255,255,255,0.1)',
+                background: 'rgba(12,12,16,0.65)',
+                padding: 14,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <History size={15} aria-hidden="true" />
+                <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#f4f4f5' }}>
+                  Recent Replays (This Browser)
+                </h3>
+              </div>
+              {savedReplays.length === 0 ? (
+                <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,0.45)' }}>
+                  Complete a match to inspect AI suspicion curves, vote reasons, and wolf night chat here.
+                </p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {savedReplays.map(item => (
+                    <div
+                      key={item.gameId}
+                      style={{
+                        borderRadius: 8,
+                        border: '1px solid rgba(255,255,255,0.08)',
+                        background: 'rgba(255,255,255,0.03)',
+                        padding: '10px 12px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
+                        <span style={{ fontWeight: 700, color: item.outcome.winner === 'VILLAGERS' ? '#6ee7b7' : '#fca5a5' }}>
+                          {item.outcome.winner === 'VILLAGERS' ? 'Village Wins' : 'Werewolves Win'}
+                        </span>
+                        <span style={{ color: 'rgba(255,255,255,0.45)', fontSize: 11 }}>
+                          {item.boardId === '12-standard' ? '12P' : '9P'} · {item.outcome.rounds} rounds
+                        </span>
+                      </div>
+                      <ReplayReview isGameOver replay={item} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           </div>
         );
+      default:
+        return null;
     }
   };
 
@@ -51,53 +123,65 @@ const ProfileView: React.FC<Props> = ({ identityName, identityHandle, isGuest, o
     <section className="wol-profile-view" aria-label="Profile">
       {/* Profile header */}
       <div className="wol-profile-header" style={{
-        display: 'flex', alignItems: 'center', gap: 12,
-        padding: '16px 12px 12px',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+        padding: '16px 12px 12px', flexWrap: 'wrap',
       }}>
-        {/* Avatar */}
-        <div style={{ position: 'relative', flexShrink: 0 }}>
-          <WuxiaAvatar
-            skin={equippedSkin}
-            frame={equippedFrame}
-            size="seat-compact"
-            alt={`${identityName} avatar`}
-          />
-          {/* Level badge */}
-          <div style={{
-            position: 'absolute', bottom: -2, left: -2,
-            width: 22, height: 22, borderRadius: '50%',
-            background: 'linear-gradient(135deg, #c9a44b, #8b6914)',
-            border: '2px solid #0d0d10',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 8, fontWeight: 900, color: '#fff',
-          }}>
-            10
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+          <div style={{ position: 'relative', flexShrink: 0 }}>
+            <WuxiaAvatar
+              skin={equippedSkin}
+              frame={equippedFrame}
+              size="seat-compact"
+              alt={`${identityName} avatar`}
+            />
+          </div>
+          <div style={{ minWidth: 0 }}>
+            <div className="wol-break-text" style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>{identityName}</div>
+            <div className="wol-break-text" style={{ fontSize: 11, color: 'rgba(255,255,255,0.48)', marginTop: 2 }}>
+              {identityHandle} · {isGuest ? 'Guest Trial' : 'Account'}
+            </div>
+            {isGuest && (
+              <button
+                type="button"
+                onClick={onSignIn}
+                style={{ minHeight: 44, marginTop: 4, color: '#d4d4d8', fontSize: 11, textDecoration: 'underline' }}
+              >
+                Sign in or create account
+              </button>
+            )}
+            {!isGuest && onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                style={{ minHeight: 44, marginTop: 4, color: '#d4d4d8', fontSize: 11, textDecoration: 'underline' }}
+              >
+                Sign out
+              </button>
+            )}
           </div>
         </div>
-        <div style={{ minWidth: 0 }}>
-          <div className="wol-break-text" style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>{identityName}</div>
-          <div className="wol-break-text" style={{ fontSize: 11, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>
-            {identityHandle} · Lv.10
-          </div>
-          {isGuest && (
-            <button
-              type="button"
-              onClick={onSignIn}
-              style={{ minHeight: 44, marginTop: 4, color: '#d4d4d8', fontSize: 11, textDecoration: 'underline' }}
-            >
-              Sign in or create account
-            </button>
-          )}
-          {!isGuest && onSignOut && (
-            <button
-              type="button"
-              onClick={onSignOut}
-              style={{ minHeight: 44, marginTop: 4, color: '#d4d4d8', fontSize: 11, textDecoration: 'underline' }}
-            >
-              Sign out
-            </button>
-          )}
-        </div>
+        {onOpenDailyCheckIn && (
+          <button
+            type="button"
+            onClick={onOpenDailyCheckIn}
+            style={{
+              minHeight: 44,
+              padding: '0 14px',
+              borderRadius: 999,
+              border: '1px solid rgba(214,165,92,0.4)',
+              background: 'rgba(214,165,92,0.1)',
+              color: '#f3d59b',
+              fontSize: 12,
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
+            <CalendarDays size={15} aria-hidden="true" />
+            Daily Check-In
+          </button>
+        )}
       </div>
 
       {/* Sub-tabs */}

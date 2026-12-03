@@ -33,12 +33,15 @@ export const getMixedRouteCandidates = (assigned: RoutedModelId | undefined, ver
 export const isVerifiedRemoteSource = (source: DialogueSource, verified: readonly RoutedModelId[]): source is DialogueSource & { model: RoutedModelId } =>
   source.model !== 'unknown' && source.model !== 'local' && source.model !== 'unavailable' && verified.includes(source.model);
 
-/** Accept only the actual requested route or the documented Gemini fallback. */
+/** Accept the actual requested route, documented Gemini fallback, or soft-tier Doubao downgrade. */
 export const validateDialogueSource = (requested: RoutedModelId, used: unknown, fallback: unknown): DialogueSource => {
   if (used === 'local-fallback' && fallback === true) return LOCAL_DIALOGUE_SOURCE;
   if (used === requested && fallback === false) return { model: requested, fallback: false };
   if ((requested === 'gemini-3.6-flash' || requested === 'gemini-3.8-flash') && used === 'gemini-2.5-flash' && fallback === true) {
     return { model: 'gemini-2.5-flash', fallback: true };
+  }
+  if (requested !== 'doubao-seed-1.6-flash' && used === 'doubao-seed-1.6-flash' && fallback === true) {
+    return { model: 'doubao-seed-1.6-flash', fallback: true };
   }
   return { model: 'unknown', fallback: false };
 };

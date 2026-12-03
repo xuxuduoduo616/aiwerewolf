@@ -1,19 +1,24 @@
 /**
- * Speech library: distilled from aiwolf-nlp-viewer contest logs.
- * 111 games, 11,449 speeches scraped from aiwolfdial GitHub.
+ * Original bilingual (ZH + EN) Jianghu Ink-Wash speech library for AI Werewolf.
  *
- * Usage: pickSpeech(role, tags?, round?) → { text, tags }
+ * All six playable roles have dedicated, 100% original pools authored for this
+ * project — zero third-party scraped logs, zero Japanese kana, and full support
+ * for dynamic `{target}` / `{trust}` seat interpolation and Jianghu archetypes.
  */
 
 import { Role } from '../types';
 import { DEFAULT_DISPLAY_LANGUAGE, type DisplayLanguage } from '../i18n';
+import type { JianghuArchetypeId } from './jianghuArchetypes';
 
-const isChineseText = (text: string): boolean => {
-  const cjk = (text.match(/[一-鿿㐀-䶿]/g) || []).length;
+const KANA_RE = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+export const isChineseText = (text: string): boolean => {
+  if (KANA_RE.test(text)) return false;
+  const cjk = (text.match(/[\u3400-\u9fff]/g) || []).length;
   return cjk / Math.max(1, text.length) > 0.3;
 };
 
-const isEnglishText = (text: string): boolean => {
+export const isEnglishText = (text: string): boolean => {
   return !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) && /[a-zA-Z]/.test(text);
 };
 
@@ -22,12 +27,8 @@ const matchesDisplayLanguage = (text: string, language: DisplayLanguage): boolea
 
 /**
  * Self-reveal patterns that leak a wolf-team speaker's hidden role in public
- * speech (aiwolf corpus is JA/ZH/EN mixed). The possessed/狂人 is wolf-team in
- * the source corpus, so its self-reveals also leak wolf-side alignment.
- * Seer claims (预言家/占い師/"I am the seer") are a legitimate strategy — even
- * a wolf fake-claiming seer — and are intentionally NOT matched here.
- * Negations like 「私は人狼ではない」/「我不是狼人」/"I am not a werewolf"
- * are legitimate defenses and must not match.
+ * speech. Seer claims (预言家/"I am the seer") are legitimate strategy — even
+ * when a werewolf fake-claims Seer — and are intentionally NOT matched here.
  */
 const WOLF_SELF_REVEAL_PATTERNS: ReadonlyArray<RegExp> = [
   /(私|僕|俺|わたし|あたし)[はがも]?人狼(?!では|じゃ|であり|ではあり)/,
@@ -56,12 +57,12 @@ export interface SpeechEntry {
 const pools: Partial<Record<string, SpeechEntry[]>> = {};
 
 const ROLE_FILE_MAP: Record<string, string> = {
-  Werewolf:  'werewolf',
-  Villager:  'villager',
-  Seer:      'seer',
-  Witch:     'seer',      // fallback to seer pool (closest behavior)
-  Hunter:    'villager',  // fallback to villager pool
-  Idiot:     'villager',  // fallback to villager pool
+  Werewolf: 'werewolf',
+  Villager: 'villager',
+  Seer: 'seer',
+  Witch: 'witch',
+  Hunter: 'hunter',
+  Idiot: 'idiot',
 };
 
 async function loadPool(role: string): Promise<SpeechEntry[]> {
@@ -69,7 +70,6 @@ async function loadPool(role: string): Promise<SpeechEntry[]> {
   if (pools[key]) return pools[key]!;
 
   try {
-    // Dynamic import of JSON data files
     const module = await import(`../data/${key}_speeches.json`);
     pools[key] = module.default as SpeechEntry[];
   } catch {
@@ -92,17 +92,41 @@ export interface PickSpeechOptions {
   /** Preferred display language for the pick. Defaults to English. */
   language?: DisplayLanguage;
   /**
-   * Exclude entries that self-reveal the speaker's hidden role.
-   * Defaults to true (day/discussion picks); wolf night chat disables it
-   * because wolves self-identifying among teammates is fine by design.
+   * Exclude entries that self-reveal the speaker's hidden role or belong to
+   * private wolf-team night chat. Defaults to true (day/discussion picks).
    */
   filterSelfReveal?: boolean;
+  /** Optional suspect/check target seat ID to interpolate `{target}`. */
+  targetId?: number | null;
+  /** Optional trusted seat ID to interpolate `{trust}`. */
+  trustedId?: number | null;
+  /** Optional Jianghu folk archetype tag preference. */
+  archetypeId?: JianghuArchetypeId;
 }
+
+const isValidSeatId = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 12;
+
+const interpolateSeats = (
+  text: string,
+  targetId?: number | null,
+  trustedId?: number | null,
+): string => {
+  let result = text;
+  if (isValidSeatId(targetId)) {
+    result = result.replace(/\{target\}/g, String(targetId));
+  }
+  if (isValidSeatId(trustedId)) {
+    result = result.replace(/\{trust\}/g, String(trustedId));
+  }
+  return result;
+};
 
 /**
  * Pure pick over a given entry pool (exported for unit tests with crafted
- * pools). Same selection pipeline as pickSpeech: leakage filter → language filter → day
- * proximity → preferred tags → random.
+ * pools). Pipeline: leakage/night filter → placeholder satisfiability →
+ * language filter → day proximity → preferred tags → archetype preference →
+ * seat interpolation.
  */
 export function pickSpeechFromEntries(
   entries: SpeechEntry[],
@@ -111,42 +135,63 @@ export function pickSpeechFromEntries(
   round = 1,
   options: PickSpeechOptions = {},
 ): string {
-  const { language = DEFAULT_DISPLAY_LANGUAGE, filterSelfReveal = true } = options;
+  const {
+    language = DEFAULT_DISPLAY_LANGUAGE,
+    filterSelfReveal = true,
+    targetId = null,
+    trustedId = null,
+    archetypeId,
+  } = options;
   if (entries.length === 0) return '';
 
-  // Leakage filter is absolute: a self-revealing entry must never be picked,
-  // so it applies before every fallback. Degenerate all-leaking pools return
-  // '' — callers already fall back on empty picks.
-  const safeEntries = filterSelfReveal
-    ? entries.filter(e => !revealsHiddenRole(e.text, role))
-    : entries;
+  const hasTarget = isValidSeatId(targetId);
+  const hasTrust = isValidSeatId(trustedId);
+
+  const safeEntries = entries.filter(e => {
+    if (filterSelfReveal && (revealsHiddenRole(e.text, role) || e.tags.includes('wolf_night_chat'))) {
+      return false;
+    }
+    if (e.text.includes('{target}') && !hasTarget) return false;
+    if (e.text.includes('{trust}') && !hasTrust) return false;
+    return true;
+  });
+
   const matchingEntries = safeEntries.filter(e => matchesDisplayLanguage(e.text, language));
   if (matchingEntries.length === 0) return '';
 
-  // Filter by day proximity (round maps to aiwolf day)
+  // Filter by day proximity when enough candidates match.
   const dayRange = [Math.max(0, round - 1), round + 1];
   const dayMatched = matchingEntries.filter(e => e.day >= dayRange[0] && e.day <= dayRange[1]);
-  const pool = dayMatched.length >= 5 ? dayMatched : matchingEntries;
+  let pool = dayMatched.length >= 5 ? dayMatched : matchingEntries;
 
-  // Language is a hard boundary, even when only one matching entry exists.
-  // Empty matches let the caller use its contextual same-language fallback.
-  const finalPool = pool;
-
-  // Try to find an entry with preferred tags
+  // Prefer requested tactical tags (e.g., seer_check_wolf, accuse, wolf_night_chat).
   if (preferTags.length > 0) {
-    const tagged = finalPool.filter(e => preferTags.some(t => e.tags.includes(t)));
-    if (tagged.length > 0) {
-      return tagged[Math.floor(Math.random() * tagged.length)].text;
-    }
+    const tagged = pool.filter(e => preferTags.some(t => e.tags.includes(t)));
+    if (tagged.length > 0) pool = tagged;
   }
 
-  return finalPool[Math.floor(Math.random() * finalPool.length)].text;
+  // Prefer seat-matched Jianghu archetype when available.
+  if (archetypeId) {
+    const archetypeTag = `archetype:${archetypeId}`;
+    const byArchetype = pool.filter(e => e.tags.includes(archetypeTag));
+    if (byArchetype.length > 0) pool = byArchetype;
+  }
+
+  // Prefer concrete seat-anchored speeches when a target/trusted seat is provided.
+  if (hasTarget || hasTrust) {
+    const anchored = pool.filter(
+      e => (hasTarget && e.text.includes('{target}')) || (hasTrust && e.text.includes('{trust}')),
+    );
+    if (anchored.length > 0) pool = anchored;
+  }
+
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  return interpolateSeats(chosen.text, targetId, trustedId);
 }
 
 /**
- * Pick a random speech from the library.
- * Returns '' only when the pool is empty (or fully excluded by the
- * self-reveal/language filters) — callers already fall back on empty picks.
+ * Pick a speech from the original bilingual library.
+ * Returns '' only when the pool is empty or filtered out completely.
  */
 export async function pickSpeech(
   role: Role,
@@ -159,21 +204,29 @@ export async function pickSpeech(
 }
 
 /**
- * Pick a speech for wolf night chat (from whisper logs if available).
- * Night chat is wolf-team-internal, so the self-reveal filter is off.
+ * Pick a speech for wolf night chat (wolf-team-internal; self-reveal filter off).
  */
-export async function pickWolfNightSpeech(language: DisplayLanguage = DEFAULT_DISPLAY_LANGUAGE): Promise<string> {
-  return pickSpeech(Role.WEREWOLF, ['wolf_night_chat', 'wolf_day_speech'], 0, {
+export async function pickWolfNightSpeech(
+  language: DisplayLanguage = DEFAULT_DISPLAY_LANGUAGE,
+  targetId?: number | null,
+  archetypeId?: JianghuArchetypeId,
+): Promise<string> {
+  return pickSpeech(Role.WEREWOLF, ['wolf_night_chat'], 0, {
     filterSelfReveal: false,
     language,
+    targetId,
+    archetypeId,
   });
 }
 
 /**
  * Pick a seer reporting speech.
  */
-export async function pickSeerReportSpeech(round: number): Promise<string> {
-  return pickSpeech('Seer' as Role, ['seer_speech', 'seer_related'], round);
+export async function pickSeerReportSpeech(
+  round: number,
+  options: PickSpeechOptions = {},
+): Promise<string> {
+  return pickSpeech(Role.SEER, ['seer_speech', 'seer_check_wolf', 'seer_check_good'], round, options);
 }
 
 /**
@@ -187,6 +240,8 @@ export async function pickMultipleSpeches(
   const entries = await loadPool(role as string);
   if (entries.length === 0) return [];
 
-  const shuffled = [...entries].sort(() => Math.random() - 0.5);
+  const shuffled = [...entries]
+    .filter(e => !e.text.includes('{target}') && !e.text.includes('{trust}'))
+    .sort(() => Math.random() - 0.5);
   return shuffled.slice(0, count).map(e => e.text);
 }

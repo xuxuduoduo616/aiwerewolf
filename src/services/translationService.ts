@@ -1,12 +1,10 @@
 /**
  * translationService — display-layer AI translation for game log speeches.
  *
- * Speech library entries come from the AIWolf corpus and are mixed EN/JA/CN,
- * so AI speeches may appear in a language that does not match the selected
- * display language (frequently Japanese). This service detects mismatches and
- * translates them through the server proxy — never blocking game flow: on any
- * failure (or in local Vite dev, where the proxy does not run) the original
- * text is returned unchanged.
+ * When a speech's detected language mismatches the selected display language,
+ * this service translates it through the server proxy — never blocking game
+ * flow: on any failure (or in local Vite dev, where the proxy does not run)
+ * the original text is returned unchanged.
  *
  * Display layer ONLY. Game state, votes, roles, and log ordering are never
  * touched.
@@ -15,10 +13,9 @@ import type { DisplayLanguage } from '../i18n';
 import { extractSeatRefs, translationViolatesReferents } from './rosterGuard';
 
 /**
- * Single endpoint-path constant for translation requests. Swap this one line
- * when the provider-adapter endpoint replaces the Netlify proxy.
+ * Single endpoint-path constant for translation requests.
  */
-export const TRANSLATION_ENDPOINT = '/.netlify/functions/genai-proxy';
+export const TRANSLATION_ENDPOINT = '/.netlify/functions/provider-adapter';
 
 export type DetectedLanguage = 'zh' | 'en' | 'ja' | 'unknown';
 

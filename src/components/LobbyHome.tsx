@@ -84,7 +84,7 @@ const LobbyHome: React.FC<Props> = ({
   bgm,
 }) => {
   if (!UI_PRESENTATION.showLegacyLobby) {
-    return <RefinedLobby equippedSkin={equippedSkin} equippedFrame={equippedFrame} onOpenWardrobe={onOpenWardrobe} onOpenSkinStore={onOpenSkinStore} onStartGame={onStartGame} onOpenTutorial={onOpenTutorial}
+    return <RefinedLobby equippedSkin={equippedSkin} equippedFrame={equippedFrame} onOpenWardrobe={onOpenWardrobe} onOpenSkinStore={onOpenSkinStore} onOpenDailyCheckIn={onOpenDailyCheckIn} onStartGame={onStartGame} onOpenTutorial={onOpenTutorial}
       identityName={identityName} identityHandle={identityHandle} isGuest={isGuest} onSignIn={onSignIn} bgm={bgm} />;
   }
   return (

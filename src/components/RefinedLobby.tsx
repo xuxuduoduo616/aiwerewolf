@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, BookOpen, Moon } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarDays, Moon } from 'lucide-react';
 import type { SkinProduct } from '../economy/catalog';
 import { getSkinPortraitUrl } from '../economy/skinAssets';
 import type { LobbyBgmController } from '../hooks/useLobbyBgm';
@@ -14,6 +14,7 @@ interface Props {
   equippedFrame?: WuxiaAvatarFrame | null;
   onOpenWardrobe?: () => void;
   onOpenSkinStore?: () => void;
+  onOpenDailyCheckIn?: () => void;
   onStartGame: () => void;
   onOpenTutorial: () => void;
   identityName: string;
@@ -39,6 +40,7 @@ const RefinedLobby: React.FC<Props> = ({
   equippedFrame,
   onOpenWardrobe,
   onOpenSkinStore,
+  onOpenDailyCheckIn,
   bgm,
 }) => {
   const [quickPreviewOpen, setQuickPreviewOpen] = useState(false);
@@ -83,8 +85,13 @@ const RefinedLobby: React.FC<Props> = ({
           <div className="night-hero-actions">
             <button type="button" className="wol-start-game night-start" onClick={onStartGame} data-tour-target="start-game">Start Game <ArrowRight size={19} aria-hidden="true" /></button>
             <button type="button" className="night-text-button night-guide" onClick={onOpenTutorial}><BookOpen size={17} aria-hidden="true" /> New-Player Guide</button>
+            {onOpenDailyCheckIn && (
+              <button type="button" className="night-text-button night-guide" onClick={onOpenDailyCheckIn}>
+                <CalendarDays size={17} aria-hidden="true" /> Daily Check-In
+              </button>
+            )}
           </div>
-          <p className="night-match-note" data-tour-target="match-details">Single-player with AI <span aria-hidden="true">/</span> 9 or 12 players</p>
+          <p className="night-match-note" data-tour-target="match-details">Deterministic rules <span aria-hidden="true">/</span> Explainable AI minds <span aria-hidden="true">/</span> 9 or 12 players</p>
         </div>
 
         <LobbyVillageScene equippedSkin={equippedSkin} onPreviewOutfit={() => setQuickPreviewOpen(true)} />

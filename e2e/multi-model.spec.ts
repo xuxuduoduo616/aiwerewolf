@@ -5,8 +5,8 @@ import path from 'node:path';
 // Explicit HTTP mock provenance: these are browser routing/accessibility tests,
 // not evidence of actual vendor availability or generation.
 test.use({ baseURL: 'http://127.0.0.1:5176' });
-const models = ['gemini-3.6-flash', 'deepseek-flash', 'deepseek-v4-pro'] as const;
-const labels = ['Gemini 3.6 Flash', 'DeepSeek V4.1 Flash', 'DeepSeek V4 Pro'];
+const models = ['gemini-3.6-flash', 'deepseek-flash', 'doubao-seed-1.6-flash'] as const;
+const labels = ['Gemini 3.6 Flash', 'DeepSeek V4.1 Flash', 'Doubao Seed 1.6 Flash'];
 const evidence = path.resolve(process.env.MULTI_MODEL_EVIDENCE_DIR || 'test-results/multi-model');
 type RequestBody = { model: string; prompt: string; difficulty: string };
 const prepare = async (page: Page, available = true, discoveryGate?: Promise<void>, failover = false) => {
@@ -78,11 +78,11 @@ for (const width of [1440, 390]) {
     await expect(dialog).toBeVisible();
     for (const label of labels) await expect(dialog.getByText(label, { exact: true })).toBeVisible();
     await expect(dialog.getByText('Available', { exact: true })).toHaveCount(3);
-    await expect(dialog.getByRole('listitem')).toHaveCount(7);
-    for (const label of ['Gemini 3.8 Flash', 'Doubao Seed 1.6 Flash', 'Doubao Seed Character', 'Doubao Seed 2.1 Lite']) {
+    await expect(dialog.getByRole('listitem')).toHaveCount(6);
+    for (const label of ['Gemini 3.8 Flash', 'Doubao Seed Character', 'Doubao Seed 2.1 Lite']) {
       await expect(dialog.getByText(label, { exact: true })).toBeVisible();
     }
-    await expect(dialog.getByText('Unavailable', { exact: true })).toHaveCount(4);
+    await expect(dialog.getByText('Unavailable', { exact: true })).toHaveCount(3);
     const close = dialog.getByRole('button', { name: 'Close participating AI models' });
     await expect(close).toBeFocused();
     await page.keyboard.press('Tab'); await expect(close).toBeFocused();
@@ -159,7 +159,7 @@ test('twelve-player setup keeps the complete stable pool across all eleven seats
 test('offline capability list distinguishes backup from available participants', async ({ page }) => {
   await prepare(page, false);
   await page.getByRole('button', { name: 'View participating AI models' }).click();
-  await expect(page.getByRole('dialog').getByText('Unavailable', { exact: true })).toHaveCount(7);
+  await expect(page.getByRole('dialog').getByText('Unavailable', { exact: true })).toHaveCount(6);
   await expect(page.getByRole('dialog')).toContainText('that turn is skipped');
 });
 

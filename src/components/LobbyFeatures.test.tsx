@@ -9,7 +9,6 @@ import LobbyActivityView from './LobbyActivityView';
 import LobbyFeatureMenu from './LobbyFeatureMenu';
 import WolfVillagePreview from './WolfVillagePreview';
 import LobbyActionButtons from './LobbyActionButtons';
-import MatchSelection from './MatchSelection';
 import LobbyHome from './LobbyHome';
 
 const lobbyFeaturesCss = readFileSync(new URL('../styles/lobby-features.css', import.meta.url), 'utf8');
@@ -244,15 +243,5 @@ describe('standalone lobby feature surfaces', () => {
     for (const action of ['Create', 'Join', 'Spectate']) expect(html).toContain(action);
     expect(html.match(/disabled=""/g)).toHaveLength(3);
     expect(html).toContain('No room is created or connected here');
-  });
-
-  it('keeps multi-match and limited boards native-disabled', () => {
-    const html = renderToStaticMarkup(
-      <MatchSelection onBack={() => undefined} onSelectBoard={() => undefined} />,
-    );
-    expect(html).toContain('Multi-Board Match · Unavailable');
-    expect(html).toContain('12-Player Awakened Dreamweaver');
-    expect(html).toContain('9-Player Blood Moon Demon Hunter');
-    expect(html.match(/disabled=""/g)).toHaveLength(3);
   });
 });

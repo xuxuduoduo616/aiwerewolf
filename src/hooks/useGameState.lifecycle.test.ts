@@ -782,10 +782,10 @@ describe('stable model routes and provenance lifecycle', () => {
     { id: 'deepseek-flash' as const, label: 'Flash', description: '', available: true },
     { id: 'deepseek-v4-pro' as const, label: 'Pro', description: '', available: true },
   ];
-  it.each([MODE_9_PLAYER, MODE_12_PLAYER])('assigns every model independently of style in $id and resets new games', config => {
+  it.each([MODE_9_PLAYER, MODE_12_PLAYER])('assigns fast mixed-pool models independently of style in $id and preserves explicit single-model Pro', config => {
     game.startGame(config, 'en', { selection: 'multi-ai-model', models }); flush();
     expect(game.players[0].aiAssignedModel).toBeUndefined();
-    expect(game.players.slice(1).map(player => player.aiAssignedModel)).toEqual(Array.from({ length: config.roles.length - 1 }, (_, i) => models[i % 3].id));
+    expect(game.players.slice(1).map(player => player.aiAssignedModel)).toEqual(Array.from({ length: config.roles.length - 1 }, (_, i) => models[i % 2].id));
     expect(game.players.slice(1).every(player => player.aiStyleId && player.aiSpeechPersonaId)).toBe(true);
     game.startGame(config, 'en', { selection: 'deepseek-v4-pro', models }); flush();
     expect(game.players.slice(1).every(player => player.aiAssignedModel === 'deepseek-v4-pro' && !player.aiDialogueSource)).toBe(true);

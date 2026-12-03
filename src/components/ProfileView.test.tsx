@@ -36,16 +36,22 @@ describe('ProfileView public identity', () => {
     expect(html).not.toContain('user-1');
   });
 
-  it('renders WuxiaAvatar in the profile header instead of a hardcoded wireframe svg', () => {
+  it('renders WuxiaAvatar, real tabs, and removes hardcoded Lv.10 and fake Backpack stubs', () => {
     const html = renderToStaticMarkup(
       <ProfileView
         identityName="Village Traveler"
         identityHandle="@player_one"
         isGuest={false}
         onSignIn={vi.fn()}
+        onOpenDailyCheckIn={vi.fn()}
       />,
     );
     expect(html).toContain('wuxia-avatar');
     expect(html).toContain('Village Traveler avatar');
+    expect(html).toContain('History');
+    expect(html).toContain('Daily Check-In');
+    expect(html).not.toContain('Lv.10');
+    expect(html).not.toContain('Backpack');
+    expect(html).not.toContain('Coming Soon');
   });
 });

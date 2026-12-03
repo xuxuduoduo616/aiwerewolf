@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { History, Moon, Vote } from 'lucide-react';
 import AccessibleDialog from './AccessibleDialog';
 import ShareCardPanel from './ShareCardPanel';
+import { recordReplayOpened } from '../services/matchTelemetry';
 import { listReplays } from '../replay/replayStore';
 import { englishVoteReason } from '../replay/voteReasonEnglish';
 import type { ReplayRecord } from '../replay/replayTypes';
@@ -467,6 +468,7 @@ const ReplayReview: React.FC<ReplayReviewProps> = ({
     // Re-read on open so the panel never shows the previous match when the
     // GAME_OVER save effect and the first render landed in the same commit.
     if (replay === undefined) setStoredReplay(latestStoredReplay());
+    recordReplayOpened();
     setIsOpen(true);
   };
 

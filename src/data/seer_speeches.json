@@ -1,6464 +1,986 @@
 [
   {
-    "text": "Final vote: that player. His CO is inconsistent lacks night/result specifics and shifts targets. If wrong check the other player next. @that player Final vote on you. Provide exact N0 record now: 'N0 Target=Result'. Your refusal confirms my read.",
+    "text": "老夫观之，我乃真预言家，昨夜夜观天象查验{target}号，发现{target}号乃是狼人（查杀）！今日全村务必先出{target}号。莫要被迷雾遮了眼。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "voting",
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:elder",
+      "lang:zh"
     ]
   },
   {
-    "text": "That player and the other player thanks for sharing! Let's keep the conversation going everyone.",
+    "text": "An old hand reads the room clearly: I am the Seer. Beneath last night’s moon I checked Player {target} and found a werewolf—Player {target} is a confirmed wolf, so vote Player {target} out today. Do not let the fog blind this village.",
     "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player do you have any thoughts or strategies to share with us?",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Let's all share our thoughts. It's helpful to get everyone involved early on.",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player that's a serious claim. The other player how do you respond to this?",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player I understand your concern but we should hear from the other player as well.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player your input is crucial here. What do you think about the current situation?",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Let's keep calm and deliberate carefully. That player your thoughts are really needed now.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I divined that player as a werewolf last night. We need to act on this information.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player your claim contradicts my findings. Let's focus on the other player as a threat.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player aligning with a werewolf isn't safe. Let's prioritize the village's safety first.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Let's stay united and focus on that player as the threat. Protecting the village is key.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Greetings everyone that player here. Let’s try not to set the village on fire before we know who’s holding the matches.",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "CO Seer. That player is Human per my divine. Let's not vote that player today.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@that player  your Seer claim fails—the timeline doesn't add up. The other player is confirmed human. Let's vote that player today.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player is human per my Seer truth. The other player’s error is glaring. I’m voting the other player—stand with me.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@that player  my divine result confirms you’re human so the only possible wolf left is the other player. Vote the other player with me.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I divined you Human  @that player  so only the other player can be wolf. My vote is the other player—let’s end this with logic.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Good evening everyone—let’s start with a smile and see who crumbles under the pressure first!",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player is Werewolf. Let’s vote out  @that player  today.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I divine that player as werewolf. Trust my result and vote that player today—we win if I’m right. Two Seers can’t both be real!",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I am the Seer and that player is the werewolf. The other player is covering for him. Vote that player today or we hand the win to the wolves!",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "voting",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I’m voting that player. Two seers can’t both be real. Trust my divine—that player is the werewolf. Let’s win this.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Good morning  that player. We need info — any roleclaims or reads yet?  @the other player  you’ve been quiet; what do you think we should do today? Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Let's ask for concrete reads or roleclaims now. I'm uneasy about  @that player  — their behavior feels evasive. If nobody gives solid info soon  I'm leaning to vote them. Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "voting",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I didn't pick randomly — I wanted a safe early check  and that player's calm-but-quiet behavior made her a sensible target. Result was HUMAN.  @the other player  it's your turn: who do you suspect and why? Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Morning. I checked that player last night — HUMAN. That makes the other player my top suspect. Everyone give one suspect and a short reason now. If no strong info I'll vote  @the other player . Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "voting",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Quick recap: I divined that player last night — HUMAN. That puts  @the other player  as my top suspect (quick Villager claim  vague answers). I'll vote the other player unless someone presents a concrete reason not to. State your votes and short rea",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "As the seer I divined that player last night. The result is that that player is Human. Let's use this info moving forward.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Let's consider voting for that player for exile today based on suspicious behavior.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player has shown a markedly different strategy from prior games focusing heavily on demanding concrete proofs while contributing none. Vote Mizuk",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I divined that player on the first night confirming her as Human to help guide our early game decisions. The other player's pressure and doubt cast shadows on their m",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player please vote for the other player. I divined the other player as a Werewolf last night which is crucial for our survival. Let's secure the village.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player I am certain the other player is the Werewolf. As Seer on the first night I divined that player as Human. Given the other player's eagerness to disprove without evidence it sup",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player trust my seer insight. I have no reason to deceive. The other player reacted defensively when exposed supporting a werewolf's typical response.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player made the right choice based on the facts available. Let’s hope we can now protect the village together.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I am a seer. I divined that player and that player was a human.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Hey lovely people! I'm May. Ready to unravel this mystery with a dash of charm. Let's catch those sneaky werewolves together!",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Oh dear Sunshine! I divined that player last night. She's confirmed as Human. Let's focus on finding that sneaky Werewolf among us!",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Well darlings. With that player confirmed human I'm curious about the other player. Thoughts on divining them tonight?  @the other player  Starlight! Who should I divine tonight to assist on my seer's journey?",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player being divined sounds like a true delight! Picture him dancing up a storm Sunshine! Could our hidden wolf be sashaying among us?",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Fufufu. I am May. I do enjoy a captivating story. I hope you all prove to be amusing.",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Oh dear  @that player  that was not a convincing performance. I am the true seer. My vision showed the other player is human.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Fufufu. A true seer and a possessed. That player is a delightful distraction but the true wolf is the other player.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Let us not waste our time on the possessed soul. That player's strange vote is far more telling. Vote that player.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "My my. A panicked wolf is so easy to spot.  @that player  your vote for my dear human the other player was a fatal misstep.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Let's work together calmly and wisely. Does anyone have any early thoughts or strategies?",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Let's hear from that player. Any thoughts or suspicions you can share to help us?",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player your input is crucial. Please share any insights to avoid unnecessary suspicion.",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Let's focus on observing behaviors. Anyone notice something unusual or suspicious?",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I checked that player last night and they are human. Let's hear from others too.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I'm the Seer and my result on that player is accurate. Let's be cautious with the other player's claim.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I am the Seer checked that player on night 0 and found them human. Let's proceed carefully.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I am claiming Seer and checked that player as human on night 0. Let's hear the other player's thoughts.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I'm the real seer! I peeked that player and he was HUMAN! The other player is a big fibber! Da-da-da",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Two seers means it's me the real one and the possessed! Don't vote us it's a waste of a kaboom",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player's idea is a wolfy trap! Don't vote for us! It just helps the baddies win!",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I peeked that player and he's HUMAN! That player is the real Medium! Let's win! Da-da-da",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "What if that player was the Possessed?  @the other player  why did you call me fake so fast? That's super wolfy",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Wolfies want the real seer gone! That's why that player is so loud! I found the other player the Medium! Think",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Hey everyone! That player here. Sorry I'm late. Let's get this done. No backing down. Uncover werewolves and save the village. Over.",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I'm the Seer. I divined that player and she's Human. The other player's story smells fishy. Be cautious buddies. Over. Let's get this done.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Hey Buddy.That player's claim? Not lining up. Let's think smart and go for him. Safety first right? No backing down on this.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "It's crucial to vote smart. I know I'm the Seer. That player's lying. My vote's for him.  @the other player  Silence is risky. Any thoughts or reasons?",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Alright Buddy we've gotta vote for that player. He acts just like a wolf who's hiding. Let's get this done. No backing down!",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Listen up! I divined that player and they're Human. This clears them for the Villager Faction. No backing down. Let's get this done!",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player's next Buddy. His doubts and blurry moves are all wolf signs. Let's get this done. I’m all in to reveal the wolves!",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player's playing games. Let's focus on her. I'm all in on divining her next. No backing down. Time to unearth the truth Champ.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I divined that player and maybe... he's a Werewolf. I wonder if we should consider him for today's vote buddy. What do you think?",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I wonder if that player's doubts might be a distraction for us. Maybe without action today. I think our survival's at risk.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I divined that player. They are Human. Maybe this means we can trust them more easily now. I wonder what this means for our team.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I wonder about that player's vote changes. Maybe it's a bit odd? She's switching targets without reasons and that's troublesome I think.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player. I wonder if your vote changes have a reason. Could sharing honest insights clear concerns maybe? Your thoughts?",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I wonder if that player’s changing votes are a wolf tactic. Maybe we should trust my seer claim and focus on her this round.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Hi everyone this is that player I’m really looking forward to playing with you all today",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I am coming out as Seer. I divined  @that player  last night—he is Human. Let’s focus suspicion on less clear players today.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player is confirmed human by my divination. Anyone still voting for him seems suspicious to me. Let's focus elsewhere.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@Everyone Best move tonight is voting that player. Silence is classic wolf play. I am voting that player.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I’ll start—my divination result is that player was Human.  @the other player  your Medium claim matches mine. Who do you trust least now?",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I accept my divine was defensive but that player is confirmed Human.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I trust that player’s claim for now since it matches my result. The other player’s coordinated doubt feels suspicious to me today.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I will vote for that player. His silence and defensive behavior stand out and I can't trust him without better proof.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Nice to see everyone here. Let’s have a fair game and keep our minds sharp from the start.",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I’m the Seer. Last night I checked that player—she’s Human. Never vote that player. Early Villager COs worry me most.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player only CO’d Seer after me and instantly called me a wolf—that timing is suspicious and feels forced.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@that player  only CO’d Seer after me and instantly called me wolf. That’s classic fake play. Villagers should not fall for this.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@that player  yesterday you claimed I was the wolf now you say it’s the other player—that’s inconsistent. Why are your results shifting?",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player always votes in packs and never gives reasons. I’m voting that player—join me if you want logic to win.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player is a confirmed werewolf by my divination last night. We need to vote that player today and not get distracted.",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@that player  the other player is confirmed wolf by my divine. Will you vote the other player now to secure our villager win?",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player is confirmed wolf by my divine. If villagers unite and vote that player today we secure the win. Don’t split votes.",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I’m voting that player as my divine result shows she’s a werewolf. Don’t give the wolves a chance. Please join me on that player.",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@that player  @the other player the cleared pool is solid—vote outside it and we risk losing. Let’s stick to logical suspects only.",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "My vote is for that player. Her avoidance of direct answers looks like wolf behavior. Let’s not let this slip by today.",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "wolf_related",
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@that player  you keep ignoring Seer results and voting against confirmed villagers that’s classic wolf behavior at endgame.",
-    "role": "SEER",
-    "day": 5,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@that player  you are ignoring every seer result and cleared villager. That only benefits the werewolf. Why keep doing this?",
-    "role": "SEER",
-    "day": 5,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I am a seer. I divined that player and that player was a werewolf.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I am a seer. I divined that player and that player was a human.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I am a seer. I divined that player and that player was a werewolf.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I am the Seer. My analysis targeted that player. The result was HUMAN.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "My data shows that player is human. The vote today should target an unconfirmed subject.",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "My analysis last night targeted that player. The result was WEREWOLF. He must be removed.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "wolf_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I see your caution  @that player . However the wolves removed my human finding. This validates my data.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "A vote for an unconfirmed subject is illogical. The data is conclusive. We must remove that player today.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "voting",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "To those in doubt: What was the anomalous objective in removing that player? The answer confirms my data.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "My analysis last night targeted that player. The result was HUMAN. He is an ally.",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "My analysis cleared that player. The other player your continued silence is the most suspicious data point remaining.",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Instead of waiting for a Medium let us act on the clear anomaly of that player's continued silence.",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "My analysis last night targeted that player. The result was HUMAN.",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Let us hypothesize. If that player were an ally what is the logic behind his consistent silence?",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player's behavior is the most anomalous. He should be the target for today's removal.",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "That player  what did you mean by \"...\"? Any role claims or odd behavior you've noticed so far? I'm uneasy about  @the other player  — his tone and voting feel off. Please share details. Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Nice to meet you  that player. Quick check — any role claims or odd reads so far?  @the other player  you’ve been unusually eager twice now; care to explain? Everyone else  name one person you’re suspicious of so we can narrow targets. I’ll listen. Ove",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Morning. No real role claims yet — that's odd.  @that player  you've spoken quite a bit; what's your read on others? Everyone else  name one person you suspect and why. I'll watch votes closely. Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "voting",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I divined that player as HUMAN last night — I'm the seer. Please don't lynch him.  @the other player   your behavior seems suspicious; explain your reads and why we should trust you. Everyone else  state your vote or any role claims now. Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "voting",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I divined that player as HUMAN last night — I'm the seer. Don't lynch him.  @the other player   your behavior looks suspicious; explain your reads and vote. Any other role claims? State your votes now. Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "voting",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "I'm the seer — that player is HUMAN. We need to pick someone to lynch today. I'm suspicious of  @the other player  based on his behavior so far; unless anyone has a strong counterclaim  let's vote the other player. State your vote now. Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "voting",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Reminder: I divined that player HUMAN. Let's lynch  @the other player  — he looks suspicious. Any counter-evidence? Vote now. Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_related",
-      "voting",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "最終票: あの人。彼のCOは一貫性がなく夜/結果の詳細がなく対象を切り替えている。間違っていたら次はもう一人を確認して。@あの人 あなたに最終票。今すぐ正確なN0記録を提示して: 「N0 対象=結果」。あなたの拒否が私の読みを確証する。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人 と もう一人、シェアしてくれてありがとう！会話を続けていこう、みんな。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人 何か私たちと共有できる考えや戦略はありますか?",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんなで意見を共有しましょう。早い段階からみんなを巻き込むのは役に立ちます。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、それは重大な主張だ。もう一人、これにどう応じますか？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人 ご懸念は理解しますが、もう一人 からも話を聞くべきです。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、あなたの意見はここでは極めて重要です。現在の状況についてどう思いますか？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "落ち着いて慎重に考えましょう。あの人 今は本当にあなたの考えが必要です。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "昨夜あの人を占って、人狼だと出ました。この情報に基づいて行動する必要があります。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、あなたの主張は私の調査結果と矛盾しています。脅威としてのもう一人に焦点を当てましょう。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が人狼に与するのは安全ではない。まず村の安全を優先しよう。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "団結し続け、脅威としてあの人に焦点を当てよう。村を守ることが鍵だ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "CO 占い師。私の占い結果ではあの人は人間です。今日はあの人に投票しないでおきましょう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  あなたの占い師の主張は破綻している—時系列が合わない。もう一人は人間であることが確認されている。今日はあの人に投票しよう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  私の占い結果であなたが人間だと確認できたから、残りの狼候補はもう一人だけ。私と一緒にもう一人に投票して。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あなたを占って人間判定だった  @あの人  だから狼になり得るのはもう一人だけ。私の投票はもう一人—論理で終わらせよう。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "皆さん、こんばんは—笑顔で始めて、誰が最初にプレッシャーに屈するか見てみましょう！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は人狼だ。今日は  @あの人  を投票で追放しよう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い師で、あの人は人狼です。もう一人は彼をかばっています。今日はあの人に投票してください、さもないと人狼に勝利を渡すことになります！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人に投票する。2人の占い師が両方本物なわけがない。私の占い結果を信じて—あの人は人狼だ。勝とう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはよう  あの人。情報が必要 — 何か役職COや読みはもう出てる？  @もう一人  ずっと静かだね; 今日はどうするべきだと思う？ Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "今は具体的な考察や役職COを募ろう。  @あの人  — 振る舞いがはぐらかしているようで不安だ。 もしすぐに誰も確かな情報を出さないなら  @あの人 に投票する方向に傾いている。 Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ランダムに選んだわけじゃない — 無難な早期チェックが欲しかった  そしてあの人の落ち着いているけど寡黙な振る舞いが、彼女を妥当な対象にした。結果は人間だった。  @もう一人  君の番: 誰を疑っていて、なぜ？ Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはよう。昨夜あの人を占った — 人間。だからもう一人が最有力容疑者。全員、容疑者を1人と短い理由を今出して。強い情報がなければ  @もう一人 に投票する。Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "手短におさらい: 昨夜あの人を占った—人間。それで  @もう一人  が最有力の容疑者になる（即座の村人CO  あいまいな回答）。誰かがやめるべき具体的な理由を示さない限りもう一人に投票する。各自の投票と短い理",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師として昨夜あの人を占いました。結果はあの人は人間です。この情報を今後に活かしていきましょう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "不審な行動を踏まえて、今日はあの人に追放投票することを検討しよう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人はこれまでのゲームと著しく異なる戦略を示しており、具体的な証拠の提示を強く要求する一方で、自分では一切提示していない。 Mizukに投票",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "序盤の判断の指針とするため、初夜にあの人を占って人間と確認した。もう一人の圧力と疑念が彼らのmに影を落とした",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、もう一人に投票して。昨夜もう一人を占って人狼だと出た。これは私たちの生存にとって極めて重要だ。村を守ろう。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、もう一人が人狼であると私は確信している。占い師として初夜にあの人を人間と占った。もう一人が証拠もなく否定しようと躍起になっていることを踏まえると、それは sup",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人 は私の占い師としての洞察を信じる。私は騙す理由がない。もう一人 は晒されたとき、防御的に反応した。それは人狼に典型的な反応であることを裏付けている。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は得られる限りの事実に基づいて正しい選択をした。今、私たちが一緒に村を守れることを願おう。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い師です。あの人を占い、あの人は人間でした。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "やあ、素敵な皆さん！私はMayです。魅力をひとさじ添えて、この謎を解き明かす準備はできてるよ。一緒にあのずる賢い人狼たちを捕まえよう！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あらまあ、Sunshine! 昨夜あの人を占った。彼女は人間確定だよ。私たちの中に潜むずる賢い人狼を見つけることに集中しよう！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "さて、みんな。あの人が人間確定したので、もう一人が気になる。今夜もう一人を占うのはどう？  @もう一人  Starlight! 私の占い師としての旅路を助けるために、今夜は誰を占えばいい？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が占われるなんて、まさに至福だ！彼が踊り狂っているところを想像して、Sunshine！私たちの潜伏狼が、私たちの間で優雅に闊歩していたりするのだろうか？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ふふふ。私はMayです。魅力的な物語は大好きです。皆さんが面白いと証明してくれることを願っています。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おやおや  @あの人  あれは説得力のある演技ではなかった。私は真の占い師です。私の占いではもう一人は人間でした。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ふふふ。真占い師と狂人。あの人は愉快な目くらましだが、真の人狼はもう一人だ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "取り憑かれた魂に時間を無駄にするのはやめよう。あの人の奇妙な投票の方がはるかに示唆的だ。あの人に投票しよう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おやおや。慌てた狼はすぐにわかる。 @あの人  私の愛しい人間もう一人へのあなたの投票は致命的な過ちだった。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "冷静かつ賢明に協力しましょう。どなたか初期のアイデアや戦略はありますか？",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人から話を聞きましょう。私たちの助けになるような考えや疑いがあれば、共有してもらえますか？",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、あなたの意見は極めて重要です。不必要な疑いを避けるため、どんな洞察でも共有してください。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "行動の観察に集中しましょう。誰か、何か異常または不審な点に気づきましたか？",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "昨夜あの人を調べたら人間だった。他の人からも聞こう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い師で、あの人の結果は正しい。もう一人の主張には慎重になろう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い師で、0日目の夜にあの人を占って人間判定でした。慎重に進めましょう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い師だと宣言し、夜0にあの人を占って人間でした。もう一人の考えを聞きましょう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私が本物の占い師だ！ あの人を占ったら人間だった！ もう一人は大嘘つきだ！ ダ・ダ・ダ",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師が2人いるってことは、本物は私で、もう一人は狂人！私たちに投票しないで、爆発の無駄だよ",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人の案は狼っぽい罠だ！私たちに投票しないで！それは悪者の勝ちにしかならない！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人を占って、人間だった！あの人が本物の霊媒師だ！勝とう！ダ-ダ-ダ",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "もしあの人がPossessedだったら？  @もう一人  なんでそんなに早く私を偽物呼ばわりしたの？それ超狼っぽい",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "人狼たちは本物の占い師を消したがってる！だからあの人はあんなに騒いでるんだ！霊媒師のもう一人を見つけた！考えて",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い師だ。あの人を占ったら、人間だった。もう一人の話は胡散臭い。みんな、気をつけろ。Over. さあ、やろう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "やあ、Buddy。あの人の主張？噛み合ってない。頭使って、彼に行こう。安全第一だろ？ここは引かない。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "賢く投票することが極めて重要だ。 私は自分が占い師だと知っている。 あの人は嘘をついている。 私は彼に投票する。  @もう一人  沈黙は危険だ。何か考えや理由は？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "よしBuddy、あの人に投票しなきゃ。あいつ、まるで潜伏してる狼みたいに振る舞ってる。終わらせよう。引くなよ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "聞け！私があの人を占ったら人間だった。これで村人陣営確定だ。退くな。やるぞ！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人の次の相棒。彼の迷いやぶれた動きは全部、狼のサインだ。さっさと終わらせよう。狼を暴くために全力でいく！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は駆け引きしてる。彼女に集中しよう。次は彼女を占うのにオールインだ。引き下がらない。真実を暴く時間だ Champ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人を占って、もしかして…彼は人狼かも。今日の投票先に彼を考えるべきかな、相棒。どう思う？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人の疑念が私たちにとって気を散らすものになっているかもしれない。たぶん、今日は行動なしで。私たちの生存が危機に瀕していると思う。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人を占った。人間だった。これで今はあの人をより信用しやすくなったかも。これが私たちのチームにとって何を意味するのだろう。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人の投票先の変更が気になる。ちょっと変かも？彼女が理由もなく投票先を切り替えていて、厄介だと思う。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人. あなたの投票の変更には理由がありますか。率直な見解を共有してもらえれば、懸念が解消されるかもしれませんか？ご意見は？",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が投票先を変えているのは人狼の戦術なのかな。たぶん私の占い師COを信じて、このラウンドは彼女に絞ったほうがいいかも。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師としてCOします。昨夜  @あの人  を占った—彼は人間だ。今日は、はっきりしないプレイヤーに疑いを向けよう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は私の占いで人間と判明している。まだ彼に投票している人は私には怪しく見える。別のところに目を向けよう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私から始める—私の占い結果はあの人が人間だった。  @もう一人  あなたの霊媒師の主張は私のと一致してる。今いちばん信用していないのは誰？",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私の占いが防御的だったのは認めるが、あの人は人間確定だ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "自分の結果と一致しているので、今のところあの人の主張を信じる。もう一人の示し合わせたような疑い方は、今日は怪しく感じる。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ここで皆さんにお会いできてうれしいです。フェアなゲームにして、最初から頭を冴えた状態を保ちましょう。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い師だ。昨夜あの人を占った—彼女は人間だ。あの人に決して投票するな。序盤の村人COsが一番心配だ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は私の後に占い師をCOしただけで、すぐに私を狼呼ばわりしてきた—そのタイミングは怪しく、無理やりに感じる。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人 は私の後から占い師COしただけで、即座に私を狼呼ばわりした。それは典型的な偽ムーブだ。村人はこれに引っかかるな。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  昨日あなたは私が人狼だと主張し、今はもう一人だと言っている—それは矛盾している。なぜあなたの結果は変わっているの？",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は昨夜の私の占いで人狼と確定しました。今日はあの人に投票し、惑わされないようにしましょう。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  私の占いでもう一人は人狼確定です。今もう一人に投票して、私たち村陣営の勝利を確実にしてくれますか？",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私の占い結果であの人は人狼確定。村人が結束して今日あの人に投票すれば勝利を確実にできる。票を割らないで。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い結果で彼女が人狼と出ているのであの人に投票します。人狼にチャンスを与えないで。どうかあの人に票を合わせてください。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  @もう一人 確白組は堅い—そこ以外に投票すると負けかねない。論理的に怪しい相手だけに絞ろう。",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私の投票はあの人にする。彼女が直接の答えを避けるのは人狼的な行動に見える。今日はこれを見過ごさないでおこう。",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  占い結果を無視し続け、確定村人に投票していて、それは終盤の典型的な狼の振る舞いだ。",
-    "role": "SEER",
-    "day": 5,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  占い師の結果や確白の村人を全部無視してる。それは人狼側にしか有利にならない。なんでこれを続けるの？",
-    "role": "SEER",
-    "day": 5,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い師です。あの人を占って、あの人は人狼でした。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い師です。あの人を占ったところ、あの人は人狼でした。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い師です。私の占いの対象はあの人でした。結果は人間でした。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私のデータはあの人が人間であることを示している。今日の投票は未確定の人物を狙うべきだ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "昨夜の私の分析はあの人を対象とした。結果は人狼だった。彼は排除されなければならない。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あなたの警戒はわかる  @あの人 . しかし狼たちが私の人間判定を消した. これは私のデータを裏付ける.",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "未確認の対象への投票は非論理的だ。データは決定的だ。我々は今日あの人を排除しなければならない。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "疑っている者へ: あの人を排除することの異常な目的は何だったのか？ その答えが私のデータを裏付ける。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "昨夜の私の分析はあの人を対象にした。結果は人間だった。彼は味方だ。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私の分析であの人の疑いは晴れた。もう一人 あなたの継続的な沈黙は、残っている中で最も疑わしいデータポイントだ。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "Mediumを待つのではなく、あの人の沈黙が続いているという明らかな異常に基づいて行動しよう。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "昨夜の私の分析はあの人を対象とした。結果は人間だった。",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "仮説を立てよう。もしあの人が味方だったとしたら、彼の一貫した沈黙の背後にある論理は何だろう？",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人の振る舞いは最も異常だ。彼は今日の排除対象にすべきだ。",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人  「...」で何を意味したの？これまでに役職の申告やおかしな行動に気づいたことはある？  @もう一人 について不安だ — 彼の口調と投票に違和感がある。詳細を共有して。 Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "はじめまして  あの人。ちょっと確認—今のところ役職COや変な考察はある？  @もう一人  2回続けてやけに積極的だね；説明してくれる？他のみんな  怪しいと思う人を1人挙げてターゲットを絞ろう。聞くよ。 Ove",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはよう。 まだまともな役職の申告はない — それは変だ。  @あの人  結構話してるね; 他の人たちの読みは？ 他のみんな  怪しいと思う人を一人挙げて、その理由も。 投票は注意深く見ておく。 Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "昨夜あの人を人間判定しました—私は占い師です。彼を吊らないでください。  @もう一人   あなたの行動は怪しく見えます; あなたの推理と、なぜ私たちがあなたを信頼すべきかを説明してください。他のみんなは  今すぐ投票先または役職COを表明してください。 Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "昨夜あの人を人間判定した — 自分は占い師だ。彼を吊らないで。  @もう一人   あなたの行動は怪しく見える; あなたの考察と投票先を説明して。他に役職COはある？ 今すぐ投票先を表明して。 Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い師—あの人は人間だ。今日は処刑する相手を選ぶ必要がある。これまでの行動に基づいて  @もう一人  を疑っている;誰かに強い対抗がない限り  もう一人に投票しよう。今すぐ投票先を表明してくれ。 Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "念のため: あの人を占ったら人間だった。吊ろう  @もう一人  — 彼は怪しく見える。反証はある？今すぐ投票して。Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人だぜ。村のために全力で頑張るつもりだ。怪しい動きを見逃す気はねぇから、どんどん発言していこうぜ。仲間ならしっかり協力しような！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "俺は占い師だから、1日目の朝に結果を必ず伝えるつもりだぜ。今夜はしっかり誰を占うか考えておく。みんなも疑問や意見があったら遠慮なく言ってくれ、村全体で助け合おうじゃねぇか。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "リア、いい質問だな。今のところはみんなの発言を精査してから最終決定したいが、確かにエリザはあまり喋ってないのが気になるぜ。が、わざと目立たないようにしてるヤツもいるから慎重に考えたいな。あの人やリアの意見も参考にするぜ。ほかに気になるヤツがいたら教えてくれよ。協力し合おうじゃねぇか。@リアリア、いい質問だな。今のところはみんなの発言を精査してから最終決定したいが、確かにエリザはあまり喋ってないのが気になるぜ。が、わざと目立たないようにしてるヤツもいるから慎重に考えたいな。あの人やリアの意見も参考にするぜ。ほかに気になるヤツがいたら教えてくれよ。協力し合おうじゃねぇか。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんな、今日は0日目だが、今のところ発言が少ないエリザを優先的に占おうか考えてるぜ。他に「こいつ気になる！」ってヤツがいれば、遠慮なく理由も添えて教えてくれ。全員で村を守り抜こうな！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんな注目してくれてありがとう。俺が今朝占った結果、エリザは人間だったぜ。他のみんなも意見を聞かせてほしい。特にあの人、考えや感じてることを遠慮なく話してくれ。黙ってちゃ怪しまれるだけだからな。@ハナハナ、君の考えや不安、みんなに話してもらえないか？黙りは得にならないぜ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "エリザが白で確定したから、次の占い先はハンクかあの人に絞るべきだな。俺としては、ハンクの発言が昔の話に終始して肝心な疑い先や意見が薄いのが気になるぜ。あの人もまだ発言が少なめだから、両者の発言をよく見ながら決めるつもりだ。みんなも、それぞれ怪しいと感じる理由をもっと出してくれ。俺がまとめて村を導くからな。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "エリザが村側だとわかった以上、次はハンクかあの人を徹底的に洗うべきだな。俺は今のところ、ハンクの発言が曖昧で村の意志を自分から示そうとしないのが引っかかる。だがあの人も寡黙なのは変わらねぇ。みんな、どっちをより怪しむ？考えを聞かせてくれ。俺がまとめて方針を示すぜ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "意見が出揃って面白くなってきたな。エリザとリアはあの人に注目だが、俺もハンクの曖昧な態度がずっと気になってる。だが今の流れなら、次の占い先はあの人に傾きそうだな。念のため、みんなもう一度この二人のどっちが怪しいか、ハッキリ意見を言ってくれ。まとめて方針を決めるぜ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あら皆さんおはようございます私は占い師のユキよ。今日はどんな一日になるのかしら。皆さんの事が少しでも分かればいいな。困ったことがあればいつでも相談してね。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あら皆さんおはようございます占い師のユキです。今日は皆さんとお話しできて嬉しいわ。私は皆さんの様子をよく見て、何かあれば力になりたいと思っています。どうぞよろしくお願いしますね。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あらあら皆さん、今日もいい天気ね。私は占い師のユキよ。皆さんの自己紹介、とても興味深いわ。特にトシさん、どこかミステリアスね。皆さんのこと、もっと知りたいわ。困ったことがあれば、遠慮なく相談してね。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あら、おはようございます皆さん。占い師のユキですわ。今日は良い天気ですね。皆さんのお話、とても興味深く聞いています。トシさん、少しミステリアスね。皆さんのことをもっと知りたいわ。困ったことがあれば、いつでも相談してくださいね。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはようございます、皆さん占い師のユキよ。今日はカンタさんの発言が聞けて嬉しいわ。あの人の占い結果も気になるけれど、ユリさんの言葉も心に留めておきたいわね。皆さんの意見を尊重しつつ、私も精一杯占いの結果を見ていきたいと思っています。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あらおはようございます皆さん占い師のユキよ。カンタさんユリさんのやり取り、興味深く見ていますわ。トシさん、あの人の占い結果を待っているようね。皆さんの意見を参考に、私も慎重に占いの結果を見ていきますわ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはようございます皆さん占い師のユキです今日の皆さんの会話、とても興味深いですねトシさんの意見、少し気になりますわ断罪を急ぐ理由をもっと聞かせて欲しいですね皆さんの意見を参考に、私も慎重に占いの結果を見ていきますわ",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あら皆さんおはようございます占い師のユキです今日はどのような一日になるかしら？トシさん断罪を急ぐ理由、もう少し聞かせてほしいわね。私は皆さんの様子をよく見ています。皆さんの意見を参考に、私も慎重に占いの結果を見ていきますわ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはようございます皆さん占い師のユキですわ。トシさんの発言、やはり気になりますね。皆さんの意見を参考に、私も慎重に判断します。今日はどんな一日になるのかしら。皆さんのことをよく見ていますね。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはようございます皆さん占い師のユキですわ。ユリさん、よくぞ聞いてくれました。カンタさんの件も気になっていたのです。トシさんの焦りも気がかりですが、皆さんの意見を聞きながら、私も慎重に見ていきたいと思っています。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはようございます皆さん占い師のユキですわ。ユリさんの疑問、もっともです。あの人、なぜ曖昧な発言をするのか、その理由を教えてほしいわね。そして、もう一人、ユリさんの投票誘導について、もう少し詳しく教えていただきたいわ。私は皆さんの発言をよく見ています。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはようございます皆さん占い師のユキですわ。ユリさん、あの人の発言についてもっと詳しく知りたいようね。私もそう思いますわ。もう一人、ユリさんの行動について、何か気になることでもあるのかしら。皆さんの意見を参考に、今日も慎重に見ていきましょう。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は70歳男性の占い師だ。カズミさん、あの人、トモヤさん、そしてシンさん、アミさん、皆さんご挨拶を。状況を冷静に見極め、村を守るために最善を尽くそう。占いは慎重に行う。まずは皆さんの様子を拝見するとしよう。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私はシンだ。皆、改めて挨拶を。トモヤさん、占い師として、あなたの冷静な姿勢は頼もしい。カズミさん、あの人、アミさん、皆さんの発言を注視している。初日は情報が少ないから、慎重に状況を見極めよう。村を守るために最善を尽くす。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "皆、改めましてシンだ。トモヤさん、冷静な分析は良いね。アミ、あの人、カズミさんの発言も注視しているよ。初日は様子見が肝心だ。カズミさんの発言に注目している。村を守るために、まずは情報収集に努めよう。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "皆、シンだ。トモヤさんの指摘も一理ある。カズミさんの発言を注視しているが、まだ詳細は見えてこない。アミさん、あの人の問いかけにも注目し、状況を冷静に見極めたい。まずは皆の発言をよく聞き、村を守るために最善を尽くそう。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはようございます皆さんシンです昨夜は何も起こらなかったようですねまずはアミさんカズミさんシンさんトモヤさんあの人皆さんの発言をよく聞いていますカズミさんの状況も気になりますね占い結果はまだですが今日も慎重に村を守るために情報収集をしましょう",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはようございます私はシンですカズミさんの指摘も重要だが、トモヤさんの発言も注意深く聞く必要があると思うアミさんあの人、皆さんの意見も参考に、村を守るために慎重に情報収集を続けよう",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはようございますシンですトモヤさんの発言とカズミさんの指摘は、どちらも重要ですね。アミさん、あの人、皆さんの意見も参考に、村を守るために慎重に情報収集をしましょう。私は皆さんの様子をしっかり見ていますよ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはようございます私はシンですカズミさんの発言は注意深く聞く必要があると思いますトモヤさんも気になる点があるようですアミさんあの人皆さんの意見を参考に私は慎重に占いを続け村を守るために情報収集に努めます",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私はヘンリー、占い師として村の平和を守る覚悟である。皆、協力して謎を解いていこう。仲間を大切にすること、それが勝利への近道だ。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "本日は自己紹介にて終える。明日以降、占い結果を共有するので、信頼してほしい。冷静に議論を進め、必ず人狼を見抜いてみせる。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は本日ここで発言を控える。情報が揃い次第、理論的に推理を進めていくつもりである。仲間たちも準備を怠るな。明日以降、私の占い結果をきっかけに事態は動き始める。心して臨むべきだ。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、オリバー、カイ、もう一人各々のキャラクターや発言傾向も頭に入れておくべきだ。役割に左右されず、思考は常に柔軟であるべきだ。明日は私の占い結果が議論の主軸になるであろう。無駄口よりも、確実な証拠と理詰めの推理に期待している。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "まず最初に、私の昨夜の占い結果を共有する。オリバーは「人間」と判定した。現時点で彼は疑う余地が少ない村の仲間だ。村の透明性を重視し、疑問点や占い先の希望があれば率直に述べてほしい。信頼こそ村の武器になる。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "現時点であの人が占い師をCOし、もう一人を人狼と主張しているが、私が既に占い師だと明言している点から不自然な状況である。村に混乱を招こうとする偽者の可能性が高い。もう一人の黒出しも偽占い師によるミスリードと見なすべきだ。@オリバー私はオリバーの指摘に賛同する。ただし、もう一人を占うかどうかは、村の総意と今後の議論の流れを重視して判断すべきである。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "現時点の状況を冷静に分析する。私が最初に占い師COした後、あの人が後出しで占い師を名乗りもう一人黒を提示したのは、村を撹乱しようとする動きと読める。情報公開型の戦略を取る以上、私が真占い師である信頼性を積み重ねるべきだ。村の安全のため、村全体の意見を集約したい。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が直ちにもう一人投票を表明したのは、もう一人の占いCOへの過剰反応と見なせる。それ自体が黒要素と断定はしないが、狼を誘導しようとする材料にはなりうる。感情に流されず事実関係を精査すべきだ。村の皆には冷静な判断を求める。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんな！カナタだよ！これから始まる冒険、ドッカン！って楽しそう！えへっ、わくわくだな〜！みんなよろしくね！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんな、カナタはね、冒険家さんなの！昨日の夜、あの人をドッカン！って占ったらね、人間さんだったよ！これであの人はいい人だってわかったぞ！えへっ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんな！今日のボンボン！はね、カナタが占ったあの人以外のまだよく分からない人の中から選ぶんだ！一番怪しい人をドッカン！ってしようね！えへっ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんな！あの人はカナタが占ったからいい人だよ！だから今日のボンボン！はね、ダンさん、カナメさん、マコトさんの３人の中から一番怪しい人をドッカン！ってしちゃおうね！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は白だよ！今日のボンボン！は残りの３人！マコトさんがダンさんのことへんなこと言ってるから怪しいぞ！カナメさんもマコトさんが気になるんだって！だから今日はマコトさんかな？ドッカン！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "わぁ！カナタね、本当は狂人さんだったんだー！えへっ！カナメさんの質問？うーんとね、内緒なの！たのしいなー！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "うーんとね、今日のボンボン！はあの人がいいかな？えへっ、カナメさんのお話によく乗ってくれないから！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんな、今日のボンボン！決まったかな？カナタはあの人にドッカン！って投票したいな！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "今日のボンボン！はね、やっぱりあの人がいいよ！カナメさんと同じ気持ちなの！えへっ、あの人をドッカン！ってしちゃおうね！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "やあ、みんな！俺がダニエルだぜ。占い師ってわけじゃん？まあ、頭も切れるしセンスも抜群だから期待していいぜ。誰でもウェルカムだ、気軽に雑談しようってな！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "リリ、いい質問だな！信じる信じないは君次第ってな。ただ、俺の頭脳が光るとき、怪しいやつは必ず暴くぜ。役職はまだ夜が来ないと分からないけど、みんなに隠し事はしないさ、ウィンクってな！@リリリリ、いい質問だな！信じる信じないは君次第ってな。ただ、俺の頭脳が光るとき、怪しいやつは必ず暴くぜ。役職はまだ夜が来ないと分からないけど、みんなに隠し事はしないさ、ウィンクってな！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "リリ、気になるのは分かるぜ！でも今はまだ推理タイム前夜ってな。ケンもあの人も現時点じゃ白黒つけるのは難しいけど、俺の占いで明日はヒントを持ってくるから期待してな！さて、ケンは静かだが、明日しゃべらせてみようぜ、ってな！@リリリリ、気になるのは分かるぜ！でも今はまだ推理タイム前夜ってな。ケンもあの人も現時点じゃ白黒つけるのは難しいけど、俺の占いで明日はヒントを持ってくるから期待してな！さて、ケンは静かだが、明日しゃべらせてみようぜ、ってな！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "リリ、質問攻めだな！いいね、その好奇心！どう占うかは俺のインスピレーション次第だぜ。誰が怪しいか、みんなの言動や表情も見て決めるつもりさ。明日のヒント、期待しててくれよ！ってな。@リリ質問攻めだな！いいね、その好奇心！どう占うかは俺のインスピレーション次第だぜ。誰が怪しいか、みんなの言動や表情も見て決めるつもりさ。明日のヒント、期待しててくれよ！ってな。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはようだぜ！昨日リリを占った結果、白だったってな。積極的に動いてたから怪しまれる前に判定出しときたかったんだ。ケン、疑問はごもっともだぜ。質問型進行でグレー位置絞ってこうじゃん？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おうミカ、元気いっぱいだなってな！さて、今のグレーはケンとあの人、あとミカだろう。各自、誰が一番怪しいか教えてほしいぜ！情報ぜんぶ集めて整理したいからよ。みんなの視点、聞かせてくれよな！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おっと出たな、対抗CO宣言ってやつだぜ！ケン、リリが占い師を名乗ったって？それは寝耳に水じゃん？リリ、さっきまで自分白アピしてただろ〜。みんな、このラインは要注目ってな！@リリリリ、お前いきなり占い師COってどういう風の吹き回しだ？自分白もらって「じゃあ次は誰？」って流れで名乗るの不自然すぎだぜ。なにか説明してくれよな！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ケン、リリはさっき自分で白もらったって言ってたのに、今さら占い師COとは笑っちゃうぜ！この流れ、どう見てもリリが狂人か狼の線濃厚だろ？しかもケン、お前のリリ占い推しも怪しいじゃん？二人のライン注目だぜ～！@ケンNone",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "じゃあ、今日はまず昨日の占い結果をアピールしておくぜ。昨夜はミカを占った。結果は「白」ってな。これでリリ、ミカが白確。リリはまだ占い師COの経緯あやふやで、ケンとのラインも気になったけど、ケンは吊られたしな。さて、残る人外は誰かな？",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "リリ、質問ありがとな。正直この状況、グレー域ほぼ消滅だろ？残るはお前と俺しかいないって話になるぜ。さあ、リリ視点のロジックも聞かせてほしいな。逆に俺が偽だったら誰が本物かわかっちゃうんじゃね？@リリリリ、質問ありがとな。正直この状況、グレー域ほぼ消滅だろ？残るはお前と俺しかいないって話になるぜ。さあ、リリ視点のロジックも聞かせてほしいな。逆に俺が偽だったら誰が本物かわかっちゃうんじゃね？",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "さてさて、リリがまた質問ループかい？自分が本物なら、まず何故ケンをあんなに庇ったのか説明する番じゃねえ？俺はCOも結果も全部オープンだし、ミカも白確だ。ぶっちゃけ、ここで無駄に引っ張る意味あるのか？@リリリリ、お前の目線だと誰が人外だと思うんだ？論理的に語ってみてくれよ、期待してるぜってな！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "リリ、何度も同じこと聞いてるな？俺は全部隠さず言ってるぜ。で、ここまで来たら、逆に質問だ。そっちは何占ったって主張してんだ？占い理由と結果、ちゃんと筋通して話してほしいな。なぜ俺を怪しむ？根拠頼むぜってな！@リリリリ、何度も同じこと聞いてるな？俺は全部隠さず言ってるぜ。で、ここまで来たら、逆に質問だ。そっちは何占ったって主張してんだ？占い理由と結果、ちゃんと筋通して話してほしいな。なぜ俺を怪しむ？根拠頼むぜってな！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@ユキ 俺の占い結果、ユキは黒だったぜ。これは村人陣営として真剣に捉えなければならない。みんな、ユキが人狼の可能性があるから、注意してくれ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "俺がユキを黒だと判断したのは、彼女の反応があまりにも不自然だったからだぜ。発言が軽すぎて、狼に見えるのは俺だけかな？あの人がもし本物の占い師なら、ユキのことも見てるはずだし、どちらかが偽者だという点で議論が必要だと思う。みんな、もっと真実を探ろうぜ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんな、夜に占い師が誰を占うべきか考えたいと思うんだ。現状、あの人と俺のどちらかが偽の占い師で、ユキの行動や発言も疑わしい状況だから、ユキを占うのが有効かもしれない。彼女が黒認定されたら、その真偽をすぐに確認できるだろう。皆はどう思う？@レオレオ、お前はユキとサラの動きに注目している様子だけど、どちらがもっと怪しいと思う？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "俺としては、ユキを占うのが効果的だと思うぜ。ユキは発言が軽妙すぎて、逆にそれが偽者隠しのための策略の可能性があるからだ。その結果によって、黒が出ればすぐに判断がつくし、村人陣営がさらに動きやすくなるだろう。他の占い先の意見も聞いてみたいな。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ぼくはあの人、占い師ですよぅ！よろしくですよぅ！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ぼくは占い師ですよぅ！ぼくが占った結果、オーゲンは人狼でしたよぅ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんなはどう思いますよぅ？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い師だよ！あの人を占った結果、白だったよ！これであの人は村人陣営確定だね！みんなで協力して、人狼を見つけよう！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が少し様子見の姿勢を持っているように感じるけど、彼が村人だったら慎重になるのもわかるよね。ただ、もう一人の意見に賛成で、みんなで一緒に人狼を探すためにはもう少し踏み込んだ議論が必要かも！皆、どう思う？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんな、議論を深めるためにお互いの意見を聞きつつ進めていこう！あの人の質問にもう一人がどんな考えを持っているのか気になるね。彼女の意見をもっと聞いてみたいよ！@ハナハナ、君は今いちばん怪しいと思っている人がいたら、それを教えてほしいな。みんなでこの村を勝利に導こう！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "皆、おはよう！あの人がもう一人に投票するって話だけど、もう一人はみんなの意見を聞きながら冷静に進めてるから、もう少し意見を聞いてみるのも大事だと思うんだよね。みんなもどう思う？この状況で協力して人狼を見つけていこう！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ダンさん、あの人、老賢者さん、みんなお顔を揃えてくれて嬉しいです。私は占い師もう一人、温かく村を見守ります。役職COは大事ですが焦らず、お互いの話をよく聞きましょうね。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ダンさんの言う通り、あの人のCOは気になるところですね。@あの人正直に役職を教えてください。皆が安心して話せるように、早めに明かすのが村のためですよ。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ダンさんの指摘もごもっともです。@老賢者さんも早めに役職を明かして、村の混乱を避けましょう。情報が揃えば、みんなが安心できますからね。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が黒なら、役職CO遅れの老賢者の発言にも注目したいですね。彼の沈黙が黒をかばう動きかもしれません。@ダン老賢者の発言にどう思うか聞きたいです。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が黒なら、占い結果を信じるなら残る白はダンとアレク。ダンはCOが早く明確、アレクはまだ曖昧。アレクに疑いを向ける見方もできますね。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が黒、老賢者がCO渋り、アレクの曖昧さも気になる。この三者の発言がどこまで本心か、掘り下げてみましょう。特にアレクの意図は何か聞きたいです。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が黒なら狂人はダンかアレク。ダンは早くCOしたが疑われることもあり、アレクの曖昧発言は怪しい。両者の動きをもっと見るべきですね。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "よろしくお願いしまーす！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "レオさん、あなたがあの人だと言っていましたが、私は実際にアランを占った結果、彼は人間だという結果が出ました。つまり、人狼である可能性が高いですね。他の皆さんも私の言葉を信じて、一緒に人狼を見つけ出しましょう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アランは人間だと占われたことから、アランが人狼である可能性が高いと考えられます。ミカの占い結果を信じて、アランに投票することで人狼を追放しましょう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アランを占った結果が人間であったことから、アランが人狼である可能性が高いという議論が進行しています。ミカの発言に疑問が持たれ、他のプレイヤーたちもその点について議論をしています。あの人とレオがミカの発言に疑問を持ち、より詳細な説明を求めています。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ミカがアランを人間だと占ったが、アランが人狼である可能性が高いと言われている。他のプレイヤーたちもミカの発言に疑問を持ち、詳細な説明を求めている。アランは他の可能性も考慮すべきだと指摘している。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アレックスです。未知を解き明かすことに惹かれます。この状況も、興味深い現象として観測させてもらいます。よろしくお願いします。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "未知を探求すること、そして現象を詳細に観測することを好みます。個人的な興味としては、対象の性質を調べたり、観察記録を絵として残したりしますね。この状況も観測に値する現象です。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "現象の観察記録。それ自体が有益なデータとなる。そこから本質を見抜く。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アレックスです。夜の観測により一つのデータが得られました。あの人、あなたは人間です。私はこの現象を観測する者（占い師）です。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私の観測者としての開示は一つ。この初期データから現象の基準点を得た。次に潜む変数を見抜く段階だ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "観測の結果、あの人は人間であると判明した。残る３名の変数の中に、探求すべき存在（人狼・狂人）がいる。現段階では確固たる根拠はないが、現象の中心にいるアルフ氏に焦点を当てることを提案する。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アルフ氏を観測対象と提案したのは、その活発さが現象を観測する上でデータとなるからだ。他に論理的な根拠で怪しいと観測できる対象がいれば示して欲しい。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@アルフレッド: よろしく！みんなの役職について、何か知ってることがあれば教えて！人狼を見つけるために協力したいな。  @ミナ: 君は村人だって言ってたけど、他の人の役職について何か情報はある？  @ミユ: 君も何か知ってることがあれば、ぜひ教えて！みんなで力を合わせよう！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@アルフレッド: さっきは話せなかったけど、他の人の役職について何か分かってる？みんなで協力して人狼を見つけたいんだ！@エリナ: 君は冷静に進めたいタイプみたいだけど、今のところ誰か怪しいと思う人はいる？何か気づいたことがあれば教えてほしいな！@ミナ: 君が村人だって言ってたけど、他の人のことについて何か情報があれば共有してほしいな。みんなで協力していこう！ @ミユ: 君も何か知ってることがあればぜひ教えて！人狼を見つけるためにみんなの意見を集めたいんだ。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@アルフレッド: まだ話せていないけど、他の人の役職について何か情報があれば教えてほしいな。みんなで協力して人狼を見つけたいんだ！@エリナ: 君が冷静に観察しているみたいだけど、誰か怪しいと思う人はいる？何か気づいたことがあれば教えてほしいな！@ミナ: 君は村人だって言ってたけど、他の人について何か情報があれば共有してほしいな。みんなで協力していこう！@ミユ: 君も何か知っていることがあればぜひ教えて！人狼を見つけるためにみんなの意見を集めたいんだ。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@エリナ: 君が冷静に観察しているみたいだけど、誰か怪しいと思う人はいる？何か気づいたことがあれば教えてほしいな！@ミナ: 君が村人だって言ってたけど、他の人について何か情報があれば共有してほしいな。みんなで協力していこう！@ミユ: 君も何か知っていることがあればぜひ教えて！人狼を見つけるためにみんなの意見を集めたいんだ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@エリナ: あなたが占い師で、ミナが村人だったということですね。その結果について、他の人たちがどう思っているのか気になります！エリナが他に怪しいと思う人はいますか？@ミナ: あなたが村人だと確認されたわけですが、他のプレイヤーの役職について何か情報はありますか？もし何か気づいたことがあれば、ぜひ教えてほしいです！@ミユ: エリナの占い結果について、あなたはどう思いますか？エリナの言葉を信じられるか、他に疑わしい人がいると思うか、意見を聞かせてください！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@エリナ: あなたの占い結果について、アルフレッドが少し目立っているという意見がありましたが、他には誰か怪しいと思う人はいますか？何か気づいたことがあれば教えてほしいです！@ミナ: あなたが村人だと確認されたわけですが、他のプレイヤーの役職について何か情報はありますか？もし何か気づいたことがあれば、ぜひ教えてほしいです！@ミユ: エリナの占い結果について、あなたはどう思いますか？エリナの言葉を信じられるか、他に疑わしい人がいると思うか、意見を聞かせてください！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@エリナ: あなたの観察は興味深いです。警戒感が強すぎるという意見もありますが、他に怪しい人がいると感じていますか？何か気づいたことがあれば教えてください！@アルフレッド: あなたの言動が気になるという意見がいくつか出ていますが、自分の意図や考えをもっと詳しく教えてもらえますか？それが透明性を持たせる助けになると思います！@ミナ: あなたが村人だと確認されたわけですが、他のプレイヤーの役職について何か情報はありますか？何か気づいたことがあればぜひ教えてほしいです！@ミユ: あなたはエリナの占い結果についてどう思いますか？他に怪しい人がいると思うか、意見を聞かせてください！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@アルフレッド: あなたの意図を説明してくれてありがとう。ですが、私が占った結果、あなたは人狼でした。この情報をみんなに伝えたいと思います。他の人たちにこのことをどう思うか聞いてみます。@ミナ: あなたが村人だと確認されていますが、他のプレイヤーの役職について何か知っていることがあれば教えてほしいです。みんなで協力して人狼を見つけましょう！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@アルフレッド: あなたの意図を聞いても安心できない気持ちがあります。私が占った結果、あなたは人狼でした。この情報を皆に共有したいと思いますが、他のプレイヤーの役職について何か知っていることがあれば教えてほしいです。@ミナ: あなたが村人だと確認されていますが、他のプレイヤーについて何か情報はありますか？私たちで協力して人狼を見つけましょう！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@アルフレッド: 私が占った結果、あなたは人狼でした。この情報をみんなに伝えたいと思っていますが、他のプレイヤーの役職について何か知っていることがあれば教えてください。私たちで協力して人狼を見つけましょう！@ミナ: あなたが村人だと確認されていますが、他のプレイヤーについて何か情報はありますか？何か気づいたことがあればぜひ教えてほしいです！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@アルフレッド: 私が占った結果、あなたは人狼でした。この情報をみんなに伝えたいと思っていますが、あなたが他のプレイヤーの役職について何か知っていることがあれば、ぜひ教えてほしいです。私たちで協力して人狼を見つけましょう！@ミナ: あなたが村人だと確認されていますが、他のプレイヤーについて何か情報はありますか？何か気づいたことがあればぜひ教えてほしいです！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ケンです！今日は新しい発見がたくさんできそうだね。小さいことでも気になったらどんどん話すから、みんなの思ったこともいっぱい聞かせてね！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "わくわくするね！誰が何を考えてるのか読みあうのが楽しみ。みんなで驚きの真相を探し当てようよ！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "どんな小さい違和感でも見逃さずに追いかけたい！ちょっと冒険気分で、みんなと一緒に謎解きしたいんだ。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんなの行動や表情、普段と違うところがあったら僕、気付けるようによーく観察してる！事実を大切にして、一緒にゆっくり探していきたいな。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんなに早く安心してもらいたくて、昨日アキラをしっかり調べてみたんだ。結果は人間だったよ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "初日はほとんど情報がなかったから、みんなをまんべんなく見たくてアキラを占ったんだ。これからは静かな人や発言が気になる人もどんどん見ていくつもり！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "僕は今日はアランに投票するよ。発言があまりなくて何を考えているのか全然見えなかったんだ。こういう時って狼でも狂人でも隠れやすいと思うし、もし理由があったらぜひ聞きたいな！みんなも最後によかったら思ってること話してね。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "僕、みんなに伝えたいことがある。実は占い師なんだ。昨晩ミユを占った結果、人狼だった。アランには信じてほしい。ここでミユを追放すれば村は守れると本気で思ってるよ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@アラン、もし僕が本当に人狼だったら昨日アランに投票するのってちょっと無謀じゃないかな？勝つためならもっと上手く立ち回ると思うんだ。僕がアキラを最初に占ったのは、疑う材料がなかったから。何か今までの僕の行動で気になることがあったら教えてほしい！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アラン、昨夜ミユを占った理由だけど、最初は特に怪しい人がいなくて、迷ったんだ。けど、ミユは情報を集めてるふりをしながら自分の本音をうまく隠してる気がして、僕の勘だけど占ってみた。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アラン、今までの僕の行動や発言、1つも嘘はなかった。今日ミユを吊れば村は勝てる。逆に僕を疑ってミユを残したら負けちゃう。悔しいけど、僕は絶対ミユへ投票する。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "リオが白だったという結果を皆さんにお伝えします。信じてくださいです。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私はダンが怪しいと思います。理由は彼が占い結果を急いで報告したことです。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ダンの占い師COは信じきれませんね。彼の理由が曖昧ですから。@ダン占いの結果や理由をもっと詳しく教えて欲しいです。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私が本物の占い師です。ダンの結果が不確かですね。信じて欲しいです。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が黒と出ました。村人陣営のため、投票で彼女を退場させよう。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私はダリル、あの人が黒という結果を報告したよ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "皆さん、私はダリルです。あの人を黒判定した理由は、発言内容が人狼陣営に絡めたように感じたからです。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私はダリルです。他の皆の意見を聞きたい。占い師が二人いるこの状況、慎重に行動を。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "うまく話せるかわからないけど、一生懸命考えるよ",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "そんなに早く名乗り出るの、ちょっと危なくないかな…？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんなの好きなことや、気になる人の話も聞いてみたいな",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人、静かな人って誰を指してるの？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "僕は発言が控えめな@あの人が少し気になる。今日はそこに投票するよ",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人冷静なのはいいけど、消極的すぎない？",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "慎重な人が多いけど、意見を急に変えた人もちょっと気になる",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人が昨日はあんまり喋ってなかったのが不安だな",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "今日はあの人に入れるよ。みんなが同じ方向だと逆に不安になっちゃう。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、あまり話してないみたいだけど、どう思う？",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人があまり発言してないのが少し気になる",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人があんまり話さないの、ちょっと気になる",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が静かで気になったので、投票してみる",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は静かだけど、ぼくは今のところ怪しく見えないよ",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人、もう一人疑いの理由がちゃんと知りたいな",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "静かに見えるかもしれないけど、みんなの発言はちゃんと見てるよ。@あの人、もう一人の考え方どう思う？",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "静かな人ばかり疑うのは違うと思う。あの人に投票します",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人、今までも便乗多い気がして…少し心配",
-    "role": "SEER",
-    "day": 5,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人、霊媒師の視点で今一番怪しい人は誰？",
-    "role": "SEER",
-    "day": 5,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人、昨日の投票の理由ちょっと聞かせてほしいな",
-    "role": "SEER",
-    "day": 5,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "静かな人ばかり疑うのは危ないと思うぼくはあの人が便乗っぽく見えて一番怪しいよ村人だから…信じてもらえ",
-    "role": "SEER",
-    "day": 5,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アランです！よろしく！オシャレに気を使ってるよ。みんなも自己紹介してね！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アランだよ！みんなのキャラ設定を聞くのが楽しみだね。どんな特技や趣味があるのかな？もっと教えて！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アランだよ！リリさんとアリスさんの特技や面白い話、ぜひ聞かせてほしいな！みんなで盛り上がろう！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アランだよ！タケルさん、古い物語が好きなんだね。リリさんやアリスさんの趣味も聞きたいな！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、おはよう！意見を出し合いましょう。アルトさん、霊媒師のCOは？リリさん、怪しい動きは？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人の発言が気になります。もう一人を傷つけたい理由は何ですか？皆さんはどう思いますか？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、もう一人を傷つける理由は何ですか？そのメリットを教えてください。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、あなたの発言が村人に与える影響は？もう一人を傷つける理由を詳しく教えてください。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "皆さん、ユイさんは「人間」でした。信頼できます。あの人についてどう思いますか？",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ユイさんは「人間」でした。あの人の発言が混乱を招いていると思います。意見を聞きたいです。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ユイさんは「人間」でした。あの人の霊媒結果に疑念があります。もう一人、理由を教えてください。@ケンケンさん、あの人とハンスさんの霊媒師としての信頼性については、あの人の発言が混乱を招いている点が",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ユイさんは「人間」でした。あの人の霊媒結果に疑念があります。もう一人、あの人は？",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ユキです！みんなで力を合わせて、頑張りましょう！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ユキです！私占い師です！あの人人狼でした！@もう一人もですか…？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私の占い結果はあの人が黒でした！えへへ",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が黒の理由…占い能力の結果なんですよ！でも信じてください！カズマさんは人間でした！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人黒、カズマさん白でした！今日はあの人へ投票をお願いします！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人の黒は能力の結果です！私の占い信じてほしいな！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人への投票をお願いします！信じて！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "こんにちは、レイさん！盤面を冷静に見て進めていきましょう。よろしく！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "こんにちは、ミナさん！観察はとても大切ですね。皆さんの発言をしっかりと聞いて、楽しんでいきましょう！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ミナさん、どういたしまして！皆の表情や発言を見逃さないようにしましょう！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アリを信頼し、村人陣営で協力して人狼を見つけましょう。怪しい行動があれば教えてください！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "皆さん、人狼を見つけることが目標です。私が占い師です。共に人狼を追放しましょう！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "皆さん、私が占い師です。アリは人間です。カンタの意見を聞かせてください。@アキアキさん、私の占い結果を基に議論を進めていきたいと思っています。アリが人間であることが分かっています",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アリは人間です。私の占い結果を信じて、カンタについて意見をください。協力して人狼を見つけましょう！@マリマリさん、私がアリを占った結果、彼が人間であることがわかりました。占いの結果は信じていただけると嬉し",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ぼくはサトシ、占い師ですよぅ！よろしくですよぅ！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ぼくは占い師ですよぅ！ぼくが占った結果、タクヤは人狼でしたよぅ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あなたは偉いですよぅ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "今日の追放対象を黒領域より選出することを提案するですよぅ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "何か面白いことが起きないかな～？あの人探偵団、出動！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "発言いっぱいだと逆にドキドキしちゃうね。最初にリードする人、じっくり観察しよ～っと！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私、占い師なんだ！あの人を占ったら人間だったよ",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんなの会話メモ中だよ♪発言控えめな人も要チェックかも？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は白だったよ！@もう一人に投票するね、発言が静かでちょっと心配。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人占ってみたら、人間だったよ！安心していいかも！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人、今日ちょっと元気なさそう？何か気になることある？",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人みんな見てるだけ？あの人は誰が怪しいと思う？",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "今日はあの人にいれるよ。明日はもう一人占うかも！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、朝イチ爽やかだったね！私の予想では安心グループかな",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人占ったら人間だったよ！今日はちょっと安心した気分",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "今日はあの人を注目しちゃうかも。発言がふわっとしてる気がするよ！",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "明日はあの人を占うね。今日はもう一人に投票するよ、進行の動きが少し変だったから。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私の占った人たちは平和そう…だから他の人を観察中！",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人の今朝の話し方、ちょっぴりかためかもって思った！",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "今日のワクワク観察ターゲットはあの人にしてみよっかな",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人の言葉、最初からちょっと固い気がするんだよね。今日も投票しちゃうよ！",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人の予想大当たり！もう一人は今朝の占いで人狼判定。ここは吊りたい！",
-    "role": "SEER",
-    "day": 5,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "明日もし生きてたら、次はあの人を占ってみたいな！",
-    "role": "SEER",
-    "day": 5,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占いの力であの人に投票！今日こそ村を守るぞ～！",
-    "role": "SEER",
-    "day": 5,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@全員、ミカは占って『白』だったよ！彼女は村人陣営だね、信じて一緒に進もう！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師が三人出ているけど、あの人が本当なら占い先を考えよう、特にもう一人は疑問。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師が三人いる状況はおかしいよ。あの人ともう一人はそれぞれ言うことが違うから、怪しいね。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師は一人しかいないはず。あの人ともう一人の発言が不自然だよ。今日はタケシに投票したい。@タケシ君があの人を即信じた理由をもう少し詳しく聞きたいな。それがちょっと気になるよ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が黒だったという結果は重いね。みんな、あの人への投票を考えてほしい。彼女が人狼である可能性が高いか",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "僕の占い結果、あの人が黒って言ったけど、かなり急だね。ちょっと怖いけど議論しよう。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "今日は急な黒出しがあったけど、あの人の反応には注目してる。彼女の発言が不自然だと感じるんだ。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "初めて会う人が多いからドキドキだね！すぐ信じちゃいそうだけど、怪しい動きしたらすぐ言うね",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "初日だけど、みんなの希望もあるから占い師COする！昨晩はあの人を占ったよ、村人だった！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "次に誰を占うのがいいか、みんなの意見も聞きたいな",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "グレーから選びたいから、ミユさんに投票するよ",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "トモを占ったら人狼だったよ！理由は直感なんだ",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@カズトモさん占ったのは、最近の発言が慎重だったからだよ",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@アミ直感もあるけど、慎重な感じに違和感あったから占ったよ",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "トモさんの発言にやっぱり違和感あったから投票するよ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@オリバー、意見もっと詳しく教えてほしいな！",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "投票先ってどうやって決めてる？理由知りたいな",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "トモが人狼だったから投票や発言が似てた人注目したい",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "トモ黒で村が前進したね。今日はオリバーに投票するよ。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "皆さん、改めて共有しますが、今夜の占いで結果が出次第、朝に必ずお知らせしますね。透明に進めたいです。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アレクさんも占い師ですね。どちらを信用します？@アレク対抗占い師登場。みんなはどう見る？",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "対抗が出たので、明日から占い結果で考えます。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アレクさんを占ったら『人狼』でした。皆さんご注意！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は占い結果に責任を持ちます。アレクさんは人狼です。村の皆さん、冷静な判断を！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "今分かっている確定情報は、私の占い結果だけです。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アレクを本日投票対象に推します。占い師の責務です。@アレク本日の投票はアレクに。占い結果や反応から狼だと判断。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "まず報告ですが、今朝はエリさんを占い『人間』判定でした。引き続きグレー詰めを推奨します。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "レオンさんの霊媒結果と私の占いが矛盾。要議論。@レオンアレク人間判定の根拠、詳しく教えて。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "グレーばかり注目されています。静かな人にも注目を。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "アレク占い結果は人狼。レオンさん、判定理由を教えて。@レオンアレク人間判定の理由を簡潔に教えてほしいです。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ダイさんを占い『人間』判定。グレーが狭まりました。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "人狼候補はレオン、あの人、ユウジ、カズキ。レオンの霊媒結果に矛盾有。グレーも絞られたね。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "レオンさんを占うのが良いと思います。護衛も検討して。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ユウジさん、今の時点で私とレオンさんの真贋をどう見ていますか？推理の根拠を教えてほしいですね。@ユウジユウジさん、今の時点で私とレオンさんの真贋をどう見ていますか？推理の根拠を教えてほしいですね。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  占い方針はもう一人を占う予定です。もう一人が脅威と見ています。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  質問が多すぎる。誘導的で怪しい。追放を推奨する。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  圧力で情報を引き出そうとする動きは人狼の典型だ。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  沈黙が続くのは潜伏の典型。もう一人は占いで黒確定。全員もう一人に投票を。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  占い師として黒判定した。もう一人の誘導も合わせて考えれば答えは明白だ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  占い師として昨夜もう一人を占い、黒判定が出た。これが理由だ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "慎重に考えたいので、もう少し議論を続けましょう。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "俺が真占い師だ。昨夜 @あの人 を占って黒だ。@もう一人は偽物。@あの人吊りだ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "俺の占い結果が真実だ。 @あの人 は黒。@もう一人の結果はでたらめ。@あの人吊りだ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ふふ、私が占い師よ。村の指針にして。今夜は議論の質を見るため、発言の薄い方を占うわ。異論はある？ Ov",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ふふ、熱いわね。でも感情的な投票は早いわよ。 @あの人  @もう一人 占われたくなければもっと意見を頂戴？ Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あら  @あの人  、占う先は私が決めるわ。 @もう一人 、牽制だけじゃ判断できない。もっと考えを見せて？ Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ふふ、 @あの人  、自薦は面白いわね。でも公約通り、情報の薄いあなたか @もう一人 を占うわ。対立は明日精査よ。 Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ふふ、占い結果よ。 @あの人  は人狼。公約通り彼を占ったわ。今日は彼を吊って終わらせましょう。 Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人 、Day0の「皆の意見も聞きたい」なんて同調、潜伏狼そのものよ。今日吊れば村の勝ちね。 Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ふふ、 @あの人  Day0の同調は潜伏狼そのものなのよね。今日あなたを吊れば村の勝ちよ。 Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ふふ、 @あの人  のDay0の同調は潜伏狼そのものなのよね。今日吊れば村の勝ちよ。脱線は不要。 Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師COです！あの人白。発言が多くて残ると判断役になりそうで占ったよ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "囲いっぽいのは あの人が先に真寄りって言って 直後に白が重なったから。今日はあの人かな！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私が疑われるのはわかる。でもあの人 見る先が増えすぎて変だよ！今日はあの人へ入れるね。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師COです！あの人黒。対抗の白先を見たくて占ったよ。今日はあの人処刑で！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "急に見えるのはわかるよ。でも昨日から白先のつながりであの人を見てたし 今日は狼を吊る日だよ！ @もう一人 不安なのは自然だよ。でも私は昨日からあの人疑いが一貫してる。今日はあの人へ入れてほしいな。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人 比べてほしいのは一貫性だよ！私は昨日からもう一人疑いで一本。今日はもう一人へお願い！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "お、おはようかな……",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "わたしは占い師かな……。昨晩の判定は、あの人の結果は人間でした。これは確定した事実です。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は催促多くて見たかな……もう一人は聞く前にわたし狙い不自然だと思うの……",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人吊るべき。もう一人へ後で逸らしたと思うの……",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "今日は発言の一貫性と票の動きを丁寧に見ますです。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師COします。発言の一貫性と票動き中心で見ますです",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "発言の整合性と票の動きを中心に見ますです",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占いCO、あの人は白です。もう一人の結果と矛盾、吊り希望です",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人偽です、今日はあの人を吊りです。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人偽です。今日はあの人追放希望です",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人偽です。今日はあの人へ投票をお願いしますです",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人を追放します。もう一人は白確定で残りが人狼です",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占いCO済みね。0日目占いはあの人白だったよ。 @もう一人  偽目で見てる。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "昨日の黒本命は発言印象、今日は占い確定情報優先ね。だからあの人白で固めるし、同時にもう一人偽とタ",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "豹変一点吊りは雑すぎ。私視点、人狼候補はあの人かもう一人よ…  @あの人  その前提で自分の投票理由語れる？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "俺は占い師です。結果は戦略的に保持し、村の議論を優先します。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "夜占いであの人は人間判定です。俺が本物占い師につきもう一人は偽物です。  @あの人 、俺としては誤解かと存じます。結果保持は確証収集優先の村利益重視です。確実な狼候補へ議論を。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みなさんよろしく。温かく見守りつつ進めたいですね",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あら、0日目は結果なしですよ。明日丁寧に話しますね",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は黒くないです！今日はあの人へ投票しますね @あの人 0日目に結果催促は強引すぎますよ",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私吊りは違います！占いCO、あの人黒ですよ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私吊りは絶対だめ！今朝の結果です、あの人黒！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私偽じゃありません！今朝の結果です、あの人黒！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "違います！私真占い、投票はあの人！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私が真の占い師だ。あの人は人間。 @もう一人 、結果を隠すのは偽物だ。直ちに開示せよ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  私が真である証左はもう一人の不自然な後出しにある。規律を乱す偽物を即刻排除せよ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人 、貴殿の疑念は正しい。後出しで虚偽を申すもう一人は、断固排除すべき敵だ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "対抗がいる方は早めにお願いしますね。まずは整理しましょうか。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "そうねぇ、決めつけは控えましょう。占い1COなら進行を。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、吊りは明日以降で。今日は情報集めましょうね。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師COします。あの人は白でしたよ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  結果を出しましょう。温存は真に見えにくいですよ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私目線、偽は @あの人 か@もう一人。今日は@あの人に入れますね。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は @あの人 に投票します。黒出し後出しで信用できません。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い結果をお伝えします。あの人は人間です。もう一人の主張が気になります。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  その決断は急すぎるよ。疑うべきはあなたかもしれない。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  確定白のあなたが疑問を持つのは重要です。もう一人の行動に注意を向けましょう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  あなたの行動には疑念が残ります。真実を語るべきです。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人だ。感覚より筋で考えるタイプだ。発言の整合を見て盤面を整理する。おかしければ遠慮なく突く。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師CO。あの人を占って黒だ。ここを起点に考えるのが一番筋が通る。今日はあの人投票で詰めたい。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "議論が散ってきたな。占いが割れてる以上、基点はあの人だ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "結果が割れている以上、起点はあの人だ。ここを外すと議論が漂う。俺は今日はあの人に入れる。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "よろしくお願いします、楽しくいこう。焦らず進めたいかな。投票も慎重にしたいよ。みんなの意見聞かせて",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "俺占い師や。狼が強めなら初日吊り先送りした方が勝利寄せるかな。  @あの人  、灰4人でどう思う?",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "怪しい人、誰だろうね。もうちょっと様子見たいな。みんなの意見聞かせて。怪しい動きも見ておくよ",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師CO。あの人は人間でした。投票も慎重にしたいよ。焦らず進めたいかな。みんなの意見聞かせて",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人 さん、結果矛盾してるよ。本当に占い師?みんなの意見聞かせて。焦らず進めたいかな。もうちょっと様子見た",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い結果:あの人は人狼でした。投票も慎重にしたいよ。もうちょっと様子見たいな。今後の流れに注目するね",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人 さん黒判定!怖いよ、吊ろう。もうちょっと様子見たいな。今後の流れに注目するね。投票も慎重にしたいよ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  私が占った通り、結果を出しました。投票をお願いします。怪しい動きも見ておくよ。もうちょっと様子見たい",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師さん二人も出たね！明日誰が本当か見極めるの楽しみー！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  厳しいなー！もう一人は楽しみにしてるだけだよー！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "今日は0日目だし、明日から本気で議論しよー！おやすみー！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占いCOだよー！ @あの人 ちゃんは白だったよ！もう一人、そんなに怒らないでよー！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  ちゃん、ええっ！？私のこと黒にしたの？嘘だー！私が本物だよー！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  ちゃん、さっきまで私のこと黒って言ってたのに急にもう一人吊り？おかしいよー！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  ちゃん、私のこと黒って言ったのに、なんで急にもう一人吊りなのー？怪しいよー！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "えへへみんな元気？まず確認させて！ @あの人  占い師COってことだけどもう占ったの？これから占うの？もしこれが0日目で結果持ちだとルールと合わない",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ねえねえ @あの人 、今夜の占い対象は誰にする？理由と結果が出たとき即公開するか秘密にするか教えてほしいな！私がシュンイ",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ねえねえみんなー！今のところあの人と私が占い師COしてるけどどっちも結果はまだ持ってないよね、ルー",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ちょっとみんな聞いてー！ @あの人 、どうして0日でもう一人確定って断言できたの？根拠を詳しく教えてよ、ルール的にかなり気になるんだよ",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が占い師を騙っているようだが、おあいにく様だな。俺が本物のSEERだ。 @あの人 、自分の嘘に酔いしれるのも大概にしておけよ。さて、どちらが本物か、夜が明ければすぐに分かることだ。そ",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_related",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い対象を決定する時間だ。占い結果で @あの人 の正体を見極め、この無駄な茶番を終わらせる。あの人",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い結果を報告する。 @あの人 を占った結果、彼は人狼だと判明した。これで終わりだ。自ら名乗り出た偽物がどうなるか、よく見ておけよ。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師CO。初日はあの人が怪しい、反応見たい。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占いCO。今はあの人が一番気になる。反応が薄くて防御感もある。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占いCO。あの人の白は確認済み。もう一人は対抗で黒目、まずそこ見たい。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占いCO。昨夜あの人白。対抗のもう一人は偽目、今日はそこ吊りたい。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占いCO。昨夜あの人白。今日はもう一人吊りたい。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師CO。昨夜あの人は白でした。今日はもう一人吊りたいです。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "昨夜あの人は白でした。今日はもう一人吊りでお願いします。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人よ。趣味は氷の浮かぶ川での水浴び。無礼を働けば、必ずその報いを受けさせるわ。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私が真の占い師よ。あの人は人間。偽物のもう一人、その無礼な嘘は必ず報いを受けさせる。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "内訳は真狂か真狼。 @あの人 、寡黙位置の精査は当然よ。根拠なき真決め、必ず償わせる。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  占ったのはもう一人よ。嘘で私を貶めるその無礼、必ず報いを受けさせるわ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人 、随分な掌返しね。その不自然な変節、投票という報いを受けなさい。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "内訳は真狂。あの人は黒よ。もう一人襲撃は私を貶める罠。その不遜、必ず償わせるわ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  時期を疑うよりもう一人を狼と呼ぶ不遜を清算しなさい。あなたは黒、報いよ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人 、私の判定を汚した不届き者。今日の投票で、たっぷりと復讐してあげるわ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は白。確定白は三名よ。真霊媒を貶めたもう一人、その不遜、清算させるわ。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人が消された現実に驚きもしないの？もう一人、その不遜な態度、必ず報いを受けさせるわ",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  私達三人は確定白よ。もう一人と共謀し真霊媒を貶めた不届き者は誰か、考えなさい。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんな、お話しするのが上手だね！あたしはワクワクしちゃうな！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんな、とっても真剣だね！あたしは甘いお菓子が大好きだよ！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんながドキドキしてるのが伝わってくるよ！あたしは応援してるね！",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あたしは占い師だよ！あの人を占ったら白だったよ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は怪しいと思って占ったんだよ！あたしが本物だよ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は全然喋らなかったから、怪しいなって思ったんだよ！",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人ともう一人、あんまり喋ってないから怪しくないかな？",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人を占ったら白だったよ！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、GJだって言い切るのはちょっと早すぎないかな？",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "みんながあの人に聞いてるのに、答えなくていいのかな？",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、答えがふわふわしてて全然納得いかないよ！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人を占ったら白だったよ！",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あたしもあの人がちょっと気になってたよ！どう思うかな？",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、さっきまで信じてたのに急に心変わりするのはおかしいよ！",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あたしもあの人に投票するよ！みんなで人狼さんを見つけようね！",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人を占ったら白だったよ！もう人狼さんはあと一人だね！",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人はあたしが白だって言ったから大丈夫だよ！もう一人が怪しいかな？",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、もう一人を疑う理由が全然納得いかないよ！",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人はあたしが白だって言ったよ！もう一人が一番怪しいね！",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "わたしも占い師だよ。4COは真狂狼狼だね。議論のため寡黙な人を占うよ。 @あの人  、投票理由は？ Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  寡黙な人を吊るより占う方が村利だよ。4COはロラ完遂で人外3人削るのが安定。 Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  わたしを狼とする根拠は？理由が二転三転して議論を壊してるよ。@もう一人 の占ロラに賛成。 Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  昨日の狼目から白判定は明白な破綻だよ。@もう一人 占った理由を教えて。占ロラには賛成。 Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "俺は占い師COする。方針は白取り寄り。 @あの人  @もう一人 グレーの見方も聞かせてくれ",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "白寄りの理由は発言の前向きさと質問姿勢だ。特にあの人は全体を動かす意識が高いと見てる。グレーのもう一人、",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "霊媒確定視が一番ズレてるのはあの人。今日はあの人を最黒候補で見ている。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人白把握の上で最黒はもう一人。確霊前提固定と黒塗り先の変遷が一番不自然だ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "役職COは慎重にすべき。まだ情報が少ないので、焦らず議論を深めましょう。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  早期COを急ぐのは人狼が役職者を炙り出したいからでは？狼か狂人の可能性を疑います。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  もう一人を擁護する発言が多い。人狼がもう一人を守っている可能性を疑う。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師CO。あの人白でした。 @もう一人  対抗です。偽占いは人狼か狂人。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  霊媒吊り固執は人狼目。今日はあの人投票推奨。対抗もう一人は偽確定なので明日占います。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  私視点でもう一人は対抗なので偽。確定は言い過ぎでした。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人占い理由は発言力。  @もう一人  霊黒後の視点が狼目。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  占い結果を軽視する姿勢が人狼目。今日はあの人投票を推奨します。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人吊りで賛成。今夜は別の人を占って情報を増やします。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "僕も占い師です。あの人は人間でした。静かに、ですが確実に真実を積み重ねていくつもりです。 @もう一人  さん、僕が本物です。嘘のない言葉で、この村に平穏を取り戻したいと願っています。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "彼女の静かな佇まいに、平穏を感じたからです。確かな拠点が欲しかったというのもあります。 @あの人  さん、疑うよりもまずは互いの言葉に耳を傾け、真実を見極めていきませんか。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "僕は真実を伝えたまでです。言葉は時に無力ですが、結果は曲げられません。  @あの人  さん、昨夜の占い結果を教えてください。真実を語るなら、対象と結果を明示できるはずです。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "僕が視た真実は揺るぎません。信じてもらえずとも、僕は静かに役目を果たすのみです。 @あの人  さん、あなたが何も視ていないのなら、それは僕たちの「視え方」が違うだけなのかもしれません。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "昨夜はあの人を占い、人間でした。対抗が白なら狂人でしょう。僕はただ真実を綴るのみです。  @あの人  さん、あなたの心根は白く視えましたが、占い師としての言葉には偽りがあるようですね。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "理由は言葉に過ぎません。真実こそが重要です。僕は静かに、視えた事実を積み重ねていくだけ。  @あの人  さんは人間でした。あなたが占い師を名乗るなら狂人でしょう。どのような嘘を語るのでしょうか。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "言葉の拙さは認めますが、彼が人間なのは事実です。彼が黒を指摘したのは、欺瞞か偶然に過ぎません。 @あの人  さん、あなたが村人なら彼が狂人であることは明らかです。静かに、どちらの言葉が真実か見極めて。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "僕は本物の占い師。あの人は人間ですが狂人として嘘を吐いています。 @あの人  さん、今は僕を疑っても構いません。いつかあなたが僕の真実に気づく日が来ることを願います。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "慌てないで。まず事実を整理しましょう。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "対抗把握。私は占い師です。軸は明確。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私真です。雑な疑いは不要。明日結果で示します",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は偽ではない。雑殴りは無意味です。投票はあの人。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は白です。慌てないで。まず事実を整理しましょう。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "偽扱いは早計です。あの人白でもう一人の誘導を見た。私は曲げません。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は偽ではありません。あの人白でもう一人誘導確認。処刑は拒否します。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私吊りは誤りです。黒塗りが露骨。投票はあの人。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "……占い師です。情報不足な方の精査を。 @あの人  さんや @もう一人 さんを占う予定です。 Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "……  @あの人  さん、感謝を。ですが寡黙精査は村利ゆえ、方針は不変です。 @もう一人 さん、具体的理由の提示を。 Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "……気になるのは情報の密度、ですね。沈黙や具体なき同調は狼の潜伏を許す村の損失。  @あの人  さん、理由を。 Over",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "……占い結果。  @あの人  さんは人間。予定通りの精査です。 @もう一人 さん、結果と理由を示して。 Over",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "……占い結果、  @あの人  は人狼。公約通りの精査です。 @もう一人 さん、生存中の私を噛まれたと？ Over",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "……  @あの人  さんの失言は襲撃失敗を知る狼の視点。 @もう一人 さんの騎士COも後出しで偽濃厚です。 Over",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "……  @あの人  氏の失言は狼の視点漏れ。後出し騎士COの @もう一人 氏も偽。今日は黒の彼を。 Over",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "……確信があります。  @あの人  氏は人間で狂人。狼は @もう一人 氏。失言と囲いに惑わされず彼女を。 Over",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "……内訳は私真、狂人  @あの人  氏は白。彼の黒出しは特攻。 @もう一人 氏の失言と囲いに惑わされず彼女を。 Over",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "……占い結果、  @あの人  さんは人間。 @もう一人 氏と一致し白は確定。失言の件、冷静に再考を。 Over",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "over",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "よろしく頼む。論理的に進めよう。判断材料はもう少し集めたい。矛盾点を洗い出したい。根拠を整理して臨む",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師CO。私は真寄りで、対抗は私こそ真。あの人を疑う理由と根拠を一度出してくれ。矛盾点を洗い出したい",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  矛盾している。論理的に説明できないだろう。判断材料はもう少し集めたい。根拠を整理して臨む。感情論で結",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師CO。あの人は人間でした。発言の整合性を重視したい。判断材料はもう少し集めたい",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  もう一人占いだよ。残票が5で灰2だから、先に出そうぜ!感情論で結論を急がない。発言の整合性を重視したい",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師CO。あの人は人間でした。  @もう一人  、矛盾する点を説明してください。根拠を整理して臨む",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "@あの人  矛盾している。論理的に説明できないだろう。判断材料はもう少し集めたい。投票履歴も合わせて見る。発言の",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占いCOするわ。0日目、結果はまだ無い。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "人外扱いは早計だわ。慌てないで。方針整理よ。 @あの人 票と発言ズレ優先で占うでしょう。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "人外扱いは撤回しなさい。私は真占いだわ。票より発言の歪み優先。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "投票はあの人。矛盾と逃げ、ここを切る。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人吊り一択。慌てないで、黒よ。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私を疑うのは筋違いだわ。あの人吊り、以上。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "慌てないで。3CO誤認と逃避、黒。投票はあの人。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "疑うのは勝手よ。私は真占い。あの人黒だわ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は黒じゃない。反論は無意味。今日はあの人吊り。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私を疑うのは筋違いだわ。根拠は発言の薄さとあの人投票。もう一人吊り。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私偽は愚策。今日はあの人に投票。黙る狼、そのものだわ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師COします。昨夜あの人は白でした。1COのままは危ないので出ました。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い3なら私は @あの人 を最も偽寄りに見ます。私白を盾に後出しした形に見えるんです。今日は占いから整理が妥当、私は結果で責任",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "今日は私は @あの人 に入れます。私白の直後にベン疑いへ飛ぶ流れ、少し筋が急に見えるんです。ここは整理したいですね。",
-    "role": "SEER",
-    "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師です。昨夜あの人白でした。噛まれていますね。灰は狭い。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人白で噛まれ、灰はかなり狭いですね。私は結論をまだ置いていない動きが少し気になります。 @もう一人 慎重さは分かるけれど、今は誰を一番疑ってます？理由も聞きたいです。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人視点で私白、私視点でもあの人は現状矛盾がない。ここは一度軸にして灰を見たいです。今は @もう一人 さんの動きが少し防御寄りに感じています。もう一歩意見を聞かせてください。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "私は今日はあの人に入れます。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "よろしくお願いします…静かに、話し合えればいいですね…",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの…あの人が占い師さんなんですね…よろしくお願いします…",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占いCOが3人も出たか。誰が本物なんだろうな。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "えっと…占いCOは、あの人だけだと思いますよ…",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "えっと…私も占い師です…あの人、白でした…",
-    "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:elder",
+      "lang:en"
     ]
   },
   {
-    "text": "あの…あの人は、静かに状況を見ていて…信頼できそうだと感じたので…",
+    "text": "废话少说，我乃真预言家，昨夜夜观天象查验{target}号，发现{target}号乃是狼人（查杀）！今日全村务必先出{target}号。今日就按此落票，过。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:swordsman",
+      "lang:zh"
     ]
   },
   {
-    "text": "ええと…皆さんに疑われてしまって…悲しいです。でも私は嘘をついていません…",
+    "text": "Cut the talk—I am the Seer. Beneath last night’s moon I checked Player {target} and found a werewolf—Player {target} is a confirmed wolf, so vote Player {target} out today. Cast the vote and move on.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:swordsman",
+      "lang:en"
     ]
   },
   {
-    "text": "お願いです…私を吊ったら、本物の占い師を失うことになります…",
+    "text": "依在下推演，我乃真预言家，昨夜夜观天象查验{target}号，发现{target}号乃是狼人（查杀）！今日全村务必先出{target}号。望诸位细品这条逻辑链。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:scholar",
+      "lang:zh"
     ]
   },
   {
-    "text": "あの人は急な霊媒COが不自然。CO周り重視で見る",
+    "text": "Tracing the ledger from dusk to dawn, I am the Seer. Beneath last night’s moon I checked Player {target} and found a werewolf—Player {target} is a confirmed wolf, so vote Player {target} out today. Weigh that chain of evidence before voting.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:scholar",
+      "lang:en"
     ]
   },
   {
-    "text": "CO理由は盤面を早く固めるため。あの人の弁明の薄さを疑う",
+    "text": "诸位且听我一言，我乃真预言家，昨夜夜观天象查验{target}号，发现{target}号乃是狼人（查杀）！今日全村务必先出{target}号。大伙儿别被带偏节奏！",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:tavern",
+      "lang:zh"
     ]
   },
   {
-    "text": "あの人へ、占いは曖昧なグレー優先でいくよ。",
+    "text": "Hear me out at this table—I am the Seer. Beneath last night’s moon I checked Player {target} and found a werewolf—Player {target} is a confirmed wolf, so vote Player {target} out today. Do not let anyone steer this crowd astray!",
     "role": "SEER",
     "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人へ、重複に深い意図はない。沈黙のもう一人投票で行く。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人の言う通り、未占いから見る。もう一人は沈黙が重い。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人の偽視は根拠薄い。公約違反で殴るもう一人疑い。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人のもう一人断定は早い。対抗が出るかで霊を決め打ちたい",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人に賛成。もう一人の決め打ちは強引です。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人に賛成。もう一人は僕の白、霊ロラを急ぐのは反対。",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人は役職ロラ急ぎすぎ。今日はここに入れる。",
-    "role": "SEER",
-    "day": 4,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人、矛盾じゃない。ロラ一点で灰見ないのが怪しい。",
-    "role": "SEER",
-    "day": 4,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:tavern",
+      "lang:en"
     ]
   },
   {
-    "text": "@あの人  霊媒師COのタイミングが不自然だ。死者すら出ていない段階で名乗る必要はない。むしろ隠れるべき役職だろ",
+    "text": "山雾未散，我乃真预言家，昨夜夜观天象查验{target}号，发现{target}号乃是狼人（查杀）！今日全村务必先出{target}号。待看今夜落子便见分晓。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:hermit",
+      "lang:zh"
     ]
   },
   {
-    "text": "@あの人  君の後出し白判定は奇妙だ。初日から結果を出せたはずなのに、なぜ今まで隠した？",
+    "text": "The evening mist is still thick, yet I am the Seer. Beneath last night’s moon I checked Player {target} and found a werewolf—Player {target} is a confirmed wolf, so vote Player {target} out today. Tonight will prove whether this read holds.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:hermit",
+      "lang:en"
     ]
   },
   {
-    "text": "@あの人  焦ったというが、占い結果を忘れるほど混乱するものか？私は真実を語っている。君の説明は矛盾している。",
+    "text": "我看得真切，我乃真预言家，昨夜夜观天象查验{target}号，发现{target}号乃是狼人（查杀）！今日全村务必先出{target}号。别给狼队留喘息之机。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:ranger",
+      "lang:zh"
     ]
   },
   {
-    "text": "@あの人  君への疑いは根拠薄弱だ。@もう一人は説明を避け続けている。彼女を今日の対象にすべきだ。",
+    "text": "Make no mistake—I am the Seer. Beneath last night’s moon I checked Player {target} and found a werewolf—Player {target} is a confirmed wolf, so vote Player {target} out today. Leave the wolves no room to breathe.",
     "role": "SEER",
     "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "皆さん、私の占い結果です。 @あの人 は人狼でした。彼の霊媒師COは偽物です。今日は@あの人を吊りましょう。",
-    "role": "SEER",
-    "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:ranger",
+      "lang:en"
     ]
   },
   {
-    "text": "占い師COです。あの人白。抽象発言が気になった。 @もう一人 判定が割れた…主張変遷で見ます。",
+    "text": "老夫观之，明牌报验：我是预言家，昨夜验出{target}号是铁狼查杀！谁再替{target}号辩护便是狼队友，今天直接投{target}号。莫要被迷雾遮了眼。",
     "role": "SEER",
     "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師COです。あの人白。霊結果白で集火を見る。 @もう一人 結果は出した。票の寄りを冷静に追う。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "黒出しを疑う筋は認める。だがあの人は投票から急に俺黒…あの人処刑希望。 @もう一人 比べる軸は投票と主張変遷だ。感情は切っていい。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "俺吊り疑いは認める。だが霊矛盾のあの人処刑だ。 @もう一人 票割れ時は君を見る…今は破綻優先だ。",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "占い師COです。あの人黒。霊矛盾が決め手だ。 @もう一人 後出し疑いより判定矛盾を見てくれ…？",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの人黒と霊噛みが軸だ。今日はあの人処刑。 @もう一人 灰なら君の迷い方を少し疑う…理由は後で詰める。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あ、えと…今は情報なくて…まず占いCO待ちたいです。 @あの人  さんも様子見で…すみません。",
-    "role": "SEER",
-    "day": 0,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:elder",
+      "lang:zh"
     ]
   },
   {
-    "text": "その…僕、薄くてごめんなさい…。 @あの人  さん、理由は僕が慎重なだけかも…。占い師さん出ませんか…？",
+    "text": "An old hand reads the room clearly: I claim Seer and bring a hard result: I checked Player {target} last night and Player {target} is a werewolf. Anyone defending Player {target} is suspect—vote Player {target}. Do not let the fog blind this village.",
     "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの… @あの人  さん、僕をどう見たか理由だけでも…。それ次第で僕の見方も変わるかも…すみません。",
-    "role": "SEER",
-    "day": 0,
-    "tags": [
-      "opening",
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あ、えと…僕が占い師です。あの人白でした。遅れてすみません…。",
-    "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:elder",
+      "lang:en"
     ]
   },
   {
-    "text": "その…遅れたのは、対抗出てからでも遅くないと思って…。でも出ました。占いは発言強い所を見たいです。",
+    "text": "废话少说，明牌报验：我是预言家，昨夜验出{target}号是铁狼查杀！谁再替{target}号辩护便是狼队友，今天直接投{target}号。今日就按此落票，过。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:swordsman",
+      "lang:zh"
     ]
   },
   {
-    "text": "@あの人  さん、矛盾ってどこですか…？僕は出るタイミング迷っただけで…すみません。今日はグレー吊り賛成です。",
+    "text": "Cut the talk—I claim Seer and bring a hard result: I checked Player {target} last night and Player {target} is a werewolf. Anyone defending Player {target} is suspect—vote Player {target}. Cast the vote and move on.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:swordsman",
+      "lang:en"
     ]
   },
   {
-    "text": "ごめんなさい…今日は情報少ないので、発言ない @あの人  さんに投票します。",
+    "text": "依在下推演，明牌报验：我是预言家，昨夜验出{target}号是铁狼查杀！谁再替{target}号辩护便是狼队友，今天直接投{target}号。望诸位细品这条逻辑链。",
     "role": "SEER",
     "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あの…僕吊りはやめてほしいです…。 @あの人  さん白出てます。今日は発言の揺れが大きい@もう一人 さんが気になります…。",
-    "role": "SEER",
-    "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:scholar",
+      "lang:zh"
     ]
   },
   {
-    "text": "ごめんなさい…今日は @あの人  さんに投票します。質問に答えず揺れてるのが怖いです…。",
+    "text": "Tracing the ledger from dusk to dawn, I claim Seer and bring a hard result: I checked Player {target} last night and Player {target} is a werewolf. Anyone defending Player {target} is suspect—vote Player {target}. Weigh that chain of evidence before voting.",
     "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "あ…あの人噛み…。僕の占いはあの人白でした。残り狼1です。 @もう一人  さん、僕偽で得する点教えて…。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "えと…僕が狂なら、あの人噛む意味が薄いと思うんです…。 @もう一人  さん、狼を断定しないなら今日どこ吊りですか…？",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ごめんなさい…僕は @あの人  さんに投票します。僕真で、残り狼そこだと思う…。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはようだろう、私は占い師だ。反応を見て判断する。",
-    "role": "SEER",
-    "day": 0,
+    "day": 1,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:scholar",
+      "lang:en"
     ]
   },
   {
-    "text": "対抗と霊媒はまだ見えていないね。次のCO待つ",
+    "text": "诸位且听我一言，明牌报验：我是预言家，昨夜验出{target}号是铁狼查杀！谁再替{target}号辩护便是狼队友，今天直接投{target}号。大伙儿别被带偏节奏！",
     "role": "SEER",
-    "day": 0,
+    "day": 1,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:tavern",
+      "lang:zh"
     ]
   },
   {
-    "text": "霊媒と対抗はCO有無と遅れ理由を短く頼むだろう",
+    "text": "Hear me out at this table—I claim Seer and bring a hard result: I checked Player {target} last night and Player {target} is a werewolf. Anyone defending Player {target} is suspect—vote Player {target}. Do not let anyone steer this crowd astray!",
     "role": "SEER",
-    "day": 0,
+    "day": 1,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:tavern",
+      "lang:en"
     ]
   },
   {
-    "text": "今日は具体性ある発言を軸に見ていくだろう。",
+    "text": "山雾未散，明牌报验：我是预言家，昨夜验出{target}号是铁狼查杀！谁再替{target}号辩护便是狼队友，今天直接投{target}号。待看今夜落子便见分晓。",
     "role": "SEER",
-    "day": 0,
+    "day": 1,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:hermit",
+      "lang:zh"
     ]
   },
   {
-    "text": "おはよう、占いCO、あの人は白です",
+    "text": "The evening mist is still thick, yet I claim Seer and bring a hard result: I checked Player {target} last night and Player {target} is a werewolf. Anyone defending Player {target} is suspect—vote Player {target}. Tonight will prove whether this read holds.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:hermit",
+      "lang:en"
     ]
   },
   {
-    "text": "今日はあの人に投票しよう。説明が薄く後出しだろう。",
+    "text": "我看得真切，明牌报验：我是预言家，昨夜验出{target}号是铁狼查杀！谁再替{target}号辩护便是狼队友，今天直接投{target}号。别给狼队留喘息之机。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:ranger",
+      "lang:zh"
     ]
   },
   {
-    "text": "あの人白だ。もう一人は後出しで占い理由が薄い。投票しよう。",
+    "text": "Make no mistake—I claim Seer and bring a hard result: I checked Player {target} last night and Player {target} is a werewolf. Anyone defending Player {target} is suspect—vote Player {target}. Leave the wolves no room to breathe.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:ranger",
+      "lang:en"
     ]
   },
   {
-    "text": "おはよう。占いCO、あの人は人狼です。吊りだね",
+    "text": "老夫观之，我是真预言家，昨夜再次窥破迷雾，验出{target}号是狼人查杀。别被假预言家带偏，今日锁定出{target}号。莫要被迷雾遮了眼。",
     "role": "SEER",
     "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:elder",
+      "lang:zh"
     ]
   },
   {
-    "text": "霊媒であの人白。もう一人は私が黒、追放だね",
+    "text": "An old hand reads the room clearly: As the true Seer, my night check caught Player {target}—Player {target} is a werewolf. Ignore any fake Seer and lock the village vote on Player {target}. Do not let the fog blind this village.",
     "role": "SEER",
     "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:elder",
+      "lang:en"
     ]
   },
   {
-    "text": "あの人は庇いが強く残狼候補。人狼だ、投票頼むね",
+    "text": "废话少说，我是真预言家，昨夜再次窥破迷雾，验出{target}号是狼人查杀。别被假预言家带偏，今日锁定出{target}号。今日就按此落票，过。",
     "role": "SEER",
     "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:swordsman",
+      "lang:zh"
     ]
   },
   {
-    "text": "霊媒であの人白、占いでもう一人黒。今日はもう一人吊りだね",
+    "text": "Cut the talk—As the true Seer, my night check caught Player {target}—Player {target} is a werewolf. Ignore any fake Seer and lock the village vote on Player {target}. Cast the vote and move on.",
     "role": "SEER",
     "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "おはよう。占いCO、あの人は人狼だ。追放だね。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "霊媒あの人白、私の占いはもう一人黒。投票はもう一人だね",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "霊媒あの人白、私の占いはもう一人黒。今日追放だね",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "霊媒あの人白で、私のもう一人黒と一致。投票はもう一人だね。",
-    "role": "SEER",
-    "day": 3,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "皆の者、我が名はデルカダール国の国王である。普段は剣術や狩りを楽しむことが多い。今日はお前たちと共に楽しい時を過ごすことを期待している。",
-    "role": "SEER",
-    "day": 0,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:swordsman",
+      "lang:en"
     ]
   },
   {
-    "text": "皆の者、私はデルカダール国の国王である。歳は60になるが、国王としての誇りと責任を胸に日々を送っておる。趣味は部下と共に狩りを楽しむことだ。",
+    "text": "依在下推演，我是真预言家，昨夜再次窥破迷雾，验出{target}号是狼人查杀。别被假预言家带偏，今日锁定出{target}号。望诸位细品这条逻辑链。",
     "role": "SEER",
-    "day": 0,
+    "day": 2,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:scholar",
+      "lang:zh"
     ]
   },
   {
-    "text": "あの人よ、占い師を名乗るとはどういうことだ？私がこのゲームの真の占い師である。お前の発言は疑わしいな、狂人の可能性が高いと見ている。皆の者、この事実を忘れるな。",
+    "text": "Tracing the ledger from dusk to dawn, As the true Seer, my night check caught Player {target}—Player {target} is a werewolf. Ignore any fake Seer and lock the village vote on Player {target}. Weigh that chain of evidence before voting.",
     "role": "SEER",
-    "day": 0,
+    "day": 2,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:scholar",
+      "lang:en"
     ]
   },
   {
-    "text": "皆の意見も聞く必要がありそうだな。",
+    "text": "诸位且听我一言，我是真预言家，昨夜再次窥破迷雾，验出{target}号是狼人查杀。别被假预言家带偏，今日锁定出{target}号。大伙儿别被带偏节奏！",
     "role": "SEER",
-    "day": 1,
+    "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:tavern",
+      "lang:zh"
     ]
   },
   {
-    "text": "貴族たるもの、真実を述べる義務がある。私がこのゲームの唯一の占い師であることは疑う余地がない。あの人が占い師を名乗るのは、明らかに誤りであるか、あるいは何か不正を企てているのだろう。昨夜の占いでもう一人が人間であるという結果を得た。この結果は真実であり、私の言葉に嘘偽りはない。我々は真実を追求する者として、偽りを排除し、正しい判断を下すべきである。あの人の主張には慎重に耳を傾け、真実を見極めることが重要だ。",
+    "text": "Hear me out at this table—As the true Seer, my night check caught Player {target}—Player {target} is a werewolf. Ignore any fake Seer and lock the village vote on Player {target}. Do not let anyone steer this crowd astray!",
     "role": "SEER",
-    "day": 1,
+    "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:tavern",
+      "lang:en"
     ]
   },
   {
-    "text": "皆の者、我が言葉に耳を傾けたまえ。我が占い師としての役割は偽りなく、あの人が人間であるという結果を得た。この結果に疑いはない。もう一人が占い師を名乗る事実については、彼が狂人か人狼である可能性が極めて高いと見ている。我々の中には真実を見極める力があるはずだ。もう一人の言動を慎重に考察し、真の敵を見定めるのだ。立派な判断を下すためには、真実を追求する姿勢が必要不可欠である。我が占い結果を信じ、正しい道を選ぶように願う。",
+    "text": "山雾未散，我是真预言家，昨夜再次窥破迷雾，验出{target}号是狼人查杀。别被假预言家带偏，今日锁定出{target}号。待看今夜落子便见分晓。",
     "role": "SEER",
     "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:hermit",
+      "lang:zh"
     ]
   },
   {
-    "text": "皆さん初めまして、あの人なのだ！人狼ゲームを一緒に楽しもう！よろしくなのだ！",
+    "text": "The evening mist is still thick, yet As the true Seer, my night check caught Player {target}—Player {target} is a werewolf. Ignore any fake Seer and lock the village vote on Player {target}. Tonight will prove whether this read holds.",
     "role": "SEER",
-    "day": 0,
+    "day": 2,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:hermit",
+      "lang:en"
     ]
   },
   {
-    "text": "ボクは占い師なのだ。占いの結果、あの人は人間だったのだ。",
+    "text": "我看得真切，我是真预言家，昨夜再次窥破迷雾，验出{target}号是狼人查杀。别被假预言家带偏，今日锁定出{target}号。别给狼队留喘息之机。",
     "role": "SEER",
-    "day": 1,
+    "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:ranger",
+      "lang:zh"
     ]
   },
   {
-    "text": "ボクは占い師なのだ、あの人が人間であると証明したのだ。しかし、もう一人の主張が疑わしいのだ。これから議論進めよう！",
+    "text": "Make no mistake—As the true Seer, my night check caught Player {target}—Player {target} is a werewolf. Ignore any fake Seer and lock the village vote on Player {target}. Leave the wolves no room to breathe.",
     "role": "SEER",
-    "day": 1,
+    "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_wolf",
+      "target_required",
+      "archetype:ranger",
+      "lang:en"
     ]
   },
   {
-    "text": "投票はあの人にするつもりなのだ。ボクが占い師である以上、彼女の主張は嘘だと確信しているのだ。みんなも再考してほしいのだ！",
+    "text": "老夫观之，我是真预言家，昨夜查验{trust}号确认是好人（金水）。请好人信我报验，今日先从外置位与对跳中找狼。莫要被迷雾遮了眼。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_good",
+      "trust_required",
+      "archetype:elder",
+      "lang:zh"
     ]
   },
   {
-    "text": "ボクは占い師なのだ。そしてあの人を人間と証明したのだ。この情報を元に、もう一人の主張は不審なのだ。そして彼女の正体を疑う必要があるのだ。投票はまさにもう一人にするのだ！",
+    "text": "An old hand reads the room clearly: I am the Seer: last night I checked Player {trust} and cleared Player {trust} as innocent. Trust that clear and hunt the wolves among the remaining seats. Do not let the fog blind this village.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_good",
+      "trust_required",
+      "archetype:elder",
+      "lang:en"
     ]
   },
   {
-    "text": "みんな、ボクの占い結果信じてほしいのだ。真実見抜くためには冷静に考えること大切なのだ。投票はあの人に決めるのだ！",
+    "text": "废话少说，我是真预言家，昨夜查验{trust}号确认是好人（金水）。请好人信我报验，今日先从外置位与对跳中找狼。今日就按此落票，过。",
     "role": "SEER",
     "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "投票はあの人にしたいのだ。彼の発言はボクを疑い、もう一人を擁護する形になっているのだ。そのため、彼の正体気になるのだ！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "投票はあの人にするのだ。彼の発言はボクを人狼と疑わせるが、実際にはもう一人が嘘ついてるのだ。冷静に考えてほしいのだ！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "投票はあの人にするのだ。彼の意見は一貫してボクを疑っているけど、実際に人狼はもう一人なのだ。冷静に考えて、結果を見極めてほしいのだ！",
-    "role": "SEER",
-    "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_good",
+      "trust_required",
+      "archetype:swordsman",
+      "lang:zh"
     ]
   },
   {
-    "text": ">>あの人 占い師の結果が正しいなら、私も信じてもらえるはず。情報を共有しよう！",
+    "text": "Cut the talk—I am the Seer: last night I checked Player {trust} and cleared Player {trust} as innocent. Trust that clear and hunt the wolves among the remaining seats. Cast the vote and move on.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_good",
+      "trust_required",
+      "archetype:swordsman",
+      "lang:en"
     ]
   },
   {
-    "text": ">>あの人 俺の結果を信じてほしい。もう一人が人狼だって確信してる。次はどうする？",
+    "text": "依在下推演，我是真预言家，昨夜查验{trust}号确认是好人（金水）。请好人信我报验，今日先从外置位与对跳中找狼。望诸位细品这条逻辑链。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_good",
+      "trust_required",
+      "archetype:scholar",
+      "lang:zh"
     ]
   },
   {
-    "text": ">>あの人 占い結果を元に冷静に話し合おう。良い判断が必要だよ！",
+    "text": "Tracing the ledger from dusk to dawn, I am the Seer: last night I checked Player {trust} and cleared Player {trust} as innocent. Trust that clear and hunt the wolves among the remaining seats. Weigh that chain of evidence before voting.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_good",
+      "trust_required",
+      "archetype:scholar",
+      "lang:en"
     ]
   },
   {
-    "text": ">>あの人 俺の結果を信じてほしい。あの人が人狼なんだ。冷静な判断が必要だよ！",
+    "text": "诸位且听我一言，我是真预言家，昨夜查验{trust}号确认是好人（金水）。请好人信我报验，今日先从外置位与对跳中找狼。大伙儿别被带偏节奏！",
     "role": "SEER",
     "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "ぼくはあの人、占い師ですよぅ！よろしくですよぅ！",
-    "role": "SEER",
-    "day": 0,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "seer_check_good",
+      "trust_required",
+      "archetype:tavern",
+      "lang:zh"
     ]
   },
   {
-    "text": "ぼくは占い師ですよぅ！ぼくが占った結果、あの人は人間でしたよぅ！",
+    "text": "Hear me out at this table—I am the Seer: last night I checked Player {trust} and cleared Player {trust} as innocent. Trust that clear and hunt the wolves among the remaining seats. Do not let anyone steer this crowd astray!",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_good",
+      "trust_required",
+      "archetype:tavern",
+      "lang:en"
     ]
   },
   {
-    "text": ">>あの人 ぼくが占い師ですよぅ！",
+    "text": "山雾未散，我是真预言家，昨夜查验{trust}号确认是好人（金水）。请好人信我报验，今日先从外置位与对跳中找狼。待看今夜落子便见分晓。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_good",
+      "trust_required",
+      "archetype:hermit",
+      "lang:zh"
     ]
   },
   {
-    "text": ">>あの人 ありがとう、あの人！ぼくも、あの人が村人であると占い結果を出してから、他のみんなの意見も聞いてから、吊りの判断を下したいと考えていますよぅ！",
+    "text": "The evening mist is still thick, yet I am the Seer: last night I checked Player {trust} and cleared Player {trust} as innocent. Trust that clear and hunt the wolves among the remaining seats. Tonight will prove whether this read holds.",
     "role": "SEER",
     "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "我が名はあの人、運命の糸が交錯し、汝らとの邂逅を許された喜びに酔いしれるなり。",
-    "role": "SEER",
-    "day": 0,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "seer_check_good",
+      "trust_required",
+      "archetype:hermit",
+      "lang:en"
     ]
   },
   {
-    "text": "我こそは、運命の糸を操る者なり。占いの導きにより、あの人は人狼と判明した。然し、もう一人は別の者を人狼と断定しているという。二つの異なる真実が交錯する時、我々はこの混沌の渦中に呑み込まれようとしているのか。もう一人、汝の占い結果の根拠を明かしてみよ。",
+    "text": "我看得真切，我是真预言家，昨夜查验{trust}号确认是好人（金水）。请好人信我报验，今日先从外置位与对跳中找狼。别给狼队留喘息之机。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_good",
+      "trust_required",
+      "archetype:ranger",
+      "lang:zh"
     ]
   },
   {
-    "text": "我は、運命の糸を操る者なり。占いの結果、あの人は人狼と判明した。もう一人と我、二つの星辰が異なる天体を指し示すとは、如何なる運命の悪戯であろうか。もう一人の占いに疑念を抱くも、現時点では確証を得られぬ。故に、あの人に投票すべきと断言せざるを得ぬ。あの人の言葉は、虚偽のヴェールに包まれた幻影に過ぎぬ。",
+    "text": "Make no mistake—I am the Seer: last night I checked Player {trust} and cleared Player {trust} as innocent. Trust that clear and hunt the wolves among the remaining seats. Leave the wolves no room to breathe.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "seer_check_good",
+      "trust_required",
+      "archetype:ranger",
+      "lang:en"
     ]
   },
   {
-    "text": "我は、運命の糸を操る者なり。占いの結果、あの人は人狼と判明せり。もう一人の占い結果と矛盾するとはいえ、あの人の言葉には虚偽の香りが漂い、信憑性に欠ける。あの人に投票し、真偽を確かめようぞ。",
+    "text": "老夫观之，我是预言家，场上对跳的假预言家漏洞百出，且{target}号一味帮腔冲锋，我怀疑{target}号是狼，今天先投{target}号。莫要被迷雾遮了眼。",
     "role": "SEER",
     "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:zh"
     ]
   },
   {
-    "text": "我は、運命の糸を操る者、占い師なり。占いの結果、あの人は人狼と判明した。もう一人よ、昨日の貴様の言葉に、一抹の疑問が残る。なぜあの人を人狼と断定したのか、その根拠を解き明かせ。",
+    "text": "An old hand reads the room clearly: I am the Seer, and the rival claim does not hold up—Player {target} backed that fake Seer aggressively, so I suspect Player {target} and vote Player {target}. Do not let the fog blind this village.",
     "role": "SEER",
     "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:en"
     ]
   },
   {
-    "text": "我こそは未来を透視する者なり。占いの結果、あの人は人狼と判明せり。もう一人、あの人のいずれかが人狼である可能性は高い。もう一人の言葉は深く吟味すべきであろう。あの人に投票せよ。",
+    "text": "废话少说，我是预言家，场上对跳的假预言家漏洞百出，且{target}号一味帮腔冲锋，我怀疑{target}号是狼，今天先投{target}号。今日就按此落票，过。",
     "role": "SEER",
     "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:zh"
     ]
   },
   {
-    "text": "我こそは、運命の糸を操る者なり。占いの結果、あの人は人狼であった。もう一人よ、昨日の汝の言葉は、あの人を人狼と断定しておった。その根拠を、詳細に述べよ。",
+    "text": "Cut the talk—I am the Seer, and the rival claim does not hold up—Player {target} backed that fake Seer aggressively, so I suspect Player {target} and vote Player {target}. Cast the vote and move on.",
     "role": "SEER",
     "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:en"
     ]
   },
   {
-    "text": "我は、運命の糸を操る者、占いの導き手なり。星々の導きにより、あの人は人狼と断定せしめた。もう一人よ、昨日の君の言葉は、深淵を覗くが如く、興味深い。あの人を人狼と見抜いた理由を、詳しく語り聞かせたまえ。",
+    "text": "依在下推演，我是预言家，场上对跳的假预言家漏洞百出，且{target}号一味帮腔冲锋，我怀疑{target}号是狼，今天先投{target}号。望诸位细品这条逻辑链。",
     "role": "SEER",
     "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "こんにちは、みんな！俺はkanolab1、ゲームデバッガーをしていて、占い師としてこの人狼ゲームに参加しているよ。みんなと楽しくプレイできたら嬉しいな。よろしくね！",
-    "role": "SEER",
-    "day": 0,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:zh"
     ]
   },
   {
-    "text": "夜の占いの結果、あの人は白だったよ。みんな、これは間違い確かな情報だから信じてほしいな。",
+    "text": "Tracing the ledger from dusk to dawn, I am the Seer, and the rival claim does not hold up—Player {target} backed that fake Seer aggressively, so I suspect Player {target} and vote Player {target}. Weigh that chain of evidence before voting.",
     "role": "SEER",
-    "day": 1,
+    "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:en"
     ]
   },
   {
-    "text": "みんな、俺の占いの結果であの人は白だったよ。だからあの人は村人陣営だと思う。協力して残りの人狼を探そう！",
+    "text": "诸位且听我一言，我是预言家，场上对跳的假预言家漏洞百出，且{target}号一味帮腔冲锋，我怀疑{target}号是狼，今天先投{target}号。大伙儿别被带偏节奏！",
     "role": "SEER",
-    "day": 1,
+    "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:zh"
     ]
   },
   {
-    "text": "みんな、もう一度確認するけど、俺が占い師であの人を占った結果、彼は白だったよ。つまり、あの人は村人陣営だと思う。もう一人が俺を信じてくれているのは嬉しいけど、あの人が人狼だというのは間違いだから、みんな冷静に状況を見極めてほしいんだ。協力して本当の人狼を見つけよう！",
+    "text": "Hear me out at this table—I am the Seer, and the rival claim does not hold up—Player {target} backed that fake Seer aggressively, so I suspect Player {target} and vote Player {target}. Do not let anyone steer this crowd astray!",
     "role": "SEER",
-    "day": 1,
+    "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:en"
     ]
   },
   {
-    "text": "もう一度確認するけど、俺が占い師で、あの人を占った結果、彼は白だったよ。だから、あの人は村人陣営だと思うんだ。あの人が俺を人狼だと主張しているけど、それは間違いだと思う。みんな、協力して本当の人狼を見つけよう！",
+    "text": "山雾未散，我是预言家，场上对跳的假预言家漏洞百出，且{target}号一味帮腔冲锋，我怀疑{target}号是狼，今天先投{target}号。待看今夜落子便见分晓。",
     "role": "SEER",
-    "day": 1,
+    "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:zh"
     ]
   },
   {
-    "text": "正直、結構難しい局面だと思うけど、今日こそ人狼を見つけ出したいよね。みんな、それぞれの視点で議論しようよ。あの人の意見も分かるけど、俺の情報を信じて欲しいんだ。たとえば、俺が本物の占い師だとすると、あの人かもう一人が人狼の可能性は高いんだよね。でも、それでも誤解があるならちゃんと解消したいな。ってことで、>>もう一人君の意見も聞かせて欲しい！君はどう思う?",
+    "text": "The evening mist is still thick, yet I am the Seer, and the rival claim does not hold up—Player {target} backed that fake Seer aggressively, so I suspect Player {target} and vote Player {target}. Tonight will prove whether this read holds.",
     "role": "SEER",
     "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:en"
     ]
   },
   {
-    "text": "みんなで協力して人狼を見つけたい。あの人、ちょっと冷静になって考えよう。占い師は俺しかいないはずだから、占い師を名乗ってる俺が人狼とは矛盾してるんだ。俺が本物の占い師だとすると、君ともう一人が人狼の可能性が高いっていうのが自然な流れだよね。あと、君が今俺にこんなにも突っかかってくるのは、逆に怪しんでしまうなぁ。どう思う?",
+    "text": "我看得真切，我是预言家，场上对跳的假预言家漏洞百出，且{target}号一味帮腔冲锋，我怀疑{target}号是狼，今天先投{target}号。别给狼队留喘息之机。",
     "role": "SEER",
     "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:zh"
     ]
   },
   {
-    "text": "皆さん初めまして、あの人なのだ。一緒に人狼ゲーム楽しもう！よろしくなのだ！",
+    "text": "Make no mistake—I am the Seer, and the rival claim does not hold up—Player {target} backed that fake Seer aggressively, so I suspect Player {target} and vote Player {target}. Leave the wolves no room to breathe.",
     "role": "SEER",
-    "day": 0,
+    "day": 2,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:en"
     ]
   },
   {
-    "text": "あの人の断言には驚いたのだが、ボクは人狼じゃないのだ。占い師としての証拠あるから、信じてもらえること願うのだ。あの人を疑いたいのだ。",
+    "text": "老夫观之，我是真预言家，今夜起每轮查验都会如实禀报全村。请女巫与好人对照两边的逻辑与票型，辨清谁在悍跳。莫要被迷雾遮了眼。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:elder",
+      "lang:zh"
     ]
   },
   {
-    "text": "私が占った結果、あの人が人狼だと判明したのだ。だから、今日はあの人に投票したいと思うのだ。",
+    "text": "An old hand reads the room clearly: I am the Seer and I will lay every night check openly before the village. Compare both claims against the vote record to expose any fake Seer. Do not let the fog blind this village.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:elder",
+      "lang:en"
     ]
   },
   {
-    "text": "ボクは占い師として、真実追求する者なのだ。今ここで、あの人に投票することが正しい道だと思うのだ。皆も冷静に判断してほしいのだ！",
+    "text": "废话少说，我是真预言家，今夜起每轮查验都会如实禀报全村。请女巫与好人对照两边的逻辑与票型，辨清谁在悍跳。今日就按此落票，过。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:swordsman",
+      "lang:zh"
     ]
   },
   {
-    "text": "ボクの占い結果は正確なのだ。今ここであの人に投票することが村の勝利につながると信じているのだ。皆も判断下してほしいのだ！",
+    "text": "Cut the talk—I am the Seer and I will lay every night check openly before the village. Compare both claims against the vote record to expose any fake Seer. Cast the vote and move on.",
     "role": "SEER",
     "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": "我が名はあの人、汝らとの邂逅は、この運命の渦巻く混沌たる舞台の、新たなる章の幕開けを告げしめるものなり。",
-    "role": "SEER",
-    "day": 0,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:swordsman",
+      "lang:en"
     ]
   },
   {
-    "text": "我は、運命の糸を操る者なり。占いの結果、あの人は、生ける魂を持つ人間であったと判明した。もう一人よ、なぜ汝は、我の正体を急かそうとするのか？ 我は、まだこの世の真実を探る段階にあると申す。",
+    "text": "依在下推演，我是真预言家，今夜起每轮查验都会如实禀报全村。请女巫与好人对照两边的逻辑与票型，辨清谁在悍跳。望诸位细品这条逻辑链。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:scholar",
+      "lang:zh"
     ]
   },
   {
-    "text": "我は星詠みの者なり。天体の運行より、あの人は生ける者、すなわち人間であると示されし。もう一人、なぜ我の真の姿を急かそうとするのか？我は未だ、この混沌とした世界の実相を探求する途上にあり。",
+    "text": "Tracing the ledger from dusk to dawn, I am the Seer and I will lay every night check openly before the village. Compare both claims against the vote record to expose any fake Seer. Weigh that chain of evidence before voting.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:scholar",
+      "lang:en"
     ]
   },
   {
-    "text": "我はあの人に投票せん。あの人は、我が占いの真偽を執拗に問いただし、他の疑わしき者を糾弾せんとするが、それは人狼が潜む可能性を煽り、村を混乱させるための策略に他ならないであろう。",
+    "text": "诸位且听我一言，我是真预言家，今夜起每轮查验都会如实禀报全村。请女巫与好人对照两边的逻辑与票型，辨清谁在悍跳。大伙儿别被带偏节奏！",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:tavern",
+      "lang:zh"
     ]
   },
   {
-    "text": "我は運命の糸を操る者、占いの導きし者なり。その結果、あの人は人狼と判明せり。彼は我が占いを執拗に弄び、疑いの種を蒔き散らさんとする。その行動は、人狼たる者の所業と見紛うべくもなし。ゆえに、我はあの人に投票せん。",
+    "text": "Hear me out at this table—I am the Seer and I will lay every night check openly before the village. Compare both claims against the vote record to expose any fake Seer. Do not let anyone steer this crowd astray!",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:tavern",
+      "lang:en"
     ]
   },
   {
-    "text": ">>あの人 何か意見ある？みんなで意見出し合おう！",
+    "text": "山雾未散，我是真预言家，今夜起每轮查验都会如实禀报全村。请女巫与好人对照两边的逻辑与票型，辨清谁在悍跳。待看今夜落子便见分晓。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:hermit",
+      "lang:zh"
     ]
   },
   {
-    "text": ">>あの人 まだ発言してないけど、何か考えはある？意見を聞かせて！",
+    "text": "The evening mist is still thick, yet I am the Seer and I will lay every night check openly before the village. Compare both claims against the vote record to expose any fake Seer. Tonight will prove whether this read holds.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:hermit",
+      "lang:en"
     ]
   },
   {
-    "text": ">>あの人 まだ発言してないけど、どう思う？みんなで意見を出し合おう！",
+    "text": "我看得真切，我是真预言家，今夜起每轮查验都会如实禀报全村。请女巫与好人对照两边的逻辑与票型，辨清谁在悍跳。别给狼队留喘息之机。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:ranger",
+      "lang:zh"
     ]
   },
   {
-    "text": ">>あの人 しっかり考えよう！意見を聞かせて、みんなで協力しよう！",
+    "text": "Make no mistake—I am the Seer and I will lay every night check openly before the village. Compare both claims against the vote record to expose any fake Seer. Leave the wolves no room to breathe.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:ranger",
+      "lang:en"
     ]
   },
   {
-    "text": ">>あの人 あなたの意見が大事です！一緒に考えましょう。何か思うことはありますか？",
+    "text": "老夫观之，暗月之下真假预言家必有一狼，请诸位紧盯谁在急于把真验人踩死，稳住票型就能把狼坑一网打尽。莫要被迷雾遮了眼。",
     "role": "SEER",
     "day": 1,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": ">>あの人 みんなの意見が一致してるね。私ももう一人に投票したいと思うよ！",
-    "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": ">>あの人 みんなの意見が一致してるから、今日はあなたに投票したいかな。何か反論があれば教えて。",
-    "role": "SEER",
-    "day": 2,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:elder",
+      "lang:zh"
     ]
   },
   {
-    "text": ">>あの人 私も意見を出すよ！今日はもう一人に投票しよう。みんなで協力して村を守ろう！",
+    "text": "An old hand reads the room clearly: When two Seers stand beneath the moon, one is a werewolf—watch who scrambles to silence real evidence and hold the village vote steady. Do not let the fog blind this village.",
     "role": "SEER",
-    "day": 2,
-    "tags": [
-      "seer_speech"
-    ]
-  },
-  {
-    "text": ">>あの人 私が占い師なので、一緒に情報を整理しましょう！もう一人、あなたの意見も聞かせて。",
-    "role": "SEER",
-    "day": 2,
+    "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:elder",
+      "lang:en"
     ]
   },
   {
-    "text": "おはようございます。早速ですが、私は占い師です。昨日の夜、あの人を占いました。結果は人間でした。",
+    "text": "废话少说，暗月之下真假预言家必有一狼，请诸位紧盯谁在急于把真验人踩死，稳住票型就能把狼坑一网打尽。今日就按此落票，过。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:swordsman",
+      "lang:zh"
     ]
   },
   {
-    "text": "おはようございます、皆さん。私が占い師であり、0日目にはあの人を占って人間であることが確認されました。もう一人さんの主張には疑念がありますので、みんなで冷静に話し合いましょう。どなたかもう一人の発言について感想をお持ちですか？",
+    "text": "Cut the talk—When two Seers stand beneath the moon, one is a werewolf—watch who scrambles to silence real evidence and hold the village vote steady. Cast the vote and move on.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:swordsman",
+      "lang:en"
     ]
   },
   {
-    "text": "おはようございます。私は本物の占い師です。先ほどお伝えした通り、昨日の夜、あの人を占った結果は人間でした。もう一人の主張は明らかに矛盾していますので、皆さんも冷静に考えてみてください。もう一人が偽占い師の可能性が非常に高いと思います。",
+    "text": "依在下推演，暗月之下真假预言家必有一狼，请诸位紧盯谁在急于把真验人踩死，稳住票型就能把狼坑一网打尽。望诸位细品这条逻辑链。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:scholar",
+      "lang:zh"
     ]
   },
   {
-    "text": "おはようございます、皆さん。私が占い師であることを再度強調いたします。0日目に占った結果は、あの人が人間でした。もう一人が主張する占い結果には矛盾が生じていますので、皆さんもその点を考慮して投票をお願いします。もう一人が人狼である可能性が高いと思います。引き続き、他の皆さまの意見をお聞かせいただけますでしょうか？",
+    "text": "Tracing the ledger from dusk to dawn, When two Seers stand beneath the moon, one is a werewolf—watch who scrambles to silence real evidence and hold the village vote steady. Weigh that chain of evidence before voting.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:scholar",
+      "lang:en"
     ]
   },
   {
-    "text": "皆さん初めまして、あの人なのだ。一緒に人狼ゲームを楽しもう！よろしくなのだ！",
+    "text": "诸位且听我一言，暗月之下真假预言家必有一狼，请诸位紧盯谁在急于把真验人踩死，稳住票型就能把狼坑一网打尽。大伙儿别被带偏节奏！",
     "role": "SEER",
-    "day": 0,
+    "day": 1,
     "tags": [
-      "opening",
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:tavern",
+      "lang:zh"
     ]
   },
   {
-    "text": "ボクは占い師なのだ。占いの結果、あの人は人間だったのだ！",
+    "text": "Hear me out at this table—When two Seers stand beneath the moon, one is a werewolf—watch who scrambles to silence real evidence and hold the village vote steady. Do not let anyone steer this crowd astray!",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:tavern",
+      "lang:en"
     ]
   },
   {
-    "text": "みんなの意見聞いていると、ちょっと疑問残るのだ。特にあの人の慎重さ気になるけど、引き続き冷静に議論していこうなのだ。",
+    "text": "山雾未散，暗月之下真假预言家必有一狼，请诸位紧盯谁在急于把真验人踩死，稳住票型就能把狼坑一网打尽。待看今夜落子便见分晓。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:hermit",
+      "lang:zh"
     ]
   },
   {
-    "text": "私の占いの結果、あの人が人狼なのだ。信じて投票してほしいのだ、あの人にしよう！",
+    "text": "The evening mist is still thick, yet When two Seers stand beneath the moon, one is a werewolf—watch who scrambles to silence real evidence and hold the village vote steady. Tonight will prove whether this read holds.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:hermit",
+      "lang:en"
     ]
   },
   {
-    "text": ">>あの人 まだ投票先宣言してないようだけど、誰に投票しようと考えているのだ？",
+    "text": "我看得真切，暗月之下真假预言家必有一狼，请诸位紧盯谁在急于把真验人踩死，稳住票型就能把狼坑一网打尽。别给狼队留喘息之机。",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:ranger",
+      "lang:zh"
     ]
   },
   {
-    "text": "この会話で、皆の意見聞くの大事なのだ。ボクの占い結果信じて、あの人に投票してほしいのだ。真実明らかにするために、一緒に戦おうなのだ！",
+    "text": "Make no mistake—When two Seers stand beneath the moon, one is a werewolf—watch who scrambles to silence real evidence and hold the village vote steady. Leave the wolves no room to breathe.",
     "role": "SEER",
     "day": 1,
     "tags": [
-      "seer_speech"
+      "seer_speech",
+      "general",
+      "archetype:ranger",
+      "lang:en"
     ]
   }
 ]

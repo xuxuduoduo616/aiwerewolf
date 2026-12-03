@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Share2 } from 'lucide-react';
 import type { ReplayRecord } from '../replay/replayTypes';
+import { recordShareCardExported } from '../services/matchTelemetry';
 import {
   SHARE_CARD_EXPORT_UNAVAILABLE,
   buildShareCardModel,
@@ -56,6 +57,7 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ replay, exportPn
     try {
       const result = await runExport(model);
       if (result.ok) {
+        recordShareCardExported();
         setSavedFileName(result.fileName);
         setExportState('done');
       } else {

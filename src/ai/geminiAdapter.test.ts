@@ -19,7 +19,7 @@ describe('browser expression adapter', () => {
       { model: 'deepseek-flash', difficulty, prompt: 'S\n\n---\nU', responseMimeType: 'application/json' },
     ]);
   });
-  it('keeps DeepSeek alive beyond the Gemini timeout, then aborts at 48 seconds', async () => {
+  it('keeps DeepSeek alive beyond the Gemini timeout, then aborts at 25 seconds', async () => {
     vi.useFakeTimers();
     try {
       fetchMock.mockImplementation((_url, options) => new Promise((_resolve, reject) => {
@@ -29,7 +29,7 @@ describe('browser expression adapter', () => {
       const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
       await vi.advanceTimersByTimeAsync(12000);
       expect(signal.aborted).toBe(false);
-      await vi.advanceTimersByTimeAsync(36000);
+      await vi.advanceTimersByTimeAsync(13000);
       await expect(pending).resolves.toBe('');
       expect(signal.aborted).toBe(true);
       expect(vi.getTimerCount()).toBe(0);

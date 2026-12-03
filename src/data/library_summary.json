@@ -1,8 +1,8 @@
 {
-  "VILLAGER": 3142,
-  "WEREWOLF": 2938,
-  "SEER": 765,
-  "POSSESSED": 762,
-  "BODYGUARD": 481,
-  "MEDIUM": 433
+  "VILLAGER": 120,
+  "WEREWOLF": 144,
+  "SEER": 84,
+  "WITCH": 72,
+  "HUNTER": 72,
+  "IDIOT": 72
 }

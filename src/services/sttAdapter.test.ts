@@ -353,6 +353,8 @@ describe('full 60s recording boundary', () => {
   it('removes a duplicated word at the overlap boundary of adjacent transcripts', () => {
     expect(mergeTranscripts(['we saw player four', 'player four is suspicious']))
       .toBe('we saw player four is suspicious');
+    expect(mergeTranscripts(['我觉得三号是狼', '号是狼，今天出三号']))
+      .toBe('我觉得三号是狼，今天出三号');
     expect(mergeTranscripts(['   ', 'only text', ''])).toBe('only text');
   });
 });

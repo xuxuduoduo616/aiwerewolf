@@ -299,9 +299,9 @@ describe('DeepSeek expression routing', () => {
     vi.useRealTimers();
   });
   it.each([
-    ['easy', 'deepseek-flash', 'low', 2048],
-    ['normal', 'deepseek-flash', 'high', 4096],
-    ['hard', 'deepseek-v4-pro', 'max', 8192],
+    ['easy', 'deepseek-flash', 'low', 1024],
+    ['normal', 'deepseek-flash', 'high', 1536],
+    ['hard', 'deepseek-v4-pro', 'max', 2048],
   ])('routes %s automatically with the actual reasoning parameter', async (difficulty, model, effort, maxTokens) => {
     const result = await load().handleEvent(event({ model: 'deepseek-auto', difficulty, prompt: 'Return JSON dialogue', responseMimeType: 'application/json', reasoning_effort: 'ultra', max_tokens: 999999 }));
     expect(result.statusCode).toBe(200);
@@ -400,12 +400,12 @@ describe('DeepSeek expression routing', () => {
     expect(json(result).model_used).toBe('local-fallback');
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
-  it('aborts a hung generation after 45 seconds and returns local fallback', async () => {
+  it('aborts a hung generation after 22 seconds and returns local fallback', async () => {
     vi.useFakeTimers();
     mocks.fetch.mockImplementation(() => new Promise(() => {}));
     const pending = load().handleEvent(event({ model: 'deepseek-auto', prompt: 'hello' }));
     const signal = mocks.fetch.mock.calls[0][1].signal;
-    await vi.advanceTimersByTimeAsync(45000);
+    await vi.advanceTimersByTimeAsync(22000);
     expect(json(await pending).model_used).toBe('local-fallback');
     expect(signal.aborted).toBe(true);
     expect(mocks.console.warn.mock.calls.map(([line]) => JSON.parse(line).cause)).toContain('timeout');
@@ -424,10 +424,10 @@ describe('DeepSeek expression routing', () => {
     process.env.ADAPTER_DAILY_BUDGET_USD = '0.000001';
     await adapter.handleEvent(event({ model: 'deepseek-auto', difficulty: 'hard', prompt: 'hello' }));
     expect(mocks.fetch).not.toHaveBeenCalled();
-    delete process.env.ADAPTER_DAILY_BUDGET_USD;
+    process.env.ADAPTER_DAILY_BUDGET_USD = '0.02';
     adapter.resetAdapterState();
     await adapter.handleEvent(event({ model: 'deepseek-auto', difficulty: 'hard', prompt: '汉'.repeat(6000) }));
-    expect(mocks.fetch).not.toHaveBeenCalled(); // conservative input + 8192 output exceeds $0.05
+    expect(mocks.fetch).not.toHaveBeenCalled(); // conservative UTF-8 input + 2048 output exceeds $0.02
     process.env.ADAPTER_DAILY_BUDGET_USD = '1';
     mocks.fetch.mockRejectedValue(new Error('offline'));
     await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello' }));
@@ -437,6 +437,7 @@ describe('DeepSeek expression routing', () => {
     expect(adapter.getCircuitState()['deepseek-flash'].openUntil).toBeGreaterThan(0);
   });
   it('reserves concurrent worst-case costs and settles validated usage', async () => {
+    process.env.ADAPTER_DAILY_BUDGET_USD = '0.015';
     const adapter = load();
     let release;
     mocks.fetch.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
@@ -451,16 +452,18 @@ describe('DeepSeek expression routing', () => {
     expect(json(next).model_used).toBe('deepseek-v4-pro');
   });
   it.each([undefined, { prompt_tokens: -1, completion_tokens: 1 }, { prompt_tokens: 100, completion_tokens: 999999 }])('keeps the reservation for missing or invalid usage %j', async usage => {
+    process.env.ADAPTER_DAILY_BUDGET_USD = '0.015';
     mocks.fetch.mockResolvedValue(httpResponse(deepseekResponse({ usage })));
     const adapter = load();
     const first = await adapter.handleEvent(event({ model: 'deepseek-v4-pro', difficulty: 'hard', prompt: 'hello' }));
-    expect(json(first).cost_estimate).toBeGreaterThan(0.032);
+    expect(json(first).cost_estimate).toBeGreaterThan(0.008);
     const second = await adapter.handleEvent(event({ model: 'deepseek-v4-pro', difficulty: 'hard', prompt: 'hello' }));
     expect(json(second).model_used).toBe('local-fallback');
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
   });
   it('does not refund a previous-day request into the next day’s active reservation', async () => {
     vi.useFakeTimers();
+    process.env.ADAPTER_DAILY_BUDGET_USD = '0.015';
     vi.setSystemTime(new Date('2026-11-18T23:59:59Z'));
     const releases = [];
     mocks.fetch.mockImplementation(() => new Promise(resolve => { releases.push(resolve); }));
@@ -475,6 +478,27 @@ describe('DeepSeek expression routing', () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(2);
     releases[1](httpResponse(deepseekResponse()));
     expect(json(await currentDay).model_used).toBe('deepseek-v4-pro');
+  });
+  it('soft-downgrades pricier requests to doubao-seed-1.6-flash once the soft daily budget is reached', async () => {
+    process.env.ARK_API_KEY = 'test-ark-key';
+    process.env.ADAPTER_SOFT_DAILY_BUDGET_USD = '0.0002';
+    process.env.ADAPTER_DAILY_BUDGET_USD = '2.00';
+    mocks.fetch
+      .mockResolvedValueOnce(httpResponse(deepseekResponse()))
+      .mockResolvedValueOnce(httpResponse({
+        choices: [{ finish_reason: 'stop', message: { content: '{"en":"Soft fallback dialogue"}' } }],
+        usage: { prompt_tokens: 100, completion_tokens: 50 },
+      }));
+    const adapter = load();
+    const first = json(await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello', responseMimeType: 'application/json' })));
+    expect(first.model_used).toBe('deepseek-flash');
+    expect(first.fallback_used).toBe(false);
+    const second = json(await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello again', responseMimeType: 'application/json' })));
+    expect(second.model_used).toBe('doubao-seed-1.6-flash');
+    expect(second.fallback_used).toBe(true);
+    expect(second.text).toBe('{"en":"Soft fallback dialogue"}');
+    delete process.env.ADAPTER_SOFT_DAILY_BUDGET_USD;
+    delete process.env.ARK_API_KEY;
   });
 });
 

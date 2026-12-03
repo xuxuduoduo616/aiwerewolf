@@ -415,6 +415,43 @@ const updateCurrent = (mutate: (record: MatchTelemetryRecord) => void): void => 
   }
 };
 
+const TELEMETRY_EVENTS_ENDPOINT = '/.netlify/functions/events';
+
+const canSendRemoteTelemetry = (): boolean => {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return false;
+  // Never emit network requests in local Vite dev or Vitest/jsdom test runs.
+  if (typeof import.meta !== 'undefined' && (import.meta as { env?: { MODE?: string } }).env?.MODE === 'test') {
+    return false;
+  }
+  const port = window.location?.port ?? '';
+  if (new Set(['5173', '4173', '4174', '4175']).has(port)) return false;
+  return Boolean(window.location?.protocol?.startsWith('http'));
+};
+
+const emitAnonymousEvent = (payload: Record<string, string | boolean>): void => {
+  if (!canSendRemoteTelemetry()) return;
+  try {
+    void fetch(TELEMETRY_EVENTS_ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // Telemetry must never interrupt gameplay.
+  }
+};
+
+/** Record an anonymous replay-review open event (enum-only, no PII). */
+export const recordReplayOpened = (): void => {
+  emitAnonymousEvent({ event: 'replay_opened' });
+};
+
+/** Record an anonymous share-card export event (enum-only, no PII). */
+export const recordShareCardExported = (): void => {
+  emitAnonymousEvent({ event: 'share_card_exported' });
+};
+
 /** Start a new per-match aggregate. An unfinished previous match is recorded. */
 export const startMatch = (input: StartMatchInput): void => {
   try {
@@ -424,6 +461,13 @@ export const startMatch = (input: StartMatchInput): void => {
     // Buffered with the active match; written together with the final record so
     // a start event is never persisted without its matching end event.
     currentEvents = [startEventFor(record)];
+    emitAnonymousEvent({
+      event: 'match_started',
+      boardId: record.boardId,
+      difficulty: record.difficulty,
+      language: record.language,
+      isGuest: record.isGuest,
+    });
   } catch {
     currentMatch = null;
     currentEvents = [];
@@ -454,6 +498,26 @@ export const endMatch = (outcome: MatchEndOutcome): void => {
     currentMatch = null;
     currentEvents = [];
     writeLedger([record, ...ledger.matches], events);
+    emitAnonymousEvent(
+      record.completed
+        ? {
+            event: 'match_finished',
+            boardId: record.boardId,
+            difficulty: record.difficulty,
+            language: record.language,
+            isGuest: record.isGuest,
+            ...(record.winner ? { winner: record.winner } : {}),
+          }
+        : {
+            event: 'match_abandoned',
+            boardId: record.boardId,
+            difficulty: record.difficulty,
+            language: record.language,
+            isGuest: record.isGuest,
+            ...(record.phaseAtEnd ? { phase: record.phaseAtEnd } : {}),
+            ...(reason ? { reason } : {}),
+          },
+    );
   } catch {
     currentMatch = null;
     currentEvents = [];

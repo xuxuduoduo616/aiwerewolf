@@ -1,6 +1,7 @@
 /** Browser adapter: one request for a specific model route. */
 import { DEFAULT_EXPRESSION_MODEL, type AIExpressionModelId } from './modelCatalog';
 import { recordProviderOutcome } from '../services/matchTelemetry';
+import { getSessionToken, isSessionTokenAvailableInRuntime } from '../services/sessionToken';
 import type { Difficulty } from '../types';
 import { resolveSingleRoute, validateDialogueSource, type DialogueSource } from './modelRouting';
 
@@ -34,11 +35,11 @@ const isTimeoutError = (error: unknown): boolean => {
   return name === 'TimeoutError' || name === 'AbortError';
 };
 
-// Per-route client waits. Reasoning routes need a longer server allowance than
-// the fast Gemini chain, but every wait must still finish inside one request.
+// Per-route client waits. Aligned inside Netlify's synchronous gateway budget
+// (DeepSeek server cap is 22s, Doubao 20s, Gemini 12s).
 const providerTimeoutMs = (route: string): number => {
-  if (route.startsWith('deepseek-')) return 48000;
-  if (route.startsWith('doubao-')) return 26000;
+  if (route.startsWith('deepseek-')) return 25000;
+  if (route.startsWith('doubao-')) return 24000;
   return FETCH_TIMEOUT_MS;
 };
 
@@ -51,9 +52,14 @@ export const generateWithGemini = async (
   const route = resolveSingleRoute(expressionModel, req.difficulty ?? 'normal');
   const request = requestSignal(req.signal, Math.min(req.timeoutMs ?? Infinity, providerTimeoutMs(route)));
   try {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (isSessionTokenAvailableInRuntime()) {
+      const sessionToken = await getSessionToken();
+      if (sessionToken) headers['X-Session-Token'] = sessionToken;
+    }
     const res = await fetch(PROVIDER_ADAPTER_ENDPOINT, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         model: route,
         prompt: `${req.systemPrompt}\n\n---\n${req.userPrompt}`,

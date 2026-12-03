@@ -13,6 +13,7 @@ import { DIFFICULTY_CONFIGS, type Difficulty, type GameLog, type GamePhase, type
 import { DEFAULT_DISPLAY_LANGUAGE, pickLogText, type DisplayLanguage } from '../i18n';
 import { ROLE_LABELS, WEREWOLF_SLANG } from '../constants';
 import { CUSTOM_AI_STYLES, FALLBACK_STYLE, ROLE_PERSONAS } from '../services/aiStyles';
+import { getSeatArchetype, JIANGHU_STYLE_RULE } from '../services/jianghuArchetypes';
 import {
   emitSpeechDiagnostic,
   guardSpeechText,
@@ -72,8 +73,9 @@ const runMixedAttempts = async (
 };
 
 const isChinese = (text: string): boolean => {
-  // Count CJK characters; if >30% are Chinese, treat as Chinese
-  const cjk = (text.match(/[一-鿿㐀-䶿]/g) || []).length;
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return false;
+  // Count CJK characters; if >30% are Chinese (with zero Japanese kana), treat as Chinese
+  const cjk = (text.match(/[\u3400-\u9fff]/g) || []).length;
   return cjk / Math.max(1, text.length) > 0.3;
 };
 
@@ -383,6 +385,7 @@ export async function generateAIDialogue(
     Idiot: 'You are the idiot: talk like a villager; flipping your card on exile saves you.',
   };
 
+  const archetype = getSeatArchetype(player.id);
   const personaPrompt = persona && (language === 'en'
     ? `Speech purpose: ${persona.purpose.prompt.en}
 Wording preference: ${persona.tone.prompt.en}
@@ -392,15 +395,19 @@ Apply the style only to delivery. Keep the role context, evidence, intended targ
 风格只用于表达。保留角色语境、证据、原定目标和游戏行动，只引用名单内的座位。`);
   const systemPrompt = language === 'en'
     ? `${englishOutputRule}
-You are an expert werewolf (Mafia) player. ${personaPrompt ?? `Personality: ${style.personalityPrompt}`}
+${JIANGHU_STYLE_RULE.en}
+Jianghu character voice (role-agnostic; never let persona leak your secret role): ${archetype.label.en} — ${archetype.prompt.en}
+${personaPrompt ?? `Delivery tone: ${style.personalityPrompt}`}
 ${roleStrategiesEn[player.role] || ''}
 Your true identity: ${player.role} (Player ${player.id})
-Forbidden: revealing information you should not know, filler talk, exceeding 160 words`
-    : `你是一名狼人杀高手。${personaPrompt ?? `性格：${style.label}。说话风格：${style.speakingStyle}。`}
+Forbidden: revealing information you should not know, haiku/cryptic riddles, filler talk, exceeding 65 words`
+    : `你处于水墨江湖村庄的狼人杀对局中。${JIANGHU_STYLE_RULE.zh}
+江湖人物口吻（与隐藏身份无关，绝不可凭语气泄密）：${archetype.label.zh}——${archetype.prompt.zh}
+${personaPrompt ?? `性格参考：${style.label}。说话风格：${style.speakingStyle}。`}
 ${roleStrategies[player.role] || ''}
 你的真实身份：${ROLE_LABELS[player.role]}（${player.id}号 ${player.name}）
-必须使用的术语：${slang}
-禁止：透露不该知道的信息，讲废话，超过180字`;
+自然使用的术语：${slang}
+禁止：透露不该知道的信息、晦涩文言谜语、讲废话、超过110字`;
 
   const deathNoteEn = deadThisRound.length
     ? `died last night: ${deadThisRound.map(id => `Player ${id}`).join(', ')}`
@@ -417,7 +424,7 @@ Recent speeches:
 ${fmtLogs(logs, language, privatePlan ? 1200 : Infinity)}
 Votes: ${fmtVotes(voteRecords, language)}
 
-Write one full daytime speech in ENGLISH (${brief ? '20-60' : '60-160'} English words, must mention specific player numbers as "Player N").
+Write one punchy daytime speech in ENGLISH (2-3 sentences, ${brief ? '20-40' : '25-55'} English words, must mention specific player numbers as "Player N" with a clear verdict).
 Return JSON: {"en":"full English speech"}`
     : `当前局面：第${round}轮，${deathNote}
 玩家列表：${fmtPlayers(player, players, language)}${decisionBrief ? `\n${decisionBrief}` : ''}
@@ -425,7 +432,7 @@ Return JSON: {"en":"full English speech"}`
 ${fmtLogs(logs, language, privatePlan ? 1200 : Infinity)}
 票型：${fmtVotes(voteRecords, language)}
 
-请输出一段白天发言（${brief ? '30-80' : '80-180'}中文字符，必须提到具体玩家编号）。
+请输出一段轻江湖风白天发言（2-3句，${brief ? '30-65' : '45-95'}中文字符，必须明确提到具体“X号”和清晰立场）。
 返回JSON：{"en":"short English summary","zh":"Chinese speech"}`}`;
 
   const attemptSpeech = async (candidate: RoutedModelId, timeoutMs?: number, attempted?: Set<RoutedModelId>) => {
@@ -476,15 +483,41 @@ ${fmtLogs(logs, language, privatePlan ? 1200 : Infinity)}
     }
   }
 
-  // Layer 2: Speech library fallback (corpus sanitized offline; the guard
-  // still runs as the final boundary for this layer).
-  const libText = await runExpression(lifecycle, () => pickSpeech(player.role, [], round, { language })).catch(() => '');
+  // Layer 2: Original bilingual Jianghu speech library fallback with real seat
+  // interpolation and seat-matched Jianghu archetype (the roster guard still
+  // runs as the final boundary for this layer).
+  const aliveOthers = players.filter(p => p.isAlive && p.id !== player.id);
+  const suspect = globalBeliefTracker.getMostSuspicious(
+    player.id,
+    aliveOthers,
+    p => player.role !== 'Werewolf' || p.role !== 'Werewolf',
+  );
+  const targetId = player.role === 'Seer' && seerInfo && !seerInfo.isGood
+    ? seerInfo.targetId
+    : suspect?.id ?? null;
+  const trustedId = player.role === 'Seer' && seerInfo && seerInfo.isGood
+    ? seerInfo.targetId
+    : null;
+  const preferTags: string[] = [];
+  if (player.role === 'Seer' && seerInfo) {
+    preferTags.push(seerInfo.isGood ? 'seer_check_good' : 'seer_check_wolf');
+  } else if (player.role === 'Werewolf' && player.isWolfHopper && round === 1) {
+    preferTags.push('wolf_fake_seer');
+  } else if (targetId) {
+    preferTags.push('accuse');
+  }
+
+  const libText = await runExpression(lifecycle, () => pickSpeech(player.role, preferTags, round, {
+    language,
+    targetId,
+    trustedId,
+    archetypeId: archetype.id,
+  })).catch(() => '');
   if (language === 'en') {
     if (libText && libText.length > 20 && isEnglish(libText)) {
-      const alive = players.filter(p => p.isAlive && p.id !== player.id);
-      const suspect = globalBeliefTracker.getMostSuspicious(player.id, alive);
-      const mention = suspect ? ` (watching Player ${suspect.id})` : '';
-      const guard = guardSpeechText(styleFallback(`${libText.slice(0, 160)}${mention}`), players, 'en');
+      const hasSeatMention = /\bPlayer\s+\d+\b/i.test(libText);
+      const mention = !hasSeatMention && suspect ? ` (watching Player ${suspect.id})` : '';
+      const guard = guardSpeechText(styleFallback(`${libText.slice(0, 220)}${mention}`), players, 'en');
       if (guard.ok) {
         commitSpeech(guard.text, {
           context: 'day-speech', source: 'library', speakerId: player.id,
@@ -493,12 +526,10 @@ ${fmtLogs(logs, language, privatePlan ? 1200 : Infinity)}
         return { en: guard.text, zh: '' };
       }
     }
-  } else if (libText && libText.length > 20 && isChinese(libText)) {
-    // Inject a player mention if missing
-    const alive = players.filter(p => p.isAlive && p.id !== player.id);
-    const suspect = globalBeliefTracker.getMostSuspicious(player.id, alive);
-    const mention = suspect ? `（关注${suspect.id}号）` : '';
-    const guard = guardSpeechText(styleFallback(`${libText.slice(0, 160)}${mention}`), players, 'zh');
+  } else if (libText && libText.length > 15 && isChinese(libText)) {
+    const hasSeatMention = /\d+\s*号/.test(libText);
+    const mention = !hasSeatMention && suspect ? `（关注${suspect.id}号）` : '';
+    const guard = guardSpeechText(styleFallback(`${libText.slice(0, 180)}${mention}`), players, 'zh');
     if (guard.ok) {
       commitSpeech(guard.text, {
         context: 'day-speech', source: 'library', speakerId: player.id,

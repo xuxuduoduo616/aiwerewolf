@@ -1,0 +1,842 @@
+[
+  {
+    "text": "老夫观之，药香未散，夜里的风向我心里有数。{target}号白天发言急于带节奏转移视线，我高度怀疑{target}号是狼，今日投{target}号。莫要被迷雾遮了眼。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "An old hand reads the room clearly: I watched the night unfold closely, and Player {target} is rushing to distract the village by day—I strongly suspect Player {target} is a wolf and vote Player {target}. Do not let the fog blind this village.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "废话少说，药香未散，夜里的风向我心里有数。{target}号白天发言急于带节奏转移视线，我高度怀疑{target}号是狼，今日投{target}号。今日就按此落票，过。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Cut the talk—I watched the night unfold closely, and Player {target} is rushing to distract the village by day—I strongly suspect Player {target} is a wolf and vote Player {target}. Cast the vote and move on.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "依在下推演，药香未散，夜里的风向我心里有数。{target}号白天发言急于带节奏转移视线，我高度怀疑{target}号是狼，今日投{target}号。望诸位细品这条逻辑链。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Tracing the ledger from dusk to dawn, I watched the night unfold closely, and Player {target} is rushing to distract the village by day—I strongly suspect Player {target} is a wolf and vote Player {target}. Weigh that chain of evidence before voting.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "诸位且听我一言，药香未散，夜里的风向我心里有数。{target}号白天发言急于带节奏转移视线，我高度怀疑{target}号是狼，今日投{target}号。大伙儿别被带偏节奏！",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Hear me out at this table—I watched the night unfold closely, and Player {target} is rushing to distract the village by day—I strongly suspect Player {target} is a wolf and vote Player {target}. Do not let anyone steer this crowd astray!",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "山雾未散，药香未散，夜里的风向我心里有数。{target}号白天发言急于带节奏转移视线，我高度怀疑{target}号是狼，今日投{target}号。待看今夜落子便见分晓。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "The evening mist is still thick, yet I watched the night unfold closely, and Player {target} is rushing to distract the village by day—I strongly suspect Player {target} is a wolf and vote Player {target}. Tonight will prove whether this read holds.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "我看得真切，药香未散，夜里的风向我心里有数。{target}号白天发言急于带节奏转移视线，我高度怀疑{target}号是狼，今日投{target}号。别给狼队留喘息之机。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Make no mistake—I watched the night unfold closely, and Player {target} is rushing to distract the village by day—I strongly suspect Player {target} is a wolf and vote Player {target}. Leave the wolves no room to breathe.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "老夫观之，昨夜暗流涌动，我暂且留一手底牌。但{target}号逻辑硬伤太明显、刻意踩好人，建议今天先出{target}号。莫要被迷雾遮了眼。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "An old hand reads the room clearly: The night told its own quiet story, and Player {target} is pushing weak accusations against innocent seats—I suspect Player {target} and urge voting Player {target}. Do not let the fog blind this village.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "废话少说，昨夜暗流涌动，我暂且留一手底牌。但{target}号逻辑硬伤太明显、刻意踩好人，建议今天先出{target}号。今日就按此落票，过。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Cut the talk—The night told its own quiet story, and Player {target} is pushing weak accusations against innocent seats—I suspect Player {target} and urge voting Player {target}. Cast the vote and move on.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "依在下推演，昨夜暗流涌动，我暂且留一手底牌。但{target}号逻辑硬伤太明显、刻意踩好人，建议今天先出{target}号。望诸位细品这条逻辑链。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Tracing the ledger from dusk to dawn, The night told its own quiet story, and Player {target} is pushing weak accusations against innocent seats—I suspect Player {target} and urge voting Player {target}. Weigh that chain of evidence before voting.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "诸位且听我一言，昨夜暗流涌动，我暂且留一手底牌。但{target}号逻辑硬伤太明显、刻意踩好人，建议今天先出{target}号。大伙儿别被带偏节奏！",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Hear me out at this table—The night told its own quiet story, and Player {target} is pushing weak accusations against innocent seats—I suspect Player {target} and urge voting Player {target}. Do not let anyone steer this crowd astray!",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "山雾未散，昨夜暗流涌动，我暂且留一手底牌。但{target}号逻辑硬伤太明显、刻意踩好人，建议今天先出{target}号。待看今夜落子便见分晓。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "The evening mist is still thick, yet The night told its own quiet story, and Player {target} is pushing weak accusations against innocent seats—I suspect Player {target} and urge voting Player {target}. Tonight will prove whether this read holds.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "我看得真切，昨夜暗流涌动，我暂且留一手底牌。但{target}号逻辑硬伤太明显、刻意踩好人，建议今天先出{target}号。别给狼队留喘息之机。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Make no mistake—The night told its own quiet story, and Player {target} is pushing weak accusations against innocent seats—I suspect Player {target} and urge voting Player {target}. Leave the wolves no room to breathe.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "老夫观之，到了这个轮次没必要藏着掖着：结合夜间讯息与白日票型，{target}号最像藏刀的狼人，今日先推{target}号，夜里我自有定夺。莫要被迷雾遮了眼。",
+    "role": "WITCH",
+    "day": 2,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "An old hand reads the room clearly: At this stage there is no reason to stay vague: between night clues and day ballots, Player {target} fits the werewolf slot best—vote Player {target} today. Do not let the fog blind this village.",
+    "role": "WITCH",
+    "day": 2,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "废话少说，到了这个轮次没必要藏着掖着：结合夜间讯息与白日票型，{target}号最像藏刀的狼人，今日先推{target}号，夜里我自有定夺。今日就按此落票，过。",
+    "role": "WITCH",
+    "day": 2,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Cut the talk—At this stage there is no reason to stay vague: between night clues and day ballots, Player {target} fits the werewolf slot best—vote Player {target} today. Cast the vote and move on.",
+    "role": "WITCH",
+    "day": 2,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "依在下推演，到了这个轮次没必要藏着掖着：结合夜间讯息与白日票型，{target}号最像藏刀的狼人，今日先推{target}号，夜里我自有定夺。望诸位细品这条逻辑链。",
+    "role": "WITCH",
+    "day": 2,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Tracing the ledger from dusk to dawn, At this stage there is no reason to stay vague: between night clues and day ballots, Player {target} fits the werewolf slot best—vote Player {target} today. Weigh that chain of evidence before voting.",
+    "role": "WITCH",
+    "day": 2,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "诸位且听我一言，到了这个轮次没必要藏着掖着：结合夜间讯息与白日票型，{target}号最像藏刀的狼人，今日先推{target}号，夜里我自有定夺。大伙儿别被带偏节奏！",
+    "role": "WITCH",
+    "day": 2,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Hear me out at this table—At this stage there is no reason to stay vague: between night clues and day ballots, Player {target} fits the werewolf slot best—vote Player {target} today. Do not let anyone steer this crowd astray!",
+    "role": "WITCH",
+    "day": 2,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "山雾未散，到了这个轮次没必要藏着掖着：结合夜间讯息与白日票型，{target}号最像藏刀的狼人，今日先推{target}号，夜里我自有定夺。待看今夜落子便见分晓。",
+    "role": "WITCH",
+    "day": 2,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "The evening mist is still thick, yet At this stage there is no reason to stay vague: between night clues and day ballots, Player {target} fits the werewolf slot best—vote Player {target} today. Tonight will prove whether this read holds.",
+    "role": "WITCH",
+    "day": 2,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "我看得真切，到了这个轮次没必要藏着掖着：结合夜间讯息与白日票型，{target}号最像藏刀的狼人，今日先推{target}号，夜里我自有定夺。别给狼队留喘息之机。",
+    "role": "WITCH",
+    "day": 2,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Make no mistake—At this stage there is no reason to stay vague: between night clues and day ballots, Player {target} fits the werewolf slot best—vote Player {target} today. Leave the wolves no room to breathe.",
+    "role": "WITCH",
+    "day": 2,
+    "tags": [
+      "witch_info",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "老夫观之，我心里有明镜：{trust}号视角清白、绝非昨夜作祟之狼，我保{trust}号是好人，诸位把目光转向别处。莫要被迷雾遮了眼。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "defend",
+      "trust_required",
+      "archetype:elder",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "An old hand reads the room clearly: I have good reason to clear Player {trust}—Player {trust} reads innocent to me, so defend Player {trust} and look elsewhere for the wolves. Do not let the fog blind this village.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "defend",
+      "trust_required",
+      "archetype:elder",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "废话少说，我心里有明镜：{trust}号视角清白、绝非昨夜作祟之狼，我保{trust}号是好人，诸位把目光转向别处。今日就按此落票，过。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "defend",
+      "trust_required",
+      "archetype:swordsman",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Cut the talk—I have good reason to clear Player {trust}—Player {trust} reads innocent to me, so defend Player {trust} and look elsewhere for the wolves. Cast the vote and move on.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "defend",
+      "trust_required",
+      "archetype:swordsman",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "依在下推演，我心里有明镜：{trust}号视角清白、绝非昨夜作祟之狼，我保{trust}号是好人，诸位把目光转向别处。望诸位细品这条逻辑链。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "defend",
+      "trust_required",
+      "archetype:scholar",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Tracing the ledger from dusk to dawn, I have good reason to clear Player {trust}—Player {trust} reads innocent to me, so defend Player {trust} and look elsewhere for the wolves. Weigh that chain of evidence before voting.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "defend",
+      "trust_required",
+      "archetype:scholar",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "诸位且听我一言，我心里有明镜：{trust}号视角清白、绝非昨夜作祟之狼，我保{trust}号是好人，诸位把目光转向别处。大伙儿别被带偏节奏！",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "defend",
+      "trust_required",
+      "archetype:tavern",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Hear me out at this table—I have good reason to clear Player {trust}—Player {trust} reads innocent to me, so defend Player {trust} and look elsewhere for the wolves. Do not let anyone steer this crowd astray!",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "defend",
+      "trust_required",
+      "archetype:tavern",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "山雾未散，我心里有明镜：{trust}号视角清白、绝非昨夜作祟之狼，我保{trust}号是好人，诸位把目光转向别处。待看今夜落子便见分晓。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "defend",
+      "trust_required",
+      "archetype:hermit",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "The evening mist is still thick, yet I have good reason to clear Player {trust}—Player {trust} reads innocent to me, so defend Player {trust} and look elsewhere for the wolves. Tonight will prove whether this read holds.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "defend",
+      "trust_required",
+      "archetype:hermit",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "我看得真切，我心里有明镜：{trust}号视角清白、绝非昨夜作祟之狼，我保{trust}号是好人，诸位把目光转向别处。别给狼队留喘息之机。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "defend",
+      "trust_required",
+      "archetype:ranger",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Make no mistake—I have good reason to clear Player {trust}—Player {trust} reads innocent to me, so defend Player {trust} and look elsewhere for the wolves. Leave the wolves no room to breathe.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "defend",
+      "trust_required",
+      "archetype:ranger",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "老夫观之，昨夜的动静我已记在心中，白日先听全桌表水与对跳，谁在借刀杀人、谁在浑水摸鱼，很快就会露出马脚。莫要被迷雾遮了眼。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:elder",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "An old hand reads the room clearly: I have noted what stirred during the night; let everyone speak first, because the ones trying to steer the vote will soon betray themselves. Do not let the fog blind this village.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:elder",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "废话少说，昨夜的动静我已记在心中，白日先听全桌表水与对跳，谁在借刀杀人、谁在浑水摸鱼，很快就会露出马脚。今日就按此落票，过。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:swordsman",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Cut the talk—I have noted what stirred during the night; let everyone speak first, because the ones trying to steer the vote will soon betray themselves. Cast the vote and move on.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:swordsman",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "依在下推演，昨夜的动静我已记在心中，白日先听全桌表水与对跳，谁在借刀杀人、谁在浑水摸鱼，很快就会露出马脚。望诸位细品这条逻辑链。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:scholar",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Tracing the ledger from dusk to dawn, I have noted what stirred during the night; let everyone speak first, because the ones trying to steer the vote will soon betray themselves. Weigh that chain of evidence before voting.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:scholar",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "诸位且听我一言，昨夜的动静我已记在心中，白日先听全桌表水与对跳，谁在借刀杀人、谁在浑水摸鱼，很快就会露出马脚。大伙儿别被带偏节奏！",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:tavern",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Hear me out at this table—I have noted what stirred during the night; let everyone speak first, because the ones trying to steer the vote will soon betray themselves. Do not let anyone steer this crowd astray!",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:tavern",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "山雾未散，昨夜的动静我已记在心中，白日先听全桌表水与对跳，谁在借刀杀人、谁在浑水摸鱼，很快就会露出马脚。待看今夜落子便见分晓。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:hermit",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "The evening mist is still thick, yet I have noted what stirred during the night; let everyone speak first, because the ones trying to steer the vote will soon betray themselves. Tonight will prove whether this read holds.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:hermit",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "我看得真切，昨夜的动静我已记在心中，白日先听全桌表水与对跳，谁在借刀杀人、谁在浑水摸鱼，很快就会露出马脚。别给狼队留喘息之机。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:ranger",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Make no mistake—I have noted what stirred during the night; let everyone speak first, because the ones trying to steer the vote will soon betray themselves. Leave the wolves no room to breathe.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:ranger",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "老夫观之，解药与毒药皆是村中重器，容不得轻信一面之词。请神职与好人把逻辑说透，我自然会站在理据更硬的一边。莫要被迷雾遮了眼。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:elder",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "An old hand reads the room clearly: Careful timing matters more than haste. Lay out clear facts around this table and I will back the side whose reasoning stands firm. Do not let the fog blind this village.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:elder",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "废话少说，解药与毒药皆是村中重器，容不得轻信一面之词。请神职与好人把逻辑说透，我自然会站在理据更硬的一边。今日就按此落票，过。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:swordsman",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Cut the talk—Careful timing matters more than haste. Lay out clear facts around this table and I will back the side whose reasoning stands firm. Cast the vote and move on.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:swordsman",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "依在下推演，解药与毒药皆是村中重器，容不得轻信一面之词。请神职与好人把逻辑说透，我自然会站在理据更硬的一边。望诸位细品这条逻辑链。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:scholar",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Tracing the ledger from dusk to dawn, Careful timing matters more than haste. Lay out clear facts around this table and I will back the side whose reasoning stands firm. Weigh that chain of evidence before voting.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:scholar",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "诸位且听我一言，解药与毒药皆是村中重器，容不得轻信一面之词。请神职与好人把逻辑说透，我自然会站在理据更硬的一边。大伙儿别被带偏节奏！",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:tavern",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Hear me out at this table—Careful timing matters more than haste. Lay out clear facts around this table and I will back the side whose reasoning stands firm. Do not let anyone steer this crowd astray!",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:tavern",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "山雾未散，解药与毒药皆是村中重器，容不得轻信一面之词。请神职与好人把逻辑说透，我自然会站在理据更硬的一边。待看今夜落子便见分晓。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:hermit",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "The evening mist is still thick, yet Careful timing matters more than haste. Lay out clear facts around this table and I will back the side whose reasoning stands firm. Tonight will prove whether this read holds.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:hermit",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "我看得真切，解药与毒药皆是村中重器，容不得轻信一面之词。请神职与好人把逻辑说透，我自然会站在理据更硬的一边。别给狼队留喘息之机。",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:ranger",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Make no mistake—Careful timing matters more than haste. Lay out clear facts around this table and I will back the side whose reasoning stands firm. Leave the wolves no room to breathe.",
+    "role": "WITCH",
+    "day": 1,
+    "tags": [
+      "witch_info",
+      "general",
+      "archetype:ranger",
+      "lang:en"
+    ]
+  }
+]

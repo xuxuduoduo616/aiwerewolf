@@ -82,7 +82,7 @@ const LoginView: React.FC<Props> = ({ auth, onReady, onGuest }) => {
               </button>
               <p className="guest-record-note">Guest matches are not saved. Create an account to keep your record.</p>
             </div>
-            <div className="guest-features"><span>9 or 12 players</span><span>3 difficulty levels</span><span>You + AI players</span></div>
+            <div className="guest-features"><span>Deterministic rules</span><span>Explainable AI minds</span><span>9 or 12 players</span></div>
           </section>
 
           <section className="account-panel" aria-labelledby="account-heading">

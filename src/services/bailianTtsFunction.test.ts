@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 
-const { handler, selectVoice, ENGLISH_VOICES } = createRequire(import.meta.url)('../../netlify/functions/bailian-tts.cjs');
+const { handler, selectVoice, ENGLISH_VOICES, resetTtsGuardState } = createRequire(import.meta.url)('../../netlify/functions/bailian-tts.cjs');
+const { issueSessionToken } = createRequire(import.meta.url)('../../netlify/functions/_shared/guardStore.cjs');
 const origin = 'https://deploy-preview-123--werewolf-example.netlify.app';
 const tester = '39fae582-93ac-42b3-813b-6abb49b6e09b';
 const jwt = 'test-placeholder-auth-token';
@@ -42,7 +43,9 @@ const output = (url = objectUrl) => Response.json({ output: { audio: { url } } }
 let upstream: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  resetTtsGuardState();
   vi.stubEnv('BAILIAN_TTS_ENABLED', 'true');
+  vi.stubEnv('BAILIAN_TTS_TESTER_ONLY', 'true');
   vi.stubEnv('BAILIAN_TTS_PRODUCTION_PILOT', '');
   vi.stubEnv('DASHSCOPE_API_KEY', 'test-placeholder-key');
   vi.stubEnv('BAILIAN_TTS_TESTER_ID', tester);
@@ -259,5 +262,58 @@ describe('structured failure logs', () => {
       .mockResolvedValueOnce(new Response(wave));
     expect((await handler(event)).statusCode).toBe(200);
     expect(warnings).toEqual([]);
+  });
+});
+
+describe('Public Cloud TTS mode (guests + daily fuse)', () => {
+  const prodOrigin = 'https://ai-werewolf.net';
+
+  beforeEach(() => {
+    resetTtsGuardState();
+    vi.stubEnv('BAILIAN_TTS_TESTER_ONLY', '');
+    vi.stubEnv('ALLOWED_ORIGIN', prodOrigin);
+    vi.stubEnv('SESSION_TOKEN_SECRET', 'super-secret-session-signing-key-2026');
+    vi.stubEnv('BAILIAN_TTS_DAILY_BUDGET_USD', '2.00');
+  });
+
+  it('allows guests with a valid HMAC session token without requiring Supabase login', async () => {
+    const issued = issueSessionToken();
+    upstream.mockResolvedValueOnce(output()).mockResolvedValueOnce(new Response(wave));
+    const res = await handler({
+      httpMethod: 'POST',
+      rawUrl: `${prodOrigin}/.netlify/functions/bailian-tts`,
+      headers: { origin: prodOrigin, 'x-session-token': issued.token, 'x-nf-client-connection-ip': '203.0.113.10' },
+      body: JSON.stringify({ text, lang: 'en-US', seat: 3 }),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['Content-Type']).toBe('audio/wav');
+    expect(upstream).toHaveBeenCalledTimes(2); // synthesis + audio download (no Supabase call)
+  });
+
+  it('rejects requests without a session token or Bearer JWT', async () => {
+    const res = await handler({
+      httpMethod: 'POST',
+      rawUrl: `${prodOrigin}/.netlify/functions/bailian-tts`,
+      headers: { origin: prodOrigin, 'x-nf-client-connection-ip': '203.0.113.11' },
+      body: JSON.stringify({ text, lang: 'en-US', seat: 2 }),
+    });
+    expect(res.statusCode).toBe(401);
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
+  it('trips the global daily TTS budget fuse cleanly with 503 TTS_BUDGET_EXCEEDED', async () => {
+    vi.stubEnv('BAILIAN_TTS_DAILY_BUDGET_USD', '0.001');
+    const issued = issueSessionToken();
+    upstream.mockResolvedValueOnce(output()).mockResolvedValueOnce(new Response(wave));
+    const req = {
+      httpMethod: 'POST',
+      rawUrl: `${prodOrigin}/.netlify/functions/bailian-tts`,
+      headers: { origin: prodOrigin, 'x-session-token': issued.token, 'x-nf-client-connection-ip': '203.0.113.12' },
+      body: JSON.stringify({ text, lang: 'en-US', seat: 2 }),
+    };
+    expect((await handler(req)).statusCode).toBe(200);
+    const second = await handler(req);
+    expect(second.statusCode).toBe(503);
+    expect(JSON.parse(second.body).code).toBe('TTS_BUDGET_EXCEEDED');
   });
 });

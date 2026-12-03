@@ -1,5 +1,17 @@
-// Private voice pilot. The paid endpoint is available only to one verified tester.
+// Public cloud voice synthesis with session-token/JWT gating, per-IP rate
+// limits, and a shared daily budget fuse (seamless browser fallback on limit).
 const { createClient } = require('@supabase/supabase-js');
+const {
+  resolveAllowedOrigin,
+  clientIpFromHeaders,
+  getSessionSecret,
+  verifySessionToken,
+  checkRateLimit,
+  getDailySpend,
+  adjustDailySpend,
+  incrementDailyTelemetry,
+  resetGuardMemory,
+} = require('./_shared/guardStore.cjs');
 
 const MODEL_PATH = '/api/v1/services/audio/tts/SpeechSynthesizer';
 const AUDIO_HOST = 'dashscope-result-bj.oss-cn-beijing.aliyuncs.com';
@@ -12,10 +24,21 @@ const ENGLISH_VOICES = [
   'Annie_v3.1', 'Eric_v3.1', 'Beth_v3.1', 'Luca_v3.1', 'Luna_v3.1', 'Donna_v3.1',
 ];
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
+const TTS_BURST_LIMIT = 40;
+const TTS_BURST_WINDOW_MS = 10 * 60 * 1000;
+const TTS_DAILY_IP_LIMIT = 180;
+const TTS_DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const TTS_COST_PER_CLIP_USD = 0.001;
+const DEFAULT_TTS_DAILY_BUDGET_USD = 2.00;
 // Bailian's streamed WAV uses these lengths before the final PCM size is known.
 const STREAMED_RIFF_SIZE = 0x7fffffbf;
 const STREAMED_DATA_SIZE = 0x7fffff9b;
 const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+
+const ttsDailyBudget = () => {
+  const raw = Number(process.env.BAILIAN_TTS_DAILY_BUDGET_USD);
+  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_TTS_DAILY_BUDGET_USD;
+};
 
 const errorResponse = (statusCode, code) => ({
   statusCode,
@@ -40,6 +63,18 @@ const logTtsEvent = (event, speech) => {
 
 const header = (event, name) =>
   Object.entries(event.headers || {}).find(([key]) => key.toLowerCase() === name)?.[1] || '';
+
+function isAllowedPublicOrigin(event) {
+  const extra = [process.env.BAILIAN_TTS_PREVIEW_ORIGIN].filter(Boolean);
+  const allowed = resolveAllowedOrigin(event.headers, extra);
+  if (!allowed) return false;
+  try {
+    const target = new URL(event.rawUrl);
+    return target.origin === allowed;
+  } catch {
+    return false;
+  }
+}
 
 function isPilotRequest(event) {
   const expected = process.env.BAILIAN_TTS_PREVIEW_ORIGIN;
@@ -151,18 +186,31 @@ async function readWave(response) {
 exports.handler = async (event = {}) => {
   const key = process.env.DASHSCOPE_API_KEY;
   const host = process.env.BAILIAN_TTS_API_HOST || '';
+  const testerOnly = process.env.BAILIAN_TTS_TESTER_ONLY === 'true';
   const tester = process.env.BAILIAN_TTS_TESTER_ID;
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-  if (process.env.BAILIAN_TTS_ENABLED !== 'true' || !isPilotRequest(event)
-      || !/^(?:ws|llm)-[a-z0-9-]{1,59}\.cn-beijing\.maas\.aliyuncs\.com$/.test(host)
-      || !key || !tester || !supabaseUrl || !anonKey) {
+
+  const validHost = /^(?:ws|llm)-[a-z0-9-]{1,59}\.cn-beijing\.maas\.aliyuncs\.com$/.test(host);
+  const originOk = testerOnly ? isPilotRequest(event) : isAllowedPublicOrigin(event);
+  if (process.env.BAILIAN_TTS_ENABLED !== 'true' || !originOk || !validHost || !key) {
+    return errorResponse(503, 'TTS_DISABLED');
+  }
+  if (testerOnly && (!tester || !supabaseUrl || !anonKey)) {
     return errorResponse(503, 'TTS_DISABLED');
   }
   if (event.httpMethod !== 'POST') return errorResponse(405, 'METHOD_NOT_ALLOWED');
 
-  const token = /^Bearer ([^\s]{16,4096})$/.exec(header(event, 'authorization'))?.[1];
-  if (!token) return errorResponse(401, 'UNAUTHORIZED');
+  const bearer = /^Bearer ([^\s]{16,4096})$/.exec(header(event, 'authorization'))?.[1] || '';
+  const sessionToken = header(event, 'x-session-token');
+  const verifiedSession = !testerOnly && getSessionSecret() ? verifySessionToken(sessionToken) : null;
+
+  if (testerOnly) {
+    if (!bearer) return errorResponse(401, 'UNAUTHORIZED');
+  } else if (!verifiedSession && !bearer) {
+    return errorResponse(401, 'UNAUTHORIZED');
+  }
+
   const speech = parseSpeech(event);
   if (!speech) return errorResponse(400, 'INVALID_SPEECH');
 
@@ -170,16 +218,64 @@ exports.handler = async (event = {}) => {
   // previous 5.5s cutoff produced 502s that fell back to browser voices.
   const signal = AbortSignal.timeout(speech.lang === 'en-US' ? 20000 : 5500);
   try {
-    const auth = createClient(supabaseUrl, anonKey, {
-      auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
-      global: { fetch: (url, options) => fetch(url, { ...options, signal }) },
-    });
-    const { data, error } = await auth.auth.getUser(token);
-    if (error || !data.user || data.user.is_anonymous || data.user.id !== tester) {
-      return errorResponse(403, 'TESTER_REQUIRED');
+    // Verify Supabase JWT when tester-only mode is active or when Bearer auth is used without a valid session token.
+    if (testerOnly || (!verifiedSession && bearer)) {
+      if (!supabaseUrl || !anonKey) return errorResponse(401, 'UNAUTHORIZED');
+      const auth = createClient(supabaseUrl, anonKey, {
+        auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
+        global: { fetch: (url, options) => fetch(url, { ...options, signal }) },
+      });
+      const { data, error } = await auth.auth.getUser(bearer);
+      if (error || !data.user || data.user.is_anonymous) {
+        return errorResponse(testerOnly ? 403 : 401, testerOnly ? 'TESTER_REQUIRED' : 'UNAUTHORIZED');
+      }
+      if (testerOnly && data.user.id !== tester) {
+        return errorResponse(403, 'TESTER_REQUIRED');
+      }
     }
-    return await synthesize(speech, host, key, signal);
+
+    // Per-IP burst/daily limits and shared daily USD budget fuse protect public TTS.
+    if (!testerOnly) {
+      const ip = clientIpFromHeaders(event.headers);
+      const rateId = verifiedSession ? `${ip}:${verifiedSession.sid}` : ip;
+      const burst = await checkRateLimit({
+        scope: 'tts-burst',
+        identifier: rateId,
+        limit: TTS_BURST_LIMIT,
+        windowMs: TTS_BURST_WINDOW_MS,
+        lambdaEvent: event,
+      });
+      if (!burst.allowed) {
+        void incrementDailyTelemetry({ counters: { tts_rate_limited: 1 }, lambdaEvent: event });
+        return errorResponse(429, 'TTS_RATE_LIMITED');
+      }
+      const dailyIp = await checkRateLimit({
+        scope: 'tts-daily-ip',
+        identifier: ip,
+        limit: TTS_DAILY_IP_LIMIT,
+        windowMs: TTS_DAY_WINDOW_MS,
+        lambdaEvent: event,
+      });
+      if (!dailyIp.allowed) {
+        void incrementDailyTelemetry({ counters: { tts_rate_limited: 1 }, lambdaEvent: event });
+        return errorResponse(429, 'TTS_RATE_LIMITED');
+      }
+      const spent = await getDailySpend({ scope: 'tts', lambdaEvent: event });
+      if (spent + TTS_COST_PER_CLIP_USD > ttsDailyBudget()) {
+        void incrementDailyTelemetry({ counters: { tts_budget_exceeded: 1 }, lambdaEvent: event });
+        return errorResponse(503, 'TTS_BUDGET_EXCEEDED');
+      }
+      await adjustDailySpend({ scope: 'tts', deltaUsd: TTS_COST_PER_CLIP_USD, lambdaEvent: event });
+    }
+
+    const result = await synthesize(speech, host, key, signal);
+    void incrementDailyTelemetry({
+      counters: result.statusCode === 200 ? { tts_calls: 1, tts_success: 1 } : { tts_calls: 1, tts_failures: 1 },
+      lambdaEvent: event,
+    });
+    return result;
   } catch (error) {
+    void incrementDailyTelemetry({ counters: { tts_calls: 1, tts_failures: 1 }, lambdaEvent: event });
     logTtsEvent(ttsEventForError(error), speech);
     return errorResponse(502, 'TTS_UNAVAILABLE');
   }
@@ -222,3 +318,4 @@ exports.synthesize = synthesize;
 exports.parseSpeech = parseSpeech;
 exports.selectVoice = selectVoice;
 exports.ENGLISH_VOICES = ENGLISH_VOICES;
+exports.resetTtsGuardState = resetGuardMemory;

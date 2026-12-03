@@ -1,4 +1,5 @@
 import { recordTtsOutcome } from './matchTelemetry';
+import { getSessionToken } from './sessionToken';
 
 type PlaybackResult = 'finished' | 'fallback' | 'interrupted' | 'cancelled';
 type BrowserFallback = { text: string; maxDurationMs?: number };
@@ -71,7 +72,7 @@ interface CloudSpeech {
   text: string;
   lang: string;
   seat: number;
-  accessToken: string;
+  accessToken?: string;
   volume: number;
   rate: number;
   maxPlaybackMs: number;
@@ -146,9 +147,21 @@ function playCloudClip(options: CloudSpeech) {
 
   void (async () => {
     try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (options.accessToken) {
+        headers.Authorization = `Bearer ${options.accessToken}`;
+      } else {
+        const sessionToken = await getSessionToken();
+        if (!sessionToken || settled || deferred) {
+          requesting = false;
+          finish('fallback');
+          return;
+        }
+        headers['X-Session-Token'] = sessionToken;
+      }
       const response = await fetch('/.netlify/functions/bailian-tts', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${options.accessToken}`, 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify({ text: options.text, lang: options.lang, seat: options.seat }),
         redirect: 'error',
         signal: controller.signal,

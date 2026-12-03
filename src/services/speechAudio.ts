@@ -385,9 +385,13 @@ const enqueueBrowser = (
   });
 };
 
+const isLocalViteHost = (): boolean =>
+  typeof window !== 'undefined' && new Set(['5173', '4173', '4174', '4175']).has(window.location?.port ?? '');
+
 /**
- * Try expressive speech for signed-in pilot games. A cancelled request cannot
- * start a fallback or speak over the next player.
+ * Try cloud voice synthesis for public visitors (signed-in JWT or guest HMAC
+ * session token). A cancelled request cannot start a fallback or speak over
+ * the next player.
  */
 export const enqueue = (
   text: string,
@@ -396,7 +400,8 @@ export const enqueue = (
   speechLogId: string,
   accessToken?: string,
 ): Promise<void> => {
-  if (!accessToken || import.meta.env.VITE_BAILIAN_TTS_ENABLED !== 'true'
+  const canTryGuestCloud = !isLocalViteHost() && typeof window !== 'undefined';
+  if ((!accessToken && !canTryGuestCloud) || import.meta.env.VITE_BAILIAN_TTS_ENABLED !== 'true'
       || typeof Audio === 'undefined' || typeof speakerPlayerId !== 'number'
       || !Number.isInteger(speakerPlayerId) || speakerPlayerId < 2 || speakerPlayerId > 12) {
     return enqueueBrowser(text, lang, speakerPlayerId, speechLogId);

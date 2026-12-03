@@ -568,6 +568,9 @@ const App: React.FC = () => {
           <ProfileView
             economy={economy}
             onOpenStore={() => navigateEconomy({ page: 'skin-store', season: 'all', section: 'skins' })}
+            onOpenDailyCheckIn={() => navigateEconomy({ page: 'daily-check-in' })}
+            records={rec.records}
+            recordsError={rec.recordError}
             identityName={publicName}
             identityHandle={publicHandle}
             isGuest={auth.isGuest}

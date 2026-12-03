@@ -1,0 +1,830 @@
+[
+  {
+    "text": "老夫观之，我手里虽按兵不动，但眼睛雪亮。{target}号发言虚浮、专挑好人下绊子，我怀疑{target}号是狼，今天先投{target}号。莫要被迷雾遮了眼。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "An old hand reads the room clearly: My hand stays steady, and my eyes are open. Player {target} spun a hollow defense while targeting innocent seats—I suspect Player {target} and vote Player {target}. Do not let the fog blind this village.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "废话少说，我手里虽按兵不动，但眼睛雪亮。{target}号发言虚浮、专挑好人下绊子，我怀疑{target}号是狼，今天先投{target}号。今日就按此落票，过。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Cut the talk—My hand stays steady, and my eyes are open. Player {target} spun a hollow defense while targeting innocent seats—I suspect Player {target} and vote Player {target}. Cast the vote and move on.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "依在下推演，我手里虽按兵不动，但眼睛雪亮。{target}号发言虚浮、专挑好人下绊子，我怀疑{target}号是狼，今天先投{target}号。望诸位细品这条逻辑链。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Tracing the ledger from dusk to dawn, My hand stays steady, and my eyes are open. Player {target} spun a hollow defense while targeting innocent seats—I suspect Player {target} and vote Player {target}. Weigh that chain of evidence before voting.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "诸位且听我一言，我手里虽按兵不动，但眼睛雪亮。{target}号发言虚浮、专挑好人下绊子，我怀疑{target}号是狼，今天先投{target}号。大伙儿别被带偏节奏！",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Hear me out at this table—My hand stays steady, and my eyes are open. Player {target} spun a hollow defense while targeting innocent seats—I suspect Player {target} and vote Player {target}. Do not let anyone steer this crowd astray!",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "山雾未散，我手里虽按兵不动，但眼睛雪亮。{target}号发言虚浮、专挑好人下绊子，我怀疑{target}号是狼，今天先投{target}号。待看今夜落子便见分晓。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "The evening mist is still thick, yet My hand stays steady, and my eyes are open. Player {target} spun a hollow defense while targeting innocent seats—I suspect Player {target} and vote Player {target}. Tonight will prove whether this read holds.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "我看得真切，我手里虽按兵不动，但眼睛雪亮。{target}号发言虚浮、专挑好人下绊子，我怀疑{target}号是狼，今天先投{target}号。别给狼队留喘息之机。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Make no mistake—My hand stays steady, and my eyes are open. Player {target} spun a hollow defense while targeting innocent seats—I suspect Player {target} and vote Player {target}. Leave the wolves no room to breathe.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "老夫观之，谁敢在这张桌上胡乱污蔑好人，我绝不客气。{target}号的指控毫无根基、满口带节奏，今日直接出{target}号。莫要被迷雾遮了眼。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "An old hand reads the room clearly: Anyone throwing baseless accusations at this table will answer for it. Player {target} offered zero proof—I suspect Player {target} and vote Player {target}. Do not let the fog blind this village.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "废话少说，谁敢在这张桌上胡乱污蔑好人，我绝不客气。{target}号的指控毫无根基、满口带节奏，今日直接出{target}号。今日就按此落票，过。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Cut the talk—Anyone throwing baseless accusations at this table will answer for it. Player {target} offered zero proof—I suspect Player {target} and vote Player {target}. Cast the vote and move on.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "依在下推演，谁敢在这张桌上胡乱污蔑好人，我绝不客气。{target}号的指控毫无根基、满口带节奏，今日直接出{target}号。望诸位细品这条逻辑链。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Tracing the ledger from dusk to dawn, Anyone throwing baseless accusations at this table will answer for it. Player {target} offered zero proof—I suspect Player {target} and vote Player {target}. Weigh that chain of evidence before voting.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "诸位且听我一言，谁敢在这张桌上胡乱污蔑好人，我绝不客气。{target}号的指控毫无根基、满口带节奏，今日直接出{target}号。大伙儿别被带偏节奏！",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Hear me out at this table—Anyone throwing baseless accusations at this table will answer for it. Player {target} offered zero proof—I suspect Player {target} and vote Player {target}. Do not let anyone steer this crowd astray!",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "山雾未散，谁敢在这张桌上胡乱污蔑好人，我绝不客气。{target}号的指控毫无根基、满口带节奏，今日直接出{target}号。待看今夜落子便见分晓。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "The evening mist is still thick, yet Anyone throwing baseless accusations at this table will answer for it. Player {target} offered zero proof—I suspect Player {target} and vote Player {target}. Tonight will prove whether this read holds.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "我看得真切，谁敢在这张桌上胡乱污蔑好人，我绝不客气。{target}号的指控毫无根基、满口带节奏，今日直接出{target}号。别给狼队留喘息之机。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Make no mistake—Anyone throwing baseless accusations at this table will answer for it. Player {target} offered zero proof—I suspect Player {target} and vote Player {target}. Leave the wolves no room to breathe.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "老夫观之，若有人想把我当抗推位，先掂量清楚后果！我看{target}号两轮票型都在护狼，这轮集中出{target}号。莫要被迷雾遮了眼。",
+    "role": "HUNTER",
+    "day": 2,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "An old hand reads the room clearly: Think twice before trying to frame me as a scapegoat! Player {target} has shielded wolves across two rounds—exile Player {target} today. Do not let the fog blind this village.",
+    "role": "HUNTER",
+    "day": 2,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:elder",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "废话少说，若有人想把我当抗推位，先掂量清楚后果！我看{target}号两轮票型都在护狼，这轮集中出{target}号。今日就按此落票，过。",
+    "role": "HUNTER",
+    "day": 2,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Cut the talk—Think twice before trying to frame me as a scapegoat! Player {target} has shielded wolves across two rounds—exile Player {target} today. Cast the vote and move on.",
+    "role": "HUNTER",
+    "day": 2,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:swordsman",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "依在下推演，若有人想把我当抗推位，先掂量清楚后果！我看{target}号两轮票型都在护狼，这轮集中出{target}号。望诸位细品这条逻辑链。",
+    "role": "HUNTER",
+    "day": 2,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Tracing the ledger from dusk to dawn, Think twice before trying to frame me as a scapegoat! Player {target} has shielded wolves across two rounds—exile Player {target} today. Weigh that chain of evidence before voting.",
+    "role": "HUNTER",
+    "day": 2,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:scholar",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "诸位且听我一言，若有人想把我当抗推位，先掂量清楚后果！我看{target}号两轮票型都在护狼，这轮集中出{target}号。大伙儿别被带偏节奏！",
+    "role": "HUNTER",
+    "day": 2,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Hear me out at this table—Think twice before trying to frame me as a scapegoat! Player {target} has shielded wolves across two rounds—exile Player {target} today. Do not let anyone steer this crowd astray!",
+    "role": "HUNTER",
+    "day": 2,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:tavern",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "山雾未散，若有人想把我当抗推位，先掂量清楚后果！我看{target}号两轮票型都在护狼，这轮集中出{target}号。待看今夜落子便见分晓。",
+    "role": "HUNTER",
+    "day": 2,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "The evening mist is still thick, yet Think twice before trying to frame me as a scapegoat! Player {target} has shielded wolves across two rounds—exile Player {target} today. Tonight will prove whether this read holds.",
+    "role": "HUNTER",
+    "day": 2,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:hermit",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "我看得真切，若有人想把我当抗推位，先掂量清楚后果！我看{target}号两轮票型都在护狼，这轮集中出{target}号。别给狼队留喘息之机。",
+    "role": "HUNTER",
+    "day": 2,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Make no mistake—Think twice before trying to frame me as a scapegoat! Player {target} has shielded wolves across two rounds—exile Player {target} today. Leave the wolves no room to breathe.",
+    "role": "HUNTER",
+    "day": 2,
+    "tags": [
+      "hunter_warning",
+      "accuse",
+      "target_required",
+      "archetype:ranger",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "老夫观之，{trust}号敢说敢担、逻辑干脆，我看{trust}号像真好人，先保{trust}号一轮。莫要被迷雾遮了眼。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "defend",
+      "trust_required",
+      "archetype:elder",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "An old hand reads the room clearly: Player {trust} spoke boldly with clean logic; I trust Player {trust} as innocent for this round. Do not let the fog blind this village.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "defend",
+      "trust_required",
+      "archetype:elder",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "废话少说，{trust}号敢说敢担、逻辑干脆，我看{trust}号像真好人，先保{trust}号一轮。今日就按此落票，过。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "defend",
+      "trust_required",
+      "archetype:swordsman",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Cut the talk—Player {trust} spoke boldly with clean logic; I trust Player {trust} as innocent for this round. Cast the vote and move on.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "defend",
+      "trust_required",
+      "archetype:swordsman",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "依在下推演，{trust}号敢说敢担、逻辑干脆，我看{trust}号像真好人，先保{trust}号一轮。望诸位细品这条逻辑链。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "defend",
+      "trust_required",
+      "archetype:scholar",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Tracing the ledger from dusk to dawn, Player {trust} spoke boldly with clean logic; I trust Player {trust} as innocent for this round. Weigh that chain of evidence before voting.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "defend",
+      "trust_required",
+      "archetype:scholar",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "诸位且听我一言，{trust}号敢说敢担、逻辑干脆，我看{trust}号像真好人，先保{trust}号一轮。大伙儿别被带偏节奏！",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "defend",
+      "trust_required",
+      "archetype:tavern",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Hear me out at this table—Player {trust} spoke boldly with clean logic; I trust Player {trust} as innocent for this round. Do not let anyone steer this crowd astray!",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "defend",
+      "trust_required",
+      "archetype:tavern",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "山雾未散，{trust}号敢说敢担、逻辑干脆，我看{trust}号像真好人，先保{trust}号一轮。待看今夜落子便见分晓。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "defend",
+      "trust_required",
+      "archetype:hermit",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "The evening mist is still thick, yet Player {trust} spoke boldly with clean logic; I trust Player {trust} as innocent for this round. Tonight will prove whether this read holds.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "defend",
+      "trust_required",
+      "archetype:hermit",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "我看得真切，{trust}号敢说敢担、逻辑干脆，我看{trust}号像真好人，先保{trust}号一轮。别给狼队留喘息之机。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "defend",
+      "trust_required",
+      "archetype:ranger",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Make no mistake—Player {trust} spoke boldly with clean logic; I trust Player {trust} as innocent for this round. Leave the wolves no room to breathe.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "defend",
+      "trust_required",
+      "archetype:ranger",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "老夫观之，暗箭难防，明枪更烈。好人别怕狼队吓唬，谁的发言前后对不上，我就盯着谁投到底。莫要被迷雾遮了眼。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:elder",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "An old hand reads the room clearly: Shadow blades are sneaky, yet a steady shot ends the bluff. Do not flinch at wolf pressure—focus on whichever story breaks under scrutiny. Do not let the fog blind this village.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:elder",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "废话少说，暗箭难防，明枪更烈。好人别怕狼队吓唬，谁的发言前后对不上，我就盯着谁投到底。今日就按此落票，过。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:swordsman",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Cut the talk—Shadow blades are sneaky, yet a steady shot ends the bluff. Do not flinch at wolf pressure—focus on whichever story breaks under scrutiny. Cast the vote and move on.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:swordsman",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "依在下推演，暗箭难防，明枪更烈。好人别怕狼队吓唬，谁的发言前后对不上，我就盯着谁投到底。望诸位细品这条逻辑链。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:scholar",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Tracing the ledger from dusk to dawn, Shadow blades are sneaky, yet a steady shot ends the bluff. Do not flinch at wolf pressure—focus on whichever story breaks under scrutiny. Weigh that chain of evidence before voting.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:scholar",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "诸位且听我一言，暗箭难防，明枪更烈。好人别怕狼队吓唬，谁的发言前后对不上，我就盯着谁投到底。大伙儿别被带偏节奏！",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:tavern",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Hear me out at this table—Shadow blades are sneaky, yet a steady shot ends the bluff. Do not flinch at wolf pressure—focus on whichever story breaks under scrutiny. Do not let anyone steer this crowd astray!",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:tavern",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "山雾未散，暗箭难防，明枪更烈。好人别怕狼队吓唬，谁的发言前后对不上，我就盯着谁投到底。待看今夜落子便见分晓。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:hermit",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "The evening mist is still thick, yet Shadow blades are sneaky, yet a steady shot ends the bluff. Do not flinch at wolf pressure—focus on whichever story breaks under scrutiny. Tonight will prove whether this read holds.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:hermit",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "我看得真切，暗箭难防，明枪更烈。好人别怕狼队吓唬，谁的发言前后对不上，我就盯着谁投到底。别给狼队留喘息之机。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:ranger",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Make no mistake—Shadow blades are sneaky, yet a steady shot ends the bluff. Do not flinch at wolf pressure—focus on whichever story breaks under scrutiny. Leave the wolves no room to breathe.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:ranger",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "老夫观之，我不喜绕弯子：今天先出逻辑最硬伤的席位，若是好人走偏了路，狼队今夜便要得逞。莫要被迷雾遮了眼。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:elder",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "An old hand reads the room clearly: I have no patience for riddles: vote out the weakest alibi today, or the wolves will own the night. Do not let the fog blind this village.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:elder",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "废话少说，我不喜绕弯子：今天先出逻辑最硬伤的席位，若是好人走偏了路，狼队今夜便要得逞。今日就按此落票，过。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:swordsman",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Cut the talk—I have no patience for riddles: vote out the weakest alibi today, or the wolves will own the night. Cast the vote and move on.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:swordsman",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "依在下推演，我不喜绕弯子：今天先出逻辑最硬伤的席位，若是好人走偏了路，狼队今夜便要得逞。望诸位细品这条逻辑链。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:scholar",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Tracing the ledger from dusk to dawn, I have no patience for riddles: vote out the weakest alibi today, or the wolves will own the night. Weigh that chain of evidence before voting.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:scholar",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "诸位且听我一言，我不喜绕弯子：今天先出逻辑最硬伤的席位，若是好人走偏了路，狼队今夜便要得逞。大伙儿别被带偏节奏！",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:tavern",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Hear me out at this table—I have no patience for riddles: vote out the weakest alibi today, or the wolves will own the night. Do not let anyone steer this crowd astray!",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:tavern",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "山雾未散，我不喜绕弯子：今天先出逻辑最硬伤的席位，若是好人走偏了路，狼队今夜便要得逞。待看今夜落子便见分晓。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:hermit",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "The evening mist is still thick, yet I have no patience for riddles: vote out the weakest alibi today, or the wolves will own the night. Tonight will prove whether this read holds.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:hermit",
+      "lang:en"
+    ]
+  },
+  {
+    "text": "我看得真切，我不喜绕弯子：今天先出逻辑最硬伤的席位，若是好人走偏了路，狼队今夜便要得逞。别给狼队留喘息之机。",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:ranger",
+      "lang:zh"
+    ]
+  },
+  {
+    "text": "Make no mistake—I have no patience for riddles: vote out the weakest alibi today, or the wolves will own the night. Leave the wolves no room to breathe.",
+    "role": "HUNTER",
+    "day": 1,
+    "tags": [
+      "hunter_warning",
+      "general",
+      "archetype:ranger",
+      "lang:en"
+    ]
+  }
+]

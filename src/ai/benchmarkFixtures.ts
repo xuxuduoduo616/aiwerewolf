@@ -84,6 +84,17 @@ const REPLAY_TOP_LEVEL_KEYS = [
   'outcome',
 ] as const;
 
+const REPLAY_OPTIONAL_TOP_LEVEL_KEYS = new Set<string>([
+  'preVoteBeliefSnapshots',
+  'decisionTraces',
+  'nightActions',
+  'eliminations',
+]);
+const REPLAY_ALLOWED_TOP_LEVEL_KEYS = new Set<string>([
+  ...REPLAY_TOP_LEVEL_KEYS,
+  ...REPLAY_OPTIONAL_TOP_LEVEL_KEYS,
+]);
+
 const PLAYER_SEAT_KEYS = ['seat', 'role', 'isHuman'] as const;
 const BOARD_IDS = ['9-standard', '12-standard'] as const;
 const DIFFICULTIES = ['easy', 'normal', 'hard'] as const;
@@ -155,8 +166,8 @@ export const isReplayRecord = (value: unknown): value is ReplayRecord => {
     const record = asRecord(value, 'replay');
     if (record.schemaVersion !== 1) return false;
     const keys = Object.keys(record);
-    if (keys.length !== REPLAY_TOP_LEVEL_KEYS.length) return false;
     if (!REPLAY_TOP_LEVEL_KEYS.every(key => keys.includes(key))) return false;
+    if (!keys.every(key => REPLAY_ALLOWED_TOP_LEVEL_KEYS.has(key))) return false;
     if (typeof record.gameId !== 'string' || record.gameId.length === 0) return false;
     if (typeof record.createdAt !== 'string' || record.createdAt.length === 0) return false;
     if (!BOARD_IDS.includes(record.boardId as (typeof BOARD_IDS)[number])) return false;
