@@ -18,6 +18,7 @@ import {
   type ReplayVoteReasonRow,
   type ReplayWolfChatRow,
 } from '../replay/replaySelectors';
+import { englishVoteReason } from '../replay/voteReasonEnglish';
 
 export const SHARE_CARD_WIDTH = 1080;
 export const SHARE_CARD_HEIGHT = 1350;
@@ -162,7 +163,7 @@ const collectQuotes = (replay: ReplayRecord, humanSeat: number): ShareCardQuote[
       speakerId: row.voterId,
       targetId: row.targetId,
       label: `Day ${row.round} · Seat ${row.voterId} voted for you`,
-      rawText: row.reason,
+      rawText: englishVoteReason(row.reason),
     })),
     ...wolfRows.map(row => ({
       kind: 'wolf-chat' as const,

@@ -157,4 +157,19 @@ describe('ShareCardPanel', () => {
     expect(markup).toContain('No AI vote reasons or wolf chat were recorded for this match.');
     expect(countOf(markup, 'data-testid="share-card-quote"')).toBe(0);
   });
+
+  it('renders internal Chinese vote reasons in English in the preview', () => {
+    const markup = render(makeReplay(9, {
+      votes: [
+        { round: 2, voterId: 7, targetId: 1, reason: '（低难度）随机选择' },
+        { round: 3, voterId: 2, targetId: 1, reason: '狼队协同冲票 1号' },
+      ],
+      wolfChat: [],
+    }));
+
+    expect(markup).toContain('Chose a target at random on the lower difficulty setting.');
+    expect(markup).toContain('Joined the pack in voting for Seat 1.');
+    expect(markup).not.toContain('随机选择');
+    expect(markup).not.toContain('狼队协同冲票');
+  });
 });

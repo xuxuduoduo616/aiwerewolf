@@ -1,5 +1,5 @@
 // Replay votes retain the original decision text, including in older saves.
-// Only the Vote reasons report uses these English renderings.
+// Both the Vote reasons report and the "AI's view of you" share card use these English renderings.
 const fixedReasons = new Map([
   ['(低难度)随机选择', 'Chose a target at random on the lower difficulty setting.'],
   ['(难度容错)狼队保护队友随机选择', 'Chose a non-wolf at random to protect the pack during a difficulty-based mistake.'],

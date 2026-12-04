@@ -311,6 +311,22 @@ describe('buildShareCardModel', () => {
     expect(noPlayers.humanRole).toBeNull();
     expect(noPlayers.seatLine).toBe('Seat 1');
   });
+
+  it('renders recorded Chinese internal vote reasons in English', () => {
+    const replay = makeReplay(9, {
+      votes: [
+        { round: 2, voterId: 7, targetId: 1, reason: '（低难度）随机选择' },
+        { round: 3, voterId: 4, targetId: 1, reason: '投可疑度最高的 1号' },
+      ],
+      wolfChat: [],
+    });
+    const model = buildShareCardModel(replay);
+
+    expect(model.quotes.map(quote => quote.text)).toEqual([
+      'Chose a target at random on the lower difficulty setting.',
+      'Voted for Seat 1, the most suspicious player.',
+    ]);
+  });
 });
 
 describe('truncateShareCardQuote', () => {
