@@ -257,11 +257,11 @@ async function expectInViewport(locator: Locator, page: Page): Promise<void> {
 test.describe('post-game replay review', () => {
   test('only appears after GAME_OVER and renders the saved 9-player replay at 390x844 and 1440x900', async ({ page }) => {
     test.setTimeout(480_000);
-    // A fixed sample is independent of cosmetic RNG call counts. It preserves
-    // the standard deal (human Werewolf), while real AI difficulty-gate samples
-    // choose high-seat targets. Real UI play yields multiple human-score rounds.
+    // A fixed sample is independent of cosmetic RNG call counts. With 0.45 the
+    // human is dealt Villager (Seat 1), stays alive through the full 4-round
+    // Village win, and accumulates genuine multi-round AI suspicion scores.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.addInitScript(() => { Math.random = () => 0.99; });
+    await page.addInitScript(() => { Math.random = () => 0.45; });
     // Another card may be editing this shared worktree while the spec runs.
     // Mock the local Vite HMR socket so a dev-server file change cannot reload
     // the page and drop the guest session mid-match; the product code and the
@@ -305,7 +305,7 @@ test.describe('post-game replay review', () => {
       .map(snapshot => snapshot.round));
     expect(hasHumanSuspicion(replay)).toBe(true);
     expect(humanSuspicionRounds.size, 'first match has genuine multi-round human scores').toBeGreaterThanOrEqual(2);
-    console.log(`[H2-B] first match: fixed random sample 0.99, winner ${replay.outcome.winner}, rounds ${replay.outcome.rounds}, humanSuspicionRounds ${[...humanSuspicionRounds].join(',')}; human votes ${JSON.stringify(replay.votes.filter(vote => vote.voterId === 1))}`);
+    console.log(`[H2-B] first match: fixed random sample 0.45, winner ${replay.outcome.winner}, rounds ${replay.outcome.rounds}, humanSuspicionRounds ${[...humanSuspicionRounds].join(',')}; human votes ${JSON.stringify(replay.votes.filter(vote => vote.voterId === 1))}`);
 
     const humanSeat = replay.players.find(player => player.isHuman);
     expect(humanSeat?.seat).toBe(1);

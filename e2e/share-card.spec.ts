@@ -310,11 +310,11 @@ const scrollShareCardIntoView = async (page: Page): Promise<void> => {
 test.describe('post-game share card', () => {
   test('exports a local 1080x1350 PNG at 1440x900 and 390x844 with no network', async ({ page }) => {
     test.setTimeout(600_000);
-    // A fixed sample is independent of cosmetic RNG call counts. It preserves
-    // the standard deal (human Werewolf), while real AI difficulty-gate samples
-    // choose high-seat targets. Real UI play yields multiple human-score rounds.
+    // A fixed sample is independent of cosmetic RNG call counts. With 0.45 the
+    // human is dealt Villager (Seat 1), stays alive through the full 4-round
+    // Village win, and exercises the primary final-round human statistics path.
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.addInitScript(() => { Math.random = () => 0.99; });
+    await page.addInitScript(() => { Math.random = () => 0.45; });
     // Another card may edit this shared worktree while the spec runs; mocking
     // the local Vite HMR socket keeps the guest session alive. Product code and
     // the network assertions below are unaffected.
@@ -352,7 +352,7 @@ test.describe('post-game share card', () => {
 
     const expectedFileName = `ai-view-of-you-${replay.gameId}.png`;
     const suspicionAvailable = hasFinalRoundHumanSuspicion(replay);
-    console.log(`[H2-E] first match: fixed random sample 0.99, winner ${replay.outcome.winner}, rounds ${replay.outcome.rounds}, suspicionAvailable ${suspicionAvailable}`);
+    console.log(`[H2-E] first match: fixed random sample 0.45, winner ${replay.outcome.winner}, rounds ${replay.outcome.rounds}, suspicionAvailable ${suspicionAvailable}`);
 
     // The application itself loads pre-existing third-party assets. Record them
     // at GAME_OVER and prove the share card adds no external request of its own.
