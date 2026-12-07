@@ -27,11 +27,19 @@ export const createSeatRoutes = (count: number, selection: AIExpressionModelId, 
   return Array.from({ length: count }, (_, index) => routes.length ? routes[index % routes.length] : undefined);
 };
 
+export const SOFT_TIER_DOWNGRADE_MODEL: RoutedModelId = 'doubao-seed-1.6-flash';
+
+export const isSoftTierDowngradeSource = (source: DialogueSource): boolean =>
+  source.model === SOFT_TIER_DOWNGRADE_MODEL && source.fallback === true;
+
 export const getMixedRouteCandidates = (assigned: RoutedModelId | undefined, verified: readonly RoutedModelId[]): RoutedModelId[] =>
   [...new Set(assigned && verified.includes(assigned) ? [assigned, ...verified] : verified)];
 
 export const isVerifiedRemoteSource = (source: DialogueSource, verified: readonly RoutedModelId[]): source is DialogueSource & { model: RoutedModelId } =>
-  source.model !== 'unknown' && source.model !== 'local' && source.model !== 'unavailable' && verified.includes(source.model);
+  source.model !== 'unknown'
+  && source.model !== 'local'
+  && source.model !== 'unavailable'
+  && (verified.includes(source.model) || (verified.length > 0 && isSoftTierDowngradeSource(source)));
 
 /** Accept the actual requested route, documented Gemini fallback, or soft-tier Doubao downgrade. */
 export const validateDialogueSource = (requested: RoutedModelId, used: unknown, fallback: unknown): DialogueSource => {
@@ -40,8 +48,8 @@ export const validateDialogueSource = (requested: RoutedModelId, used: unknown, 
   if ((requested === 'gemini-3.6-flash' || requested === 'gemini-3.8-flash') && used === 'gemini-2.5-flash' && fallback === true) {
     return { model: 'gemini-2.5-flash', fallback: true };
   }
-  if (requested !== 'doubao-seed-1.6-flash' && used === 'doubao-seed-1.6-flash' && fallback === true) {
-    return { model: 'doubao-seed-1.6-flash', fallback: true };
+  if (requested !== SOFT_TIER_DOWNGRADE_MODEL && used === SOFT_TIER_DOWNGRADE_MODEL && fallback === true) {
+    return { model: SOFT_TIER_DOWNGRADE_MODEL, fallback: true };
   }
   return { model: 'unknown', fallback: false };
 };

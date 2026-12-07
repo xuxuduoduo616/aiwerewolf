@@ -1,0 +1,633 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const GUARD_STORE_PATH = require.resolve('../functions/_shared/guardStore.cjs');
+const guardStore = require('../functions/_shared/guardStore.cjs');
+const netlifyBlobs = require('@netlify/blobs');
+
+function loadIsolatedGuardStore() {
+  const saved = require.cache[GUARD_STORE_PATH];
+  delete require.cache[GUARD_STORE_PATH];
+  const isolated = require(GUARD_STORE_PATH);
+  if (saved) {
+    require.cache[GUARD_STORE_PATH] = saved;
+  } else {
+    delete require.cache[GUARD_STORE_PATH];
+  }
+  return isolated;
+}
+
+/**
+ * In-memory Blobs backend implementing @netlify/blobs CAS semantics:
+ * - `getWithMetadata(key, { type: 'json' })` -> `{ data, etag, metadata }` or `null`
+ * - `set(key, rawString, { onlyIfNew | onlyIfMatch })` -> `{ modified, etag }`
+ * - `setJSON(key, value, { onlyIfNew | onlyIfMatch })` -> `{ modified, etag }`
+ *
+ * Optional `readBarrierCount` forces the first N concurrent reads to complete
+ * together before any write proceeds, deterministically triggering real CAS
+ * conflicts across independent guardStore instances.
+ */
+function createCasBlobsMock({ delayMs = 2, readBarrierCount = 0, useSetOnly = false, setJsonOnly = false } = {}) {
+  const entries = new Map();
+  let version = 0;
+  let conflicts = 0;
+  let writes = 0;
+  let reads = 0;
+  let barrierWaiters = [];
+  let barrierReleased = false;
+
+  const delay = () => (delayMs > 0 ? new Promise(r => setTimeout(r, delayMs)) : Promise.resolve());
+
+  const waitBarrierIfNeeded = async () => {
+    if (readBarrierCount <= 0 || barrierReleased) return;
+    if (barrierWaiters.length + 1 >= readBarrierCount) {
+      barrierReleased = true;
+      const waiters = barrierWaiters;
+      barrierWaiters = [];
+      waiters.forEach(resolve => resolve());
+      return;
+    }
+    await new Promise(resolve => { barrierWaiters.push(resolve); });
+  };
+
+  const applyWrite = async (key, serialized, options = {}) => {
+    await delay();
+    const existing = entries.get(key);
+    if (options.onlyIfNew) {
+      if (existing) {
+        conflicts += 1;
+        return { modified: false };
+      }
+    } else if (options.onlyIfMatch) {
+      if (!existing || existing.etag !== options.onlyIfMatch) {
+        conflicts += 1;
+        return { modified: false };
+      }
+    }
+    version += 1;
+    const etag = `etag-${version}`;
+    entries.set(key, { raw: serialized, etag });
+    writes += 1;
+    return { modified: true, etag };
+  };
+
+  const store = {
+    async getWithMetadata(key) {
+      reads += 1;
+      await delay();
+      await waitBarrierIfNeeded();
+      const entry = entries.get(key);
+      if (!entry) return null;
+      return {
+        data: JSON.parse(entry.raw),
+        etag: entry.etag,
+        metadata: {},
+      };
+    },
+    async get(key) {
+      reads += 1;
+      await delay();
+      const entry = entries.get(key);
+      return entry ? JSON.parse(entry.raw) : null;
+    },
+  };
+
+  if (!setJsonOnly) {
+    store.set = async (key, data, options = {}) => applyWrite(key, String(data), options);
+  }
+  if (!useSetOnly) {
+    store.setJSON = async (key, value, options = {}) => applyWrite(key, JSON.stringify(value), options);
+  }
+
+  return {
+    store,
+    entries,
+    stats: () => ({ reads, writes, conflicts }),
+    readRaw: (key) => (entries.has(key) ? JSON.parse(entries.get(key).raw) : null),
+    resetBarrier: (count) => {
+      readBarrierCount = count;
+      barrierReleased = false;
+      barrierWaiters = [];
+    },
+  };
+}
+
+describe('guardStore atomic accounting, CAS retries, and failure policy', () => {
+  const DAY = '2026-12-06';
+
+  beforeEach(() => {
+    guardStore.resetGuardMemory();
+    guardStore.setBlobsStoreForTest(null);
+    vi.unstubAllEnvs();
+  });
+
+  afterEach(() => {
+    guardStore.setBlobsStoreForTest(null);
+    guardStore.resetGuardMemory();
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  describe('parallel overlapping adjustDailySpend', () => {
+    it('serializes overlapping in-process updates even on a simple non-CAS store', async () => {
+      const backing = new Map();
+      guardStore.setBlobsStoreForTest({
+        get: async (key) => {
+          await new Promise(r => setTimeout(r, 4));
+          return backing.has(key) ? structuredClone(backing.get(key)) : null;
+        },
+        setJSON: async (key, val) => {
+          await new Promise(r => setTimeout(r, 4));
+          backing.set(key, structuredClone(val));
+        },
+      });
+
+      await Promise.all([
+        guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY }),
+        guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY }),
+      ]);
+
+      const finalSpend = await guardStore.getDailySpend({ scope: 'llm', day: DAY });
+      expect(finalSpend).toBe(0.02);
+      expect(backing.get(`budget:llm:${DAY}`).spent).toBe(0.02);
+    });
+
+    it('recovers from CAS conflicts across independent instances on initial creation (onlyIfNew)', async () => {
+      const mock = createCasBlobsMock({ delayMs: 2, readBarrierCount: 2 });
+      const instanceA = loadIsolatedGuardStore();
+      const instanceB = loadIsolatedGuardStore();
+      instanceA.setBlobsStoreForTest(mock.store);
+      instanceB.setBlobsStoreForTest(mock.store);
+
+      const results = await Promise.all([
+        instanceA.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY }),
+        instanceB.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY }),
+      ]);
+
+      expect(results.sort((a, b) => a - b)).toEqual([0.01, 0.02]);
+      expect(mock.stats().conflicts).toBeGreaterThanOrEqual(1);
+      expect(mock.readRaw(`budget:llm:${DAY}`).spent).toBe(0.02);
+      expect(await instanceA.getDailySpend({ scope: 'llm', day: DAY })).toBe(0.02);
+      expect(await instanceB.getDailySpend({ scope: 'llm', day: DAY })).toBe(0.02);
+    });
+
+    it('recovers from CAS conflicts across independent instances on updates (onlyIfMatch) and setJSON-only mocks', async () => {
+      const mock = createCasBlobsMock({ delayMs: 2, setJsonOnly: true });
+      const instanceA = loadIsolatedGuardStore();
+      const instanceB = loadIsolatedGuardStore();
+      instanceA.setBlobsStoreForTest(mock.store);
+      instanceB.setBlobsStoreForTest(mock.store);
+
+      await instanceA.adjustDailySpend({ scope: 'llm', deltaUsd: 0.05, day: DAY });
+      mock.resetBarrier(2);
+
+      await Promise.all([
+        instanceA.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY }),
+        instanceB.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY }),
+      ]);
+
+      expect(mock.stats().conflicts).toBeGreaterThanOrEqual(1);
+      expect(mock.readRaw(`budget:llm:${DAY}`).spent).toBe(0.07);
+
+      // Negative settlement delta reduces shared spend accurately across instances.
+      await instanceB.adjustDailySpend({ scope: 'llm', deltaUsd: -0.02, day: DAY });
+      expect(await instanceA.getDailySpend({ scope: 'llm', day: DAY })).toBe(0.05);
+    });
+  });
+
+  describe('real @netlify/blobs Store wire-level CAS integration', () => {
+    it('sends If-None-Match / If-Match headers and retries HTTP 412 with real @netlify/blobs Store', async () => {
+      const serverEntries = new Map();
+      let serverVersion = 0;
+      const observedConditions = [];
+      let preconditionFailures = 0;
+      let getCount = 0;
+      let barrierWaiters = [];
+      let barrierDone = false;
+
+      const mockFetch = async (url, options = {}) => {
+        const method = String(options.method || 'GET').toUpperCase();
+        const headers = Object.fromEntries(
+          Object.entries(options.headers || {}).map(([k, v]) => [k.toLowerCase(), v]),
+        );
+        const key = new URL(url).pathname;
+
+        if (method === 'GET') {
+          getCount += 1;
+          // Hold the first two GETs so both instances read the same version.
+          if (!barrierDone) {
+            if (barrierWaiters.length + 1 >= 2) {
+              barrierDone = true;
+              const waiters = barrierWaiters;
+              barrierWaiters = [];
+              waiters.forEach(r => r());
+            } else {
+              await new Promise(r => { barrierWaiters.push(r); });
+            }
+          }
+          const entry = serverEntries.get(key);
+          if (!entry) return new Response(null, { status: 404 });
+          return new Response(entry.body, {
+            status: 200,
+            headers: { etag: entry.etag, 'content-type': 'application/json' },
+          });
+        }
+
+        if (method === 'PUT') {
+          observedConditions.push({
+            ifMatch: headers['if-match'] || null,
+            ifNoneMatch: headers['if-none-match'] || null,
+          });
+          const existing = serverEntries.get(key);
+          if (headers['if-none-match'] === '*' && existing) {
+            preconditionFailures += 1;
+            return new Response(null, { status: 412 });
+          }
+          if (headers['if-match'] && (!existing || existing.etag !== headers['if-match'])) {
+            preconditionFailures += 1;
+            return new Response(null, { status: 412 });
+          }
+          serverVersion += 1;
+          const etag = `"v${serverVersion}"`;
+          serverEntries.set(key, { body: String(options.body), etag });
+          return new Response(null, { status: 200, headers: { etag } });
+        }
+
+        return new Response(null, { status: 405 });
+      };
+
+      const realStore = netlifyBlobs.getStore({
+        name: 'aiwerewolf-guards',
+        siteID: 'test-site',
+        token: 'test-token',
+        edgeURL: 'https://blobs.test',
+        uncachedEdgeURL: 'https://uncached.blobs.test',
+        fetch: mockFetch,
+      });
+
+      const instanceA = loadIsolatedGuardStore();
+      const instanceB = loadIsolatedGuardStore();
+      instanceA.setBlobsStoreForTest(realStore);
+      instanceB.setBlobsStoreForTest(realStore);
+
+      await Promise.all([
+        instanceA.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY }),
+        instanceB.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY }),
+      ]);
+
+      expect(getCount).toBeGreaterThanOrEqual(3);
+      expect(preconditionFailures).toBeGreaterThanOrEqual(1);
+      expect(observedConditions.some(c => c.ifNoneMatch === '*')).toBe(true);
+      expect(observedConditions.some(c => c.ifMatch === '"v1"')).toBe(true);
+      expect(await instanceA.getDailySpend({ scope: 'llm', day: DAY })).toBe(0.02);
+    });
+
+    it('falls back gracefully when BlobsConsistencyError is thrown on strong reads (Lambda v1)', async () => {
+      const backing = new Map();
+      const consistencyError = new Error('strong consistency unavailable');
+      consistencyError.name = 'BlobsConsistencyError';
+
+      guardStore.setBlobsStoreForTest({
+        getWithMetadata: async (key, opts) => {
+          if (opts?.consistency === 'strong') throw consistencyError;
+          const entry = backing.get(key);
+          return entry ? { data: JSON.parse(entry.raw), etag: entry.etag, metadata: {} } : null;
+        },
+        set: async (key, data) => {
+          const etag = `e-${backing.size + 1}`;
+          backing.set(key, { raw: String(data), etag });
+          return { modified: true, etag };
+        },
+      });
+
+      const spent = await guardStore.adjustDailySpend({ scope: 'asr', deltaUsd: 0.005, day: DAY });
+      expect(spent).toBe(0.005);
+      expect(await guardStore.getDailySpend({ scope: 'asr', day: DAY })).toBe(0.005);
+    });
+  });
+
+  describe('parallel overlapping checkRateLimit and incrementDailyTelemetry', () => {
+    it('enforces exact rate-limit counts under concurrent requests across independent instances', async () => {
+      const mock = createCasBlobsMock({ delayMs: 2, readBarrierCount: 2 });
+      const instanceA = loadIsolatedGuardStore();
+      const instanceB = loadIsolatedGuardStore();
+      instanceA.setBlobsStoreForTest(mock.store);
+      instanceB.setBlobsStoreForTest(mock.store);
+
+      const now = 1_700_000_000_000;
+      const calls = [
+        instanceA.checkRateLimit({ scope: 'llm-rpm', identifier: '198.51.100.9', limit: 3, windowMs: 60_000, nowMs: now }),
+        instanceB.checkRateLimit({ scope: 'llm-rpm', identifier: '198.51.100.9', limit: 3, windowMs: 60_000, nowMs: now }),
+        instanceA.checkRateLimit({ scope: 'llm-rpm', identifier: '198.51.100.9', limit: 3, windowMs: 60_000, nowMs: now }),
+        instanceB.checkRateLimit({ scope: 'llm-rpm', identifier: '198.51.100.9', limit: 3, windowMs: 60_000, nowMs: now }),
+        instanceA.checkRateLimit({ scope: 'llm-rpm', identifier: '198.51.100.9', limit: 3, windowMs: 60_000, nowMs: now }),
+        instanceB.checkRateLimit({ scope: 'llm-rpm', identifier: '198.51.100.9', limit: 3, windowMs: 60_000, nowMs: now }),
+      ];
+
+      const results = await Promise.all(calls);
+      const allowedCount = results.filter(r => r.allowed).length;
+      const deniedCount = results.filter(r => !r.allowed).length;
+      const counts = results.map(r => r.count).sort((a, b) => a - b);
+
+      expect(allowedCount).toBe(3);
+      expect(deniedCount).toBe(3);
+      expect(counts).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(mock.stats().conflicts).toBeGreaterThanOrEqual(1);
+    });
+
+    it('preserves all concurrent incrementDailyTelemetry updates across independent instances', async () => {
+      const mock = createCasBlobsMock({ delayMs: 2, readBarrierCount: 2 });
+      const instanceA = loadIsolatedGuardStore();
+      const instanceB = loadIsolatedGuardStore();
+      instanceA.setBlobsStoreForTest(mock.store);
+      instanceB.setBlobsStoreForTest(mock.store);
+
+      await Promise.all([
+        instanceA.incrementDailyTelemetry({ day: DAY, counters: { llm_calls: 1, llm_success: 1 } }),
+        instanceB.incrementDailyTelemetry({ day: DAY, counters: { llm_calls: 1, llm_fallbacks: 1 } }),
+        instanceA.incrementDailyTelemetry({ day: DAY, counters: { llm_calls: 1, llm_success: 1 } }),
+        instanceB.incrementDailyTelemetry({ day: DAY, counters: { llm_calls: 1, llm_soft_downgrades: 1 } }),
+      ]);
+
+      const summary = await instanceA.readDailyTelemetry({ day: DAY });
+      expect(summary.counters).toEqual({
+        llm_calls: 4,
+        llm_success: 2,
+        llm_fallbacks: 1,
+        llm_soft_downgrades: 1,
+      });
+      expect(mock.stats().conflicts).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe('atomic reserveDailySpend', () => {
+    it('enforces daily budget atomically under concurrent requests across independent instances', async () => {
+      const mock = createCasBlobsMock({ delayMs: 2, readBarrierCount: 2 });
+      const instanceA = loadIsolatedGuardStore();
+      const instanceB = loadIsolatedGuardStore();
+      instanceA.setBlobsStoreForTest(mock.store);
+      instanceB.setBlobsStoreForTest(mock.store);
+
+      const reservations = await Promise.all([
+        instanceA.reserveDailySpend({ scope: 'llm', costUsd: 0.01, limitUsd: 0.03, ceilingUsd: 0.05, day: DAY }),
+        instanceB.reserveDailySpend({ scope: 'llm', costUsd: 0.01, limitUsd: 0.03, ceilingUsd: 0.05, day: DAY }),
+        instanceA.reserveDailySpend({ scope: 'llm', costUsd: 0.01, limitUsd: 0.03, ceilingUsd: 0.05, day: DAY }),
+        instanceB.reserveDailySpend({ scope: 'llm', costUsd: 0.01, limitUsd: 0.03, ceilingUsd: 0.05, day: DAY }),
+        instanceA.reserveDailySpend({ scope: 'llm', costUsd: 0.01, limitUsd: 0.03, ceilingUsd: 0.05, day: DAY }),
+        instanceB.reserveDailySpend({ scope: 'llm', costUsd: 0.01, limitUsd: 0.03, ceilingUsd: 0.05, day: DAY }),
+      ]);
+
+      const allowed = reservations.filter(r => r.allowed);
+      const denied = reservations.filter(r => !r.allowed);
+
+      expect(allowed).toHaveLength(3);
+      expect(denied).toHaveLength(3);
+      expect(denied.every(r => r.reason === 'budget_exceeded' && r.reservedUsd === 0)).toBe(true);
+      expect(mock.readRaw(`budget:llm:${DAY}`).spent).toBe(0.03);
+      // Only the 3 allowed reservations wrote to Blobs.
+      expect(mock.stats().writes).toBe(3);
+      expect(mock.stats().conflicts).toBeGreaterThanOrEqual(1);
+    });
+
+    it('rejects per-call ceiling violations and invalid costs without touching Blobs', async () => {
+      const mock = createCasBlobsMock({ delayMs: 0 });
+      guardStore.setBlobsStoreForTest(mock.store);
+
+      const overCeiling = await guardStore.reserveDailySpend({
+        scope: 'llm',
+        costUsd: 0.06,
+        limitUsd: 2.0,
+        ceilingUsd: 0.05,
+        day: DAY,
+      });
+      expect(overCeiling.allowed).toBe(false);
+      expect(overCeiling.reason).toBe('cost_ceiling_exceeded');
+      expect(overCeiling.reservedUsd).toBe(0);
+
+      const invalid = await guardStore.reserveDailySpend({
+        scope: 'llm',
+        costUsd: -0.01,
+        limitUsd: 2.0,
+        ceilingUsd: 0.05,
+        day: DAY,
+      });
+      expect(invalid.allowed).toBe(false);
+      expect(invalid.reason).toBe('invalid_cost');
+
+      expect(mock.stats().reads).toBe(0);
+      expect(mock.stats().writes).toBe(0);
+    });
+
+    it('frees unused reserved budget after negative settlement adjustment', async () => {
+      const mock = createCasBlobsMock({ delayMs: 0 });
+      guardStore.setBlobsStoreForTest(mock.store);
+
+      const first = await guardStore.reserveDailySpend({
+        scope: 'llm',
+        costUsd: 0.03,
+        limitUsd: 0.03,
+        day: DAY,
+      });
+      expect(first.allowed).toBe(true);
+      expect(first.remainingUsd).toBe(0);
+
+      // Settle actual usage at $0.01 (refund $0.02).
+      const afterSettle = await guardStore.adjustDailySpend({
+        scope: 'llm',
+        deltaUsd: -0.02,
+        day: DAY,
+      });
+      expect(afterSettle).toBe(0.01);
+
+      // Another $0.02 reservation now fits cleanly within $0.03 (no float drift bug).
+      const second = await guardStore.reserveDailySpend({
+        scope: 'llm',
+        costUsd: 0.02,
+        limitUsd: 0.03,
+        day: DAY,
+      });
+      expect(second.allowed).toBe(true);
+      expect(second.spent).toBe(0.03);
+      expect(second.remainingUsd).toBe(0);
+    });
+  });
+
+  describe('explicit store failure policy (fallback / fail-closed / throw)', () => {
+    const failingReadStore = {
+      getWithMetadata: async () => { throw new Error('network down'); },
+      set: async () => { throw new Error('network down'); },
+    };
+
+    const failingWriteStore = {
+      getWithMetadata: async () => null,
+      set: async () => { throw new Error('disk full'); },
+    };
+
+    const alwaysConflictStore = {
+      getWithMetadata: async () => ({ data: { day: DAY, spent: 0.01 }, etag: 'stale', metadata: {} }),
+      set: async () => ({ modified: false }),
+    };
+
+    it('defaults to fallback without corrupting in-memory state when Blobs reads or writes throw', async () => {
+      // Seed memory with known spend first (no store).
+      await guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: 0.02, day: DAY });
+
+      guardStore.setBlobsStoreForTest(failingReadStore);
+      expect(await guardStore.getDailySpend({ scope: 'llm', day: DAY })).toBe(0.02);
+
+      const res = await guardStore.reserveDailySpend({
+        scope: 'llm',
+        costUsd: 0.01,
+        limitUsd: 0.03,
+        day: DAY,
+      });
+      expect(res.allowed).toBe(true);
+      expect(res.spent).toBe(0.03);
+      expect(res.degraded).toBe(true);
+      expect(res.storeError).toBe('blobs-read-error');
+
+      // Budget still enforced in-memory on fallback.
+      const over = await guardStore.reserveDailySpend({
+        scope: 'llm',
+        costUsd: 0.01,
+        limitUsd: 0.03,
+        day: DAY,
+      });
+      expect(over.allowed).toBe(false);
+      expect(over.reason).toBe('budget_exceeded');
+      expect(over.degraded).toBe(true);
+
+      // Rate limit falls back cleanly with degraded metadata.
+      const rl = await guardStore.checkRateLimit({
+        scope: 'llm-rpm',
+        identifier: '198.51.100.1',
+        limit: 2,
+        windowMs: 60_000,
+      });
+      expect(rl.allowed).toBe(true);
+      expect(rl.count).toBe(1);
+      expect(rl.degraded).toBe(true);
+      expect(rl.storeError).toBe('blobs-read-error');
+    });
+
+    it('denies admission and preserves local state under fail-closed policy', async () => {
+      await guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY });
+      guardStore.setBlobsStoreForTest(failingWriteStore);
+
+      const reserve = await guardStore.reserveDailySpend({
+        scope: 'llm',
+        costUsd: 0.01,
+        limitUsd: 1.0,
+        day: DAY,
+        onStoreError: guardStore.STORE_FAILURE_POLICIES.FAIL_CLOSED,
+      });
+      expect(reserve.allowed).toBe(false);
+      expect(reserve.reservedUsd).toBe(0);
+      expect(reserve.reason).toBe('store_error');
+      expect(reserve.degraded).toBe(true);
+      expect(reserve.storeError).toBe('blobs-write-error');
+
+      const rl = await guardStore.checkRateLimit({
+        scope: 'llm-rpm',
+        identifier: '198.51.100.2',
+        limit: 5,
+        windowMs: 60_000,
+        onStoreError: guardStore.STORE_FAILURE_POLICIES.FAIL_CLOSED,
+      });
+      expect(rl.allowed).toBe(false);
+      expect(rl.remaining).toBe(0);
+      expect(rl.degraded).toBe(true);
+      expect(rl.storeError).toBe('blobs-write-error');
+
+      await expect(
+        guardStore.adjustDailySpend({
+          scope: 'llm',
+          deltaUsd: 0.01,
+          day: DAY,
+          onStoreError: guardStore.STORE_FAILURE_POLICIES.FAIL_CLOSED,
+        }),
+      ).rejects.toMatchObject({
+        name: 'GuardStoreError',
+        code: 'blobs-write-error',
+        operation: 'adjustDailySpend',
+      });
+
+      await expect(
+        guardStore.incrementDailyTelemetry({
+          day: DAY,
+          counters: { llm_calls: 1 },
+          onStoreError: guardStore.STORE_FAILURE_POLICIES.FAIL_CLOSED,
+        }),
+      ).rejects.toMatchObject({
+        name: 'GuardStoreError',
+        code: 'blobs-write-error',
+        operation: 'incrementDailyTelemetry',
+      });
+
+      // Local in-memory state was NOT corrupted by the failed writes.
+      guardStore.setBlobsStoreForTest(null);
+      expect(await guardStore.getDailySpend({ scope: 'llm', day: DAY })).toBe(0.01);
+      const cleanRl = await guardStore.checkRateLimit({
+        scope: 'llm-rpm',
+        identifier: '198.51.100.2',
+        limit: 5,
+        windowMs: 60_000,
+      });
+      expect(cleanRl.count).toBe(1);
+    });
+
+    it('handles CAS retry exhaustion and GUARD_STORE_FAILURE_POLICY env override', async () => {
+      vi.stubEnv('GUARD_STORE_FAILURE_POLICY', 'throw');
+      guardStore.setBlobsStoreForTest(alwaysConflictStore);
+
+      await expect(
+        guardStore.reserveDailySpend({
+          scope: 'llm',
+          costUsd: 0.01,
+          limitUsd: 1.0,
+          day: DAY,
+        }),
+      ).rejects.toMatchObject({
+        name: 'GuardStoreError',
+        code: 'blobs-cas-exhausted',
+        operation: 'reserveDailySpend',
+      });
+
+      // Explicit per-call override supersedes env policy.
+      const denied = await guardStore.reserveDailySpend({
+        scope: 'llm',
+        costUsd: 0.01,
+        limitUsd: 1.0,
+        day: DAY,
+        onStoreError: guardStore.STORE_FAILURE_POLICIES.FAIL_CLOSED,
+      });
+      expect(denied.allowed).toBe(false);
+      expect(denied.reason).toBe('store_error');
+      expect(denied.storeError).toBe('blobs-cas-exhausted');
+    });
+
+    it('classifies hung Blobs calls as blobs-timeout', async () => {
+      vi.useFakeTimers();
+      guardStore.setBlobsStoreForTest({
+        getWithMetadata: () => new Promise(() => {}),
+        set: () => new Promise(() => {}),
+      });
+
+      const pending = guardStore.reserveDailySpend({
+        scope: 'llm',
+        costUsd: 0.01,
+        limitUsd: 1.0,
+        day: DAY,
+        onStoreError: guardStore.STORE_FAILURE_POLICIES.FAIL_CLOSED,
+      });
+
+      await vi.advanceTimersByTimeAsync(1600);
+      const result = await pending;
+      expect(result.allowed).toBe(false);
+      expect(result.reason).toBe('store_error');
+      expect(result.storeError).toBe('blobs-timeout');
+    });
+  });
+});

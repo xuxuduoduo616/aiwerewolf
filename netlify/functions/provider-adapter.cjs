@@ -51,7 +51,9 @@ const MODEL_REGISTRY = Object.freeze({
     model: 'deepseek-v4-pro',
     inputCostPer1kTokens: 0.00132,
     outputCostPer1kTokens: 0.00396,
-    timeout: 22000,
+    // Keep Pro safely inside Netlify's 26s synchronous gateway limit so slow
+    // reasoning turns return controlled fallback JSON instead of HTTP 504.
+    timeout: 20000,
     maxRetries: 0,
   }),
   'doubao-seed-1.6-flash': Object.freeze({
@@ -127,6 +129,9 @@ const DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_RATE_BUCKET_ENTRIES = 2000;
 const CIRCUIT_FAILURE_THRESHOLD = 2;
 const CIRCUIT_COOLDOWN_MS = 60_000;
+// Minimum synchronous wall-clock budget left before deepseek-auto (hard) may
+// attempt a bounded fallback to deepseek-flash without risking Netlify 504.
+const DEEPSEEK_FALLBACK_MIN_REMAINING_MS = 8000;
 let capabilityCache = null;
 let deepseekCapabilityCache = null;
 let doubaoCapabilityCache = null;
@@ -158,27 +163,35 @@ const ipSoftDailyLimit = () => {
   const raw = Number(process.env.ADAPTER_IP_SOFT_CALLS_PER_DAY);
   return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_IP_SOFT_CALLS_PER_DAY;
 };
-const syncDailySpendFromStore = () => {
-  const day = dayKey();
+const syncDailySpendFromStore = (day = dayKey()) => {
   if (budgetState.day !== day) budgetState = { day, spent: 0 };
   if (!guardStore) return budgetState.spent;
   return guardStore.getDailySpend({ scope: 'llm', day }).then(remoteSpent => {
-    if (remoteSpent > budgetState.spent) budgetState.spent = remoteSpent;
+    if (budgetState.day === day && Number.isFinite(remoteSpent)) budgetState.spent = remoteSpent;
     return budgetState.spent;
-  });
+  }, () => budgetState.spent);
 };
-const canSpend = (cost, ceiling = COST_CEILING_PER_CALL) => {
-  const day = dayKey();
-  if (budgetState.day !== day) budgetState = { day, spent: 0 };
-  return Number.isFinite(cost) && cost <= ceiling && budgetState.spent + cost <= dailyBudget();
-};
-const recordSpend = (cost) => {
-  const day = dayKey();
-  if (budgetState.day !== day) budgetState = { day, spent: 0 };
-  budgetState.spent += cost;
-  if (guardStore && Number.isFinite(cost) && cost !== 0) {
-    void guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: cost, day });
+const reserveSpend = (cost, ceiling = COST_CEILING_PER_CALL, reservationDay = dayKey()) => {
+  if (budgetState.day !== reservationDay) budgetState = { day: reservationDay, spent: 0 };
+  if (guardStore?.reserveDailySpend) {
+    return guardStore.reserveDailySpend({
+      scope: 'llm',
+      costUsd: cost,
+      limitUsd: dailyBudget(),
+      ceilingUsd: ceiling,
+      day: reservationDay,
+    }).then(res => {
+      if (budgetState.day === reservationDay && Number.isFinite(res?.spent)) {
+        budgetState.spent = res.spent;
+      }
+      return Boolean(res?.allowed);
+    }, () => false);
   }
+  if (!Number.isFinite(cost) || cost < 0 || cost > ceiling || budgetState.spent + cost > dailyBudget()) {
+    return false;
+  }
+  budgetState.spent += cost;
+  return true;
 };
 const incrementCounter = (model) => {
   requestCounters.set(model, (requestCounters.get(model) || 0) + 1);
@@ -192,7 +205,7 @@ const checkRateLimit = (ip) => {
       limit: RATE_LIMIT,
       windowMs: RATE_WINDOW_MS,
       nowMs: now,
-    }).then(res => res.allowed);
+    }).then(res => res.allowed, () => false);
   }
   if (rateBuckets.size >= MAX_RATE_BUCKET_ENTRIES) {
     for (const [key, entry] of rateBuckets.entries()) {
@@ -205,8 +218,7 @@ const checkRateLimit = (ip) => {
   rateBuckets.set(ip, bucket);
   return bucket.count <= RATE_LIMIT;
 };
-const checkIpSoftTier = (ip) => {
-  const day = dayKey();
+const checkIpSoftTier = (ip, day = dayKey()) => {
   const limit = ipSoftDailyLimit();
   if (guardStore) {
     return guardStore.checkRateLimit({
@@ -214,7 +226,7 @@ const checkIpSoftTier = (ip) => {
       identifier: ip,
       limit,
       windowMs: DAY_WINDOW_MS,
-    }).then(res => res.allowed);
+    }).then(res => res.allowed, () => false);
   }
   const key = `${day}:${ip}`;
   const count = (ipDailySoftCounts.get(key) || 0) + 1;
@@ -224,7 +236,7 @@ const checkIpSoftTier = (ip) => {
 };
 const recordLlmTelemetry = (counters) => {
   if (!guardStore) return;
-  void guardStore.incrementDailyTelemetry({ counters });
+  Promise.resolve(guardStore.incrementDailyTelemetry({ counters })).catch(() => {});
 };
 const classifyError = (error) => {
   const status = Number(error?.status || error?.statusCode || 0);
@@ -232,6 +244,9 @@ const classifyError = (error) => {
   if (status === 401 || status === 403) return 'authentication';
   if (status === 429) return 'rate-limit';
   if (status >= 500) return 'upstream';
+  if (error?.message === 'reasoning-exhausted') return 'reasoning-exhausted';
+  if (error?.message === 'truncated-response') return 'truncated';
+  if (error?.message === 'invalid-json' || error?.name === 'SyntaxError') return 'invalid-json';
   return 'unavailable';
 };
 const circuitAllows = (model) => {
@@ -249,6 +264,9 @@ const PROVIDER_EVENT_BY_CAUSE = Object.freeze({
   'rate-limit': 'provider_rate_limited',
   authentication: 'provider_auth_error',
   upstream: 'provider_upstream_error',
+  'reasoning-exhausted': 'provider_reasoning_exhausted',
+  truncated: 'provider_truncated',
+  'invalid-json': 'provider_format_error',
   unavailable: 'provider_fallback',
 });
 const logProviderEvent = (event, model, cause, fallback) => {
@@ -267,10 +285,28 @@ const recordCircuitFailure = (model, error) => {
 };
 const getApiKey = () => process.env.GEMINI_API_KEY || process.env.API_KEY || '';
 const getHeader = (headers, name) => {
+  if (guardStore?.getHeader) return guardStore.getHeader(headers, name);
   const entry = Object.entries(headers || {}).find(([key]) => key.toLowerCase() === name);
   return typeof entry?.[1] === 'string' ? entry[1] : '';
 };
+const getClientIp = (headers) => {
+  if (guardStore?.clientIpFromHeaders) return guardStore.clientIpFromHeaders(headers);
+  const raw = getHeader(headers, 'x-nf-client-connection-ip') || getHeader(headers, 'x-forwarded-for') || 'unknown';
+  return String(raw).split(',')[0].trim() || 'unknown';
+};
+const isSessionTokenEnforced = () => {
+  if (guardStore?.getSessionSecret) return Boolean(guardStore.getSessionSecret());
+  return String(process.env.SESSION_TOKEN_SECRET || '').trim().length >= 16;
+};
+const verifyRequestSessionToken = (headers) => {
+  if (!isSessionTokenEnforced()) return { ok: true, session: null };
+  if (!guardStore?.verifySessionToken) return { ok: false, session: null };
+  const token = getHeader(headers, 'x-session-token');
+  const session = guardStore.verifySessionToken(token);
+  return session ? { ok: true, session } : { ok: false, session: null };
+};
 const getAllowedOrigin = (headers) => {
+  if (guardStore?.resolveAllowedOrigin) return guardStore.resolveAllowedOrigin(headers);
   const allowed = (process.env.ALLOWED_ORIGIN || '').split(',').map(value => value.trim()).filter(Boolean);
   const origin = getHeader(headers, 'origin');
   if (origin) return allowed.includes(origin) ? origin : null;
@@ -464,45 +500,141 @@ const capabilities = async () => {
   };
 };
 
-// Provider replies occasionally arrive inside a fenced code block; the client
-// parser already tolerates that, so the server check must accept it too.
+const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+const findBalancedJsonEnd = (source, start) => {
+  const open = source[start];
+  const close = open === '{' ? '}' : ']';
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < source.length; i += 1) {
+    const ch = source[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === open) {
+      depth += 1;
+    } else if (ch === close) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+};
+
+const scanTopLevelJsonValues = (source) => {
+  const values = [];
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch !== '{' && ch !== '[') continue;
+    const end = findBalancedJsonEnd(source, i);
+    if (end === -1) continue;
+    try {
+      values.push(JSON.parse(source.slice(i, end + 1)));
+      i = end;
+    } catch {
+      // Ignore non-JSON brace/bracket spans in surrounding prose.
+    }
+  }
+  return values;
+};
+
+// Strictly extract a single plain JSON object. Accepts raw JSON, markdown
+// fences (```json / ```JSON / ```), or minor prose wrapping one clean object,
+// while rejecting truncated, malformed, primitive, array-only, or multi-object
+// payloads as invalid-json.
 const parseJsonObject = (text) => {
-  const cleaned = String(text).replace(/```json/gi, '').replace(/```/g, '').trim();
-  const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-  const parsed = JSON.parse(start >= 0 && end >= start ? cleaned.slice(start, end + 1) : cleaned);
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid-json');
-  return parsed;
+  const trimmed = String(text ?? '').trim();
+  if (!trimmed) throw new Error('invalid-json');
+  try {
+    const direct = JSON.parse(trimmed);
+    if (isPlainObject(direct)) return direct;
+    throw new Error('invalid-json');
+  } catch (error) {
+    if (error?.message === 'invalid-json') throw error;
+  }
+
+  const fenceRe = /```[ \t]*(?:json(?=\s|[\[{]|$))?[ \t]*\r?\n?([\s\S]*?)```/gi;
+  const fencedValues = [];
+  let sawFence = false;
+  for (const match of trimmed.matchAll(fenceRe)) {
+    sawFence = true;
+    const inner = String(match[1] ?? '').trim();
+    if (!inner) continue;
+    try {
+      fencedValues.push(JSON.parse(inner));
+    } catch {
+      fencedValues.push(...scanTopLevelJsonValues(inner));
+    }
+  }
+  if (sawFence) {
+    if (fencedValues.length === 1 && isPlainObject(fencedValues[0])) return fencedValues[0];
+    throw new Error('invalid-json');
+  }
+
+  const scanned = scanTopLevelJsonValues(trimmed);
+  if (scanned.length === 1 && isPlainObject(scanned[0])) return scanned[0];
+  throw new Error('invalid-json');
 };
 
 // Reserve the full completion budget before the call, then settle only a
 // validated usage report. Missing or impossible usage keeps the reservation.
-const settleUsage = (model, usage, maxTokens, reservation, reservationDay, inputTokens) => {
+const settleUsage = async (model, usage, maxTokens, reservation, reservationDay, inputTokens) => {
   let charged = reservation;
   if (Number.isInteger(usage?.prompt_tokens) && usage.prompt_tokens >= 0 && usage.prompt_tokens <= inputTokens
     && Number.isInteger(usage?.completion_tokens) && usage.completion_tokens >= 0 && usage.completion_tokens <= maxTokens) {
     charged = estimateCost(model, usage.prompt_tokens, usage.completion_tokens);
     const delta = charged - reservation;
-    if (budgetState.day === reservationDay) budgetState.spent = Math.max(0, budgetState.spent + delta);
-    if (guardStore && delta !== 0) {
-      void guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: delta, day: reservationDay });
+    if (guardStore?.adjustDailySpend && delta !== 0) {
+      try {
+        const updated = await guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: delta, day: reservationDay });
+        if (budgetState.day === reservationDay && Number.isFinite(updated)) {
+          budgetState.spent = updated;
+        }
+      } catch {
+        // Conservative accounting: keep the reservation if settlement write fails.
+      }
+    } else if (budgetState.day === reservationDay) {
+      budgetState.spent = Math.max(0, budgetState.spent + delta);
     }
   }
   return charged;
 };
 
-const tryDeepseek = async (model, prompt, responseMimeType, profile, cost, inputTokens) => {
-  if (!process.env.DEEPSEEK_API_KEY || !canSpend(cost, DEEPSEEK_COST_CEILING_PER_CALL) || !circuitAllows(model)) return { text: null };
-  const reservationDay = dayKey();
+const tryDeepseek = async (model, prompt, responseMimeType, profile, cost, inputTokens, reservationDay = dayKey(), timeoutOverride) => {
+  if (!process.env.DEEPSEEK_API_KEY) return { text: null, skipped: 'no-key' };
+  if (!circuitAllows(model)) return { text: null, skipped: 'circuit' };
+  const reserved = reserveSpend(cost, DEEPSEEK_COST_CEILING_PER_CALL, reservationDay);
+  const allowed = typeof reserved === 'boolean' ? reserved : await reserved;
+  if (!allowed) return { text: null, skipped: 'budget' };
+  const timeout = Number.isFinite(timeoutOverride) && timeoutOverride > 0
+    ? Math.min(MODEL_REGISTRY[model].timeout, timeoutOverride)
+    : MODEL_REGISTRY[model].timeout;
   try {
-    recordSpend(cost);
     incrementCounter(model);
     const response = await deepseekJson('/chat/completions', {
       method: 'POST',
       body: JSON.stringify({
         model,
         messages: [
-          { role: 'system', content: responseMimeType === 'application/json' ? 'Return a complete JSON object matching the requested game dialogue schema. Do not include reasoning in the answer.' : 'Return only the requested game dialogue.' },
+          {
+            role: 'system',
+            content: responseMimeType === 'application/json'
+              ? 'Return one valid JSON object matching the dialogue schema with no markdown fences or extra text. Keep reasoning concise so complete JSON fits.'
+              : 'Return only the requested game dialogue.',
+          },
           { role: 'user', content: prompt },
         ],
         thinking: { type: 'enabled' },
@@ -510,24 +642,29 @@ const tryDeepseek = async (model, prompt, responseMimeType, profile, cost, input
         max_tokens: profile.maxTokens,
         ...(responseMimeType === 'application/json' ? { response_format: { type: 'json_object' } } : {}),
       }),
-    }, MODEL_REGISTRY[model].timeout);
+    }, timeout);
     const choice = response?.choices?.[0];
     const text = choice?.message?.content;
-    if (choice?.finish_reason !== 'stop' || typeof text !== 'string' || !text.trim()) throw new Error('incomplete-response');
-    if (responseMimeType === 'application/json') {
-      const parsed = JSON.parse(text);
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('invalid-json');
+    const hasReasoning = typeof choice?.message?.reasoning_content === 'string' && choice.message.reasoning_content.trim().length > 0;
+    if (choice?.finish_reason === 'length') {
+      throw new Error(hasReasoning ? 'reasoning-exhausted' : 'truncated-response');
     }
+    if (choice?.finish_reason !== 'stop' || typeof text !== 'string' || !text.trim()) {
+      throw new Error(hasReasoning && choice?.finish_reason === 'stop' ? 'reasoning-exhausted' : 'incomplete-response');
+    }
+    const normalizedText = responseMimeType === 'application/json'
+      ? JSON.stringify(parseJsonObject(text))
+      : text;
     // Reserve the complete reasoning budget before the call, then settle only
     // valid usage. Reasoning tokens are included in completion_tokens. Missing
     // usage or failed calls retain the reservation (conservative accounting).
-    const charged = settleUsage(model, response?.usage, profile.maxTokens, cost, reservationDay, inputTokens);
+    const charged = await settleUsage(model, response?.usage, profile.maxTokens, cost, reservationDay, inputTokens);
     recordCircuitSuccess(model);
-    return { text, cost: charged };
+    return { text: normalizedText, cost: charged };
   } catch (error) {
     const cause = classifyError(error);
     recordCircuitFailure(model, error);
-    logProviderEvent(PROVIDER_EVENT_BY_CAUSE[cause], model, cause, true);
+    logProviderEvent(PROVIDER_EVENT_BY_CAUSE[cause] || 'provider_fallback', model, cause, true);
     return { text: null, cause };
   }
 };
@@ -535,10 +672,12 @@ const tryDeepseek = async (model, prompt, responseMimeType, profile, cost, input
 // Doubao is an expression-only route: reasoning is disabled by default so the
 // seat answers inside the Netlify request budget. If Ark rejects an optional
 // parameter (HTTP 400) the request is retried once with the minimal body.
-const tryDoubao = async (model, prompt, responseMimeType, cost, inputTokens) => {
+const tryDoubao = async (model, prompt, responseMimeType, cost, inputTokens, reservationDay = dayKey()) => {
   const cfg = MODEL_REGISTRY[model];
-  if (!process.env.ARK_API_KEY || !canSpend(cost) || !circuitAllows(model)) return { text: null };
-  const reservationDay = dayKey();
+  if (!process.env.ARK_API_KEY || !circuitAllows(model)) return { text: null };
+  const reserved = reserveSpend(cost, COST_CEILING_PER_CALL, reservationDay);
+  const allowed = typeof reserved === 'boolean' ? reserved : await reserved;
+  if (!allowed) return { text: null };
   const messages = [
     { role: 'system', content: responseMimeType === 'application/json' ? 'Return a complete JSON object matching the requested game dialogue schema. Do not include reasoning in the answer.' : 'Return only the requested game dialogue.' },
     { role: 'user', content: prompt },
@@ -558,7 +697,6 @@ const tryDoubao = async (model, prompt, responseMimeType, cost, inputTokens) => 
     ...(model === 'doubao-seed-2.1-lite' ? { thinking: cfg.thinking } : {}),
   };
   try {
-    recordSpend(cost);
     incrementCounter(model);
     let response;
     try {
@@ -569,15 +707,16 @@ const tryDoubao = async (model, prompt, responseMimeType, cost, inputTokens) => 
     }
     const choice = response?.choices?.[0];
     const text = choice?.message?.content;
+    if (choice?.finish_reason === 'length') throw new Error('truncated-response');
     if (choice?.finish_reason !== 'stop' || typeof text !== 'string' || !text.trim()) throw new Error('incomplete-response');
     if (responseMimeType === 'application/json') parseJsonObject(text);
-    const charged = settleUsage(model, response?.usage, cfg.maxOutputTokens, cost, reservationDay, inputTokens);
+    const charged = await settleUsage(model, response?.usage, cfg.maxOutputTokens, cost, reservationDay, inputTokens);
     recordCircuitSuccess(model);
     return { text, cost: charged };
   } catch (error) {
     const cause = classifyError(error);
     recordCircuitFailure(model, error);
-    logProviderEvent(PROVIDER_EVENT_BY_CAUSE[cause], model, cause, true);
+    logProviderEvent(PROVIDER_EVENT_BY_CAUSE[cause] || 'provider_fallback', model, cause, true);
     return { text: null, cause };
   }
 };
@@ -592,12 +731,14 @@ const generationConfig = (model, responseMimeType) => {
   }
   return config;
 };
-const tryModel = async (model, prompt, responseMimeType, cost) => {
+const tryModel = async (model, prompt, responseMimeType, cost, reservationDay = dayKey()) => {
   const key = getApiKey();
-  if (!key || !canSpend(cost) || !circuitAllows(model)) return { text: null, cause: 'unavailable', skipped: true };
+  if (!key || !circuitAllows(model)) return { text: null, cause: 'unavailable', skipped: true };
+  const reserved = reserveSpend(cost, COST_CEILING_PER_CALL, reservationDay);
+  const allowed = typeof reserved === 'boolean' ? reserved : await reserved;
+  if (!allowed) return { text: null, cause: 'unavailable', skipped: true };
   const cfg = MODEL_REGISTRY[model];
   try {
-    recordSpend(cost);
     incrementCounter(model);
     const client = new GoogleGenAI({ apiKey: key });
     const response = await withTimeout(client.models.generateContent({
@@ -608,21 +749,25 @@ const tryModel = async (model, prompt, responseMimeType, cost) => {
     // Non-streaming text can still be cut off by a token/safety limit. Never
     // pass such a partial payload to the browser as successful dialogue.
     const finishReason = response?.candidates?.[0]?.finishReason;
+    if (finishReason === 'MAX_TOKENS') {
+      throw new Error('truncated-response');
+    }
     if (finishReason && finishReason !== 'STOP') {
       throw new Error('incomplete-response');
     }
     if (typeof response?.text === 'string' && response.text.trim()) {
+      if (responseMimeType === 'application/json') parseJsonObject(response.text);
       recordCircuitSuccess(model);
       return { text: response.text, cause: null, skipped: false };
     }
     const cause = classifyError(new Error('empty-response'));
     recordCircuitFailure(model, new Error('empty-response'));
-    logProviderEvent(PROVIDER_EVENT_BY_CAUSE[cause], model, cause, true);
+    logProviderEvent(PROVIDER_EVENT_BY_CAUSE[cause] || 'provider_fallback', model, cause, true);
     return { text: null, cause, skipped: false };
   } catch (error) {
     const cause = classifyError(error);
     recordCircuitFailure(model, error);
-    logProviderEvent(PROVIDER_EVENT_BY_CAUSE[cause], model, cause, true);
+    logProviderEvent(PROVIDER_EVENT_BY_CAUSE[cause] || 'provider_fallback', model, cause, true);
     return { text: null, cause, skipped: false };
   }
 };
@@ -640,7 +785,15 @@ const handleEvent = async (event) => {
     return { statusCode: 200, headers, body: JSON.stringify(await capabilities()) };
   }
   if (event.httpMethod !== 'POST') return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method not allowed' }) };
-  const ip = event.headers?.['x-nf-client-connection-ip'] || event.headers?.['x-forwarded-for'] || 'unknown';
+  const sessionCheck = verifyRequestSessionToken(event.headers);
+  if (!sessionCheck.ok) {
+    return {
+      statusCode: 401,
+      headers,
+      body: JSON.stringify({ error: 'Session token required', code: 'SESSION_TOKEN_REQUIRED' }),
+    };
+  }
+  const ip = getClientIp(event.headers);
   const rateLimitResult = checkRateLimit(ip);
   const rateAllowed = typeof rateLimitResult === 'boolean' ? rateLimitResult : await rateLimitResult;
   if (!rateAllowed) return { statusCode: 429, headers, body: JSON.stringify({ error: 'Rate limit exceeded' }) };
@@ -663,22 +816,32 @@ const handleEvent = async (event) => {
   const tokens = estimateTokens(rawPrompt);
   const responseMimeType = body.responseMimeType === 'application/json' ? 'application/json' : 'text/plain';
 
-  const syncedSpend = syncDailySpendFromStore();
+  const requestDay = dayKey();
+  const syncedSpend = syncDailySpendFromStore(requestDay);
   if (syncedSpend && typeof syncedSpend.then === 'function') await syncedSpend;
 
   // Admissions-safe soft-tiered graceful degradation: when the global soft tier
   // ($1/day) or per-IP soft allowance (60 fast-pool calls/day) is reached,
   // silently route pricier requests to ultra-low-cost Doubao Seed 1.6 Flash
-  // (~$0.002/match) instead of locking out visitors.
-  const canTrySoftDoubao = Boolean(process.env.ARK_API_KEY) && requested !== DOUBAO_MODEL && process.env.ADAPTER_DRY_RUN !== 'true';
-  const ipSoftResult = canTrySoftDoubao ? checkIpSoftTier(ip) : true;
-  const ipWithinSoftTier = typeof ipSoftResult === 'boolean' ? ipSoftResult : await ipSoftResult;
-  const shouldSoftDowngrade = canTrySoftDoubao && (budgetState.spent >= softDailyBudget() || !ipWithinSoftTier);
+  // (~$0.002/match) instead of locking out visitors — only when the downgrade
+  // route is verified by Ark capabilities.
+  const softTierEligible = Boolean(process.env.ARK_API_KEY) && requested !== DOUBAO_MODEL && process.env.ADAPTER_DRY_RUN !== 'true';
+  let softTierReached = false;
+  if (softTierEligible) {
+    if (budgetState.spent >= softDailyBudget()) {
+      softTierReached = true;
+    } else {
+      const ipSoftResult = checkIpSoftTier(ip, requestDay);
+      const ipWithinSoftTier = typeof ipSoftResult === 'boolean' ? ipSoftResult : await ipSoftResult;
+      softTierReached = !ipWithinSoftTier;
+    }
+  }
+  const shouldSoftDowngrade = softTierReached && (await verifiedDoubaoModels()).includes(DOUBAO_MODEL);
   if (shouldSoftDowngrade) {
     const cfg = MODEL_REGISTRY[DOUBAO_MODEL];
     const inputTokens = Buffer.byteLength(rawPrompt, 'utf8') + 128;
     const cost = estimateCost(DOUBAO_MODEL, inputTokens, cfg.maxOutputTokens);
-    const outcome = await tryDoubao(DOUBAO_MODEL, prompt, responseMimeType, cost, inputTokens);
+    const outcome = await tryDoubao(DOUBAO_MODEL, prompt, responseMimeType, cost, inputTokens, requestDay);
     if (outcome.text) {
       recordLlmTelemetry({ llm_calls: 1, llm_success: 1, llm_soft_downgrades: 1, [`llm_model:${DOUBAO_MODEL}`]: 1 });
       return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: DOUBAO_MODEL, cost_estimate: outcome.cost, fallback_used: true }) };
@@ -696,13 +859,59 @@ const handleEvent = async (event) => {
     const inputTokens = Buffer.byteLength(rawPrompt, 'utf8') + 128;
     const cost = estimateCost(model, inputTokens, profile.maxTokens);
     if (process.env.ADAPTER_DRY_RUN === 'true') return { statusCode: 200, headers, body: JSON.stringify({ text: '[dry-run] mock response', model_used: model, reasoning_effort: profile.effort, cost_estimate: cost, fallback_used: false }) };
-    const outcome = await tryDeepseek(model, prompt, responseMimeType, profile, cost, inputTokens);
+    const startedAt = Date.now();
+    const syncBudgetMs = MODEL_REGISTRY[model].timeout;
+    const outcome = await tryDeepseek(model, prompt, responseMimeType, profile, cost, inputTokens, requestDay, syncBudgetMs);
     if (outcome.text) {
       recordLlmTelemetry({ llm_calls: 1, llm_success: 1, [`llm_model:${model}`]: 1 });
       return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: model, reasoning_effort: profile.effort, cost_estimate: outcome.cost, fallback_used: false }) };
     }
+    let finalCause = outcome.cause || 'unavailable';
+    // Bounded graceful fallback for deepseek-auto (hard) only: if Pro's circuit
+    // is already open or Pro fails fast with enough synchronous deadline left,
+    // fall back to Flash (high) inside the same 20s budget without bypassing
+    // budget, auth, or rate-limit guards or altering explicit manual choices.
+    const canFallbackToFlash = requested === DEEPSEEK_AUTO
+      && model === 'deepseek-v4-pro'
+      && outcome.skipped !== 'no-key'
+      && outcome.skipped !== 'budget'
+      && finalCause !== 'authentication'
+      && finalCause !== 'rate-limit';
+    if (canFallbackToFlash) {
+      const remainingMs = syncBudgetMs - (Date.now() - startedAt);
+      if (remainingMs >= DEEPSEEK_FALLBACK_MIN_REMAINING_MS) {
+        const fallbackProfile = DIFFICULTY_PROFILES.normal;
+        const fallbackModel = fallbackProfile.model;
+        const fallbackCost = estimateCost(fallbackModel, inputTokens, fallbackProfile.maxTokens);
+        const fallbackOutcome = await tryDeepseek(
+          fallbackModel,
+          prompt,
+          responseMimeType,
+          fallbackProfile,
+          fallbackCost,
+          inputTokens,
+          requestDay,
+          remainingMs,
+        );
+        if (fallbackOutcome.text) {
+          recordLlmTelemetry({ llm_calls: 1, llm_success: 1, [`llm_model:${fallbackModel}`]: 1 });
+          return {
+            statusCode: 200,
+            headers,
+            body: JSON.stringify({
+              text: fallbackOutcome.text,
+              model_used: fallbackModel,
+              reasoning_effort: fallbackProfile.effort,
+              cost_estimate: fallbackOutcome.cost,
+              fallback_used: true,
+            }),
+          };
+        }
+        if (fallbackOutcome.cause) finalCause = fallbackOutcome.cause;
+      }
+    }
     recordLlmTelemetry({ llm_calls: 1, llm_fallbacks: 1 });
-    logProviderEvent('provider_fallback', LOCAL_FALLBACK, outcome.cause || 'unavailable', true);
+    logProviderEvent('provider_fallback', LOCAL_FALLBACK, finalCause, true);
     return { statusCode: 200, headers, body: JSON.stringify(localResult()) };
   }
   if (isDoubaoModel(requested)) {
@@ -710,7 +919,7 @@ const handleEvent = async (event) => {
     const inputTokens = Buffer.byteLength(rawPrompt, 'utf8') + 128;
     const cost = estimateCost(requested, inputTokens, cfg.maxOutputTokens);
     if (process.env.ADAPTER_DRY_RUN === 'true') return { statusCode: 200, headers, body: JSON.stringify({ text: '[dry-run] mock response', model_used: requested, cost_estimate: cost, fallback_used: false }) };
-    const outcome = await tryDoubao(requested, prompt, responseMimeType, cost, inputTokens);
+    const outcome = await tryDoubao(requested, prompt, responseMimeType, cost, inputTokens, requestDay);
     if (outcome.text) {
       recordLlmTelemetry({ llm_calls: 1, llm_success: 1, [`llm_model:${requested}`]: 1 });
       return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: requested, cost_estimate: outcome.cost, fallback_used: false }) };
@@ -727,7 +936,7 @@ const handleEvent = async (event) => {
   let fallbackCause = 'unavailable';
   for (const model of chain) {
     const cost = estimateCost(model, tokens);
-    const outcome = await tryModel(model, prompt, responseMimeType, cost);
+    const outcome = await tryModel(model, prompt, responseMimeType, cost, requestDay);
     if (outcome.text) {
       recordLlmTelemetry({ llm_calls: 1, llm_success: 1, [`llm_model:${model}`]: 1 });
       return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: model, cost_estimate: cost, fallback_used: model !== requested }) };
@@ -763,8 +972,13 @@ exports.GEMINI_MODEL_IDS = GEMINI_MODEL_IDS;
 exports.SECONDARY_MODEL = SECONDARY_MODEL;
 exports.LOCAL_FALLBACK = LOCAL_FALLBACK;
 exports.COST_CEILING_PER_CALL = COST_CEILING_PER_CALL;
+exports.DEEPSEEK_COST_CEILING_PER_CALL = DEEPSEEK_COST_CEILING_PER_CALL;
+exports.DEFAULT_DAILY_BUDGET_USD = DEFAULT_DAILY_BUDGET_USD;
+exports.DEFAULT_SOFT_DAILY_BUDGET_USD = DEFAULT_SOFT_DAILY_BUDGET_USD;
+exports.DIFFICULTY_PROFILES = DIFFICULTY_PROFILES;
 exports.MAX_PROMPT_LEN = MAX_PROMPT_LEN;
 exports.classifyError = classifyError;
+exports.parseJsonObject = parseJsonObject;
 exports.DOUBAO_MODEL = DOUBAO_MODEL;
 exports.DOUBAO_MODEL_IDS = DOUBAO_MODEL_IDS;
 exports.getRequestCounters = () => Object.fromEntries(requestCounters);

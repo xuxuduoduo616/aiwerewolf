@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pickTranslationSource } from '../i18n';
+import { clearSessionTokenCache } from './sessionToken';
 import {
   TRANSLATION_ENDPOINT,
   clearTranslationCache,
@@ -18,9 +19,11 @@ const stubFetch = (impl?: () => Promise<unknown>) => {
 
 beforeEach(() => {
   clearTranslationCache();
+  clearSessionTokenCache();
 });
 
 afterEach(() => {
+  clearSessionTokenCache();
   vi.unstubAllGlobals();
 });
 
@@ -253,5 +256,52 @@ describe('translateLogText — referent protection (H5)', () => {
     await translateLogText('guard-5', ja, 'zh');
     await translateLogText('guard-5', ja, 'en'); // same id, different language → separate fetch
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('translateLogText — session token admission', () => {
+  const ja = 'そうだね、3号が怪しいと思う。';
+
+  it('mints and attaches X-Session-Token in deployed browser runtimes', async () => {
+    vi.stubGlobal('window', { location: { port: '' } });
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/.netlify/functions/session-token') {
+        return {
+          ok: true,
+          json: async () => ({
+            token: 'v1.1700000000.1999999999.abcdef0123456789.sig',
+            expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ text: '我觉得3号很可疑。' }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await translateLogText('session-1', ja, 'zh');
+    expect(result).toBe('我觉得3号很可疑。');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe('/.netlify/functions/session-token');
+    expect(fetchMock.mock.calls[1][0]).toBe(TRANSLATION_ENDPOINT);
+    const [, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>)['X-Session-Token']).toBe(
+      'v1.1700000000.1999999999.abcdef0123456789.sig',
+    );
+  });
+
+  it('falls back safely to original text when session token minting fails and proxy returns 401', async () => {
+    vi.stubGlobal('window', { location: { port: '' } });
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url === '/.netlify/functions/session-token') {
+        return { ok: false, status: 503, json: async () => ({ code: 'SESSION_NOT_CONFIGURED' }) };
+      }
+      return { ok: false, status: 401, json: async () => ({ code: 'SESSION_TOKEN_REQUIRED' }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await translateLogText('session-2', ja, 'zh');
+    expect(result).toBe(ja);
+    const [, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect((init.headers as Record<string, string>)['X-Session-Token']).toBeUndefined();
   });
 });

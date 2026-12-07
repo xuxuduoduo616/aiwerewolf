@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { generateSpeechWithLLM, generateWithGemini, generateWolfChatWithLLM } from './geminiAdapter';
+import { extractJson, generateSpeechWithLLM, generateWithGemini, generateWolfChatWithLLM } from './geminiAdapter';
 import { endMatch, reset, snapshot, startMatch } from '../services/matchTelemetry';
 
 const endpoint = '/.netlify/functions/provider-adapter';
@@ -54,6 +54,67 @@ describe('browser expression adapter', () => {
     await expect(generateSpeechWithLLM('S', 'U')).resolves.toEqual({ zh: '你好', en: 'hello' });
     fetchMock.mockResolvedValueOnce(response({ text: '{"en":"only"}' }));
     await expect(generateSpeechWithLLM('S', 'U')).resolves.toEqual({ en: 'only', zh: '' });
+  });
+  it('handles uppercase JSON fences, stray prose braces, escaped braces in strings, and multiple JSON objects', async () => {
+    expect(extractJson<{ en: string }>('```JSON\n{"en":"Player 3 looks suspicious."}\n```')).toEqual({
+      en: 'Player 3 looks suspicious.',
+    });
+    expect(extractJson<{ en: string }>('Note {round 2}: {"en":"Player 3 said \\"{check 4}\\" earlier."} {end}')).toEqual({
+      en: 'Player 3 said "{check 4}" earlier.',
+    });
+    expect(extractJson<{ en: string }>('Draft {unclosed: {"en":"Player 5 voted late."}')).toEqual({
+      en: 'Player 5 voted late.',
+    });
+
+    // Rejects root arrays, fenced arrays, prose-wrapped arrays, primitives, and truncated JSON.
+    for (const invalid of [
+      '[{"en":"not an object"}]',
+      '```json\n[{"speakerId":2,"message":"Hi"}]\n```',
+      'Here are the replies: [{"en":"still array"}]',
+      'null',
+      '42',
+      '{"en":"truncated',
+    ]) {
+      expect(extractJson(invalid)).toBeNull();
+    }
+
+    // Multiple objects: speech & wolf-chat parsers pick the schema-matching object.
+    fetchMock.mockResolvedValueOnce(response({
+      text: '{"meta":"draft"}\n{"en":"Player 4 contradicted Player 2."}\n{"note":"done"}',
+    }));
+    await expect(generateSpeechWithLLM('S', 'U')).resolves.toEqual({
+      en: 'Player 4 contradicted Player 2.',
+      zh: '',
+    });
+
+    fetchMock.mockResolvedValueOnce(response({
+      text: '```JSON\n{"meta":"ignored"}\n```\n```JSON\n{"messages":[{"speakerId":3,"message":"Pressure Player 6."}]}\n```',
+    }));
+    await expect(generateWolfChatWithLLM('S', 'U')).resolves.toEqual([
+      { speakerId: 3, message: 'Pressure Player 6.' },
+    ]);
+  });
+  it('keeps DeepSeek Pro and Flash aligned with server caps and respects tighter caller timeoutMs', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementation((_url, options) => new Promise((_resolve, reject) => {
+        options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+      }));
+      const proPending = generateWithGemini({ systemPrompt: 'S', userPrompt: 'U', difficulty: 'hard' }, 'deepseek-v4-pro');
+      const proSignal = fetchMock.mock.calls[0][1].signal as AbortSignal;
+      await vi.advanceTimersByTimeAsync(22000);
+      expect(proSignal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(3000);
+      await expect(proPending).resolves.toBe('');
+      expect(proSignal.aborted).toBe(true);
+
+      const boundedPending = generateWithGemini({ systemPrompt: 'S', userPrompt: 'U', difficulty: 'hard', timeoutMs: 7000 }, 'deepseek-v4-pro');
+      const boundedSignal = fetchMock.mock.calls[1][1].signal as AbortSignal;
+      await vi.advanceTimersByTimeAsync(7000);
+      await expect(boundedPending).resolves.toBe('');
+      expect(boundedSignal.aborted).toBe(true);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
   it('forwards interruption to the request and discards a late night response', async () => {
     const controller = new AbortController();

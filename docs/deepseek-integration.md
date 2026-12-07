@@ -7,9 +7,9 @@ stronger Werewolf play.
 
 | Difficulty | Automatic model | reasoning_effort | Maximum output tokens |
 | --- | --- | --- | --- |
-| Beginner (`easy`) | DeepSeek V4.1 Flash | `low` | 2,048 |
-| Intermediate (`normal`) | DeepSeek V4.1 Flash | `high` | 4,096 |
-| Expert (`hard`) | DeepSeek V4 Pro | `max` | 8,192 |
+| Beginner (`easy`) | DeepSeek V4.1 Flash | `low` | 1,024 |
+| Intermediate (`normal`) | DeepSeek V4.1 Flash | `high` | 1,536 |
+| Expert (`hard`) | DeepSeek V4 Pro | `max` | 2,048 |
 
 Manual model choices keep the selected model and use the same difficulty-to-effort
 mapping. In match setup, **Multi-AI Models** sits on the left as the recommended top-level mode when a participating route is verified, and **Single-Model Options** sits on the right as the disclosure entry for individual routes. **Multi-AI Models** assigns the available subset of Gemini 3.6 Flash, Gemini 3.8 Flash, both DeepSeek models, and the Doubao routes across stable seats. Difficulty changes DeepSeek effort, never a mixed-pool seat assignment. Automatic DeepSeek, both individual DeepSeek routes, and Gemini 2.5 Flash are selectable under **Single-Model Options**. Explicit Gemini choices keep their existing behavior.
@@ -36,28 +36,43 @@ sent to DeepSeek. No custom host supplied by the browser is accepted.
 ## Runtime and costs
 
 - DeepSeek requests enable thinking, use `reasoning_effort`, and request JSON
-  output. The output limits above include internal reasoning and final content.
-  No temperature or sampling overrides are sent.
-- The server allows 45 seconds for the complete upstream response, aborting
-  the HTTP request on timeout; the browser allows 48 seconds and supports match
-  cancellation. Each DeepSeek request gets one upstream attempt. Failure,
-  truncation, invalid JSON, or empty final content uses local dialogue, without
-  silently upgrading a manual selection or starting another paid model call.
-- Only final `message.content` is returned. `reasoning_content`, credentials,
-  upstream errors, prompts, and raw responses are never logged or forwarded.
-- Gemini keeps its existing $0.005 per-call ceiling. DeepSeek uses a $0.05
-  ceiling so the reasoning allowance fits. Before dispatch, the adapter reserves
-  peak cache-miss input cost plus the entire output limit. UTF-8 input bytes plus
-  instruction overhead conservatively bound input tokens. Excessive prompts can
-  therefore fall back before a paid call.
-- The existing shared `ADAPTER_DAILY_BUDGET_USD` defaults to **$0.05 per UTC day
-  per warm function instance**. It covers both providers. Valid returned token
+  output with concise reasoning instructions so complete JSON fits inside the
+  output token budget. The output limits above include internal reasoning and
+  final content. No temperature or sampling overrides are sent.
+- Server upstream timeouts stay safely inside Netlify's 26-second synchronous
+  gateway limit: **20 seconds** for `deepseek-v4-pro` and **22 seconds** for
+  `deepseek-flash`, aborting the HTTP request on timeout; the browser allows
+  **25 seconds** and supports match cancellation. Explicit manual selections
+  (`deepseek-v4-pro` or `deepseek-flash`) get one upstream attempt and fall back
+  to local dialogue without switching models. When `deepseek-auto` is called
+  directly on `hard`, if `deepseek-v4-pro`'s circuit is already open or Pro
+  fails fast with at least 8 seconds remaining inside the 20-second synchronous
+  server budget (excluding auth, rate-limit, and budget denials), the server
+  gracefully degrades to `deepseek-flash` (`high`, `fallback_used: true`) within
+  the remaining deadline.
+- For `application/json` responses, the server extracts and normalizes a single
+  clean JSON object even when wrapped in markdown fences (` ```json ` / ` ```JSON `
+  / ` ``` `) or minor surrounding prose, while rejecting truncated, malformed,
+  empty, primitive, array-only, or multi-object payloads as `invalid-json`.
+  Failures are logged via enum-only events distinguishing `timeout`,
+  `reasoning-exhausted` (`finish_reason: "length"` or empty final content with
+  `reasoning_content`), `truncated`, `invalid-json`, `upstream`, `rate-limit`,
+  `authentication`, and `unavailable`.
+- Only normalized final `message.content` is returned. `reasoning_content`,
+  credentials, upstream errors, prompts, and raw responses are never logged or
+  forwarded.
+- Gemini keeps its existing $0.005 per-call ceiling. DeepSeek keeps its $0.05
+  per-call ceiling so the reasoning allowance fits. Before dispatch, the adapter
+  reserves peak cache-miss input cost plus the entire output limit. UTF-8 input
+  bytes plus instruction overhead conservatively bound input tokens. Excessive
+  prompts can therefore fall back before a paid call.
+- The shared `ADAPTER_DAILY_BUDGET_USD` defaults to **$2.00 per UTC day** (with
+  soft-tier `ADAPTER_SOFT_DAILY_BUDGET_USD` at **$1.00**). Valid returned token
   usage settles a successful DeepSeek reservation downward; missing/invalid usage
   and failed calls keep the reservation. Concurrent calls cannot reuse a reserved
-  allowance in the same instance. A late successful response never refunds a new
-  day's allowance. The default is intentionally restrictive: an Expert request
-  needs roughly $0.033 plus input cost available for admission even when actual
-  usage is smaller. Increase the configured budget deliberately for extended play.
+  allowance. A late successful response never refunds a new day's allowance. An
+  Expert Pro request reserves roughly $0.0081 plus conservative UTF-8 input cost
+  for admission even when actual usage is smaller.
 - These in-memory guards are **not an account-wide spending cap** across Netlify
   instances or restarts. The existing 30 requests/minute/IP and two-failure
   per-model circuit breaker remain active.

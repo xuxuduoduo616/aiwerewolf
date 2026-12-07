@@ -36,7 +36,7 @@ const isTimeoutError = (error: unknown): boolean => {
 };
 
 // Per-route client waits. Aligned inside Netlify's synchronous gateway budget
-// (DeepSeek server cap is 22s, Doubao 20s, Gemini 12s).
+// (DeepSeek Pro server cap is 20s, DeepSeek Flash 22s, Doubao 20s, Gemini 12s).
 const providerTimeoutMs = (route: string): number => {
   if (route.startsWith('deepseek-')) return 25000;
   if (route.startsWith('doubao-')) return 24000;
@@ -107,12 +107,113 @@ export const generateWithGemini = async (
   }
 };
 
-const extractJson = <T,>(raw: string): T | null => {
-  const cleaned = raw.replace(/```json|```/g, '').trim();
-  const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-  try { return JSON.parse(start >= 0 && end >= start ? cleaned.slice(start, end + 1) : cleaned) as T; } catch { return null; }
+const isPlainJsonObject = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+
+const findBalancedJsonEnd = (source: string, start: number): number => {
+  const open = source[start];
+  const close = open === '{' ? '}' : ']';
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < source.length; i += 1) {
+    const ch = source[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+    if (ch === open) {
+      depth += 1;
+    } else if (ch === close) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
 };
+
+const scanTopLevelJsonValues = (source: string): unknown[] => {
+  const values: unknown[] = [];
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i];
+    if (ch !== '{' && ch !== '[') continue;
+    const end = findBalancedJsonEnd(source, i);
+    if (end === -1) continue;
+    try {
+      values.push(JSON.parse(source.slice(i, end + 1)));
+      i = end;
+    } catch {
+      // Ignore non-JSON brace/bracket spans in surrounding prose.
+    }
+  }
+  return values;
+};
+
+const pickJsonObject = <T,>(
+  candidates: unknown[],
+  predicate?: (candidate: Record<string, unknown>) => boolean,
+): T | null => {
+  const objects = candidates.filter(isPlainJsonObject);
+  if (!objects.length) return null;
+  if (predicate) {
+    const matched = objects.find(predicate);
+    return (matched ?? null) as T | null;
+  }
+  return objects[0] as T;
+};
+
+export const extractJson = <T,>(
+  raw: string,
+  predicate?: (candidate: Record<string, unknown>) => boolean,
+): T | null => {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return null;
+  try {
+    const direct = JSON.parse(trimmed);
+    if (!isPlainJsonObject(direct)) return null;
+    return !predicate || predicate(direct) ? (direct as T) : null;
+  } catch {
+    // Fall through to fenced and balanced object extraction.
+  }
+
+  const fenceRe = /```[ \t]*(?:json(?=\s|[\[{]|$))?[ \t]*\r?\n?([\s\S]*?)```/gi;
+  const fencedValues: unknown[] = [];
+  let sawFence = false;
+  for (const match of trimmed.matchAll(fenceRe)) {
+    sawFence = true;
+    const inner = String(match[1] ?? '').trim();
+    if (!inner) continue;
+    try {
+      fencedValues.push(JSON.parse(inner));
+    } catch {
+      fencedValues.push(...scanTopLevelJsonValues(inner));
+    }
+  }
+  if (sawFence) {
+    const fromFence = pickJsonObject<T>(fencedValues, predicate);
+    if (fromFence !== null) return fromFence;
+    if (fencedValues.some(Array.isArray)) return null;
+  }
+
+  return pickJsonObject<T>(scanTopLevelJsonValues(trimmed), predicate);
+};
+
+const hasSpeechField = (candidate: Record<string, unknown>): boolean =>
+  (typeof candidate.en === 'string' && candidate.en.trim().length > 0)
+  || (typeof candidate.zh === 'string' && candidate.zh.trim().length > 0);
+
+const hasMessagesArray = (candidate: Record<string, unknown>): boolean =>
+  Array.isArray(candidate.messages);
 
 export const generateSpeechWithLLM = async (
   systemPrompt: string,
@@ -123,7 +224,10 @@ export const generateSpeechWithLLM = async (
   onSource?: (source: DialogueSource) => void,
   timeoutMs?: number,
 ): Promise<{ zh: string; en: string } | null> => {
-  const parsed = extractJson<{ zh?: unknown; en?: unknown }>(await generateWithGemini({ systemPrompt, userPrompt: contextPrompt, difficulty, signal, onSource, timeoutMs }, expressionModel));
+  const parsed = extractJson<{ zh?: unknown; en?: unknown }>(
+    await generateWithGemini({ systemPrompt, userPrompt: contextPrompt, difficulty, signal, onSource, timeoutMs }, expressionModel),
+    hasSpeechField,
+  );
   const zh = typeof parsed?.zh === 'string' ? parsed.zh.trim() : '';
   const en = typeof parsed?.en === 'string' ? parsed.en.trim() : '';
   return zh || en ? { zh, en } : null;
@@ -139,6 +243,9 @@ export const generateWolfChatWithLLM = async (
   onSource?: (source: DialogueSource) => void,
   timeoutMs?: number,
 ): Promise<unknown[]> => {
-  const parsed = extractJson<{ messages?: unknown }>(await generateWithGemini({ systemPrompt, userPrompt: contextPrompt, signal, difficulty, onSource, timeoutMs }, expressionModel));
+  const parsed = extractJson<{ messages?: unknown }>(
+    await generateWithGemini({ systemPrompt, userPrompt: contextPrompt, signal, difficulty, onSource, timeoutMs }, expressionModel),
+    hasMessagesArray,
+  );
   return Array.isArray(parsed?.messages) ? parsed.messages : [];
 };

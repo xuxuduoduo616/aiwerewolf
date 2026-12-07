@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSeatRoutes, getMixedRouteCandidates, getVerifiedMixedRoutes, getPlayerModelBadge, validateDialogueSource, UNAVAILABLE_DIALOGUE_SOURCE } from './modelRouting';
+import { createSeatRoutes, getMixedRouteCandidates, getVerifiedMixedRoutes, getPlayerModelBadge, isSoftTierDowngradeSource, isVerifiedRemoteSource, validateDialogueSource, UNAVAILABLE_DIALOGUE_SOURCE } from './modelRouting';
 import { getAvailableExpressionModels, MIXED_POOL_MODEL_IDS } from './modelCatalog';
 const available = getAvailableExpressionModels({ default_model: 'gemini-3.6-flash', models: MIXED_POOL_MODEL_IDS.map(id => ({ id, label: id })) });
 
@@ -75,5 +75,20 @@ describe('truthful source validation and badges', () => {
     expect(getPlayerModelBadge({})).toBe('AI player');
     expect(getPlayerModelBadge({ aiAssignedModel: 'deepseek-flash' })).toBe('DeepSeek V4.1 Flash');
     expect(getPlayerModelBadge({ aiAssignedModel: 'deepseek-v4-pro', aiDialogueSource: { model: 'local', fallback: true } })).toBe('Local dialogue');
+  });
+
+  it('aligns soft-tier Doubao downgrade with verified remote source checks without widening non-downgrade routes', () => {
+    const snapshot = ['gemini-3.6-flash', 'deepseek-flash'] as const;
+    const softDowngrade = validateDialogueSource('gemini-3.6-flash', 'doubao-seed-1.6-flash', true);
+    expect(softDowngrade).toEqual({ model: 'doubao-seed-1.6-flash', fallback: true });
+    expect(isSoftTierDowngradeSource(softDowngrade)).toBe(true);
+    expect(isVerifiedRemoteSource(softDowngrade, snapshot)).toBe(true);
+    expect(isVerifiedRemoteSource(softDowngrade, [])).toBe(false);
+
+    // Direct (non-fallback) Doubao or unverified Gemini backup outside the snapshot stay rejected.
+    const directDoubao = { model: 'doubao-seed-1.6-flash', fallback: false } as const;
+    expect(isSoftTierDowngradeSource(directDoubao)).toBe(false);
+    expect(isVerifiedRemoteSource(directDoubao, snapshot)).toBe(false);
+    expect(isVerifiedRemoteSource({ model: 'gemini-2.5-flash', fallback: true }, snapshot)).toBe(false);
   });
 });

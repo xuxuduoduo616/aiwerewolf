@@ -11,6 +11,7 @@
  */
 import type { DisplayLanguage } from '../i18n';
 import { extractSeatRefs, translationViolatesReferents } from './rosterGuard';
+import { getSessionToken, isSessionTokenAvailableInRuntime } from './sessionToken';
 
 /**
  * Single endpoint-path constant for translation requests.
@@ -88,9 +89,14 @@ const requestTranslation = async (text: string, language: DisplayLanguage): Prom
   const protectedNote = seats.length
     ? ` Protected player references — keep exactly these numbers, rendered as "N号" in Chinese or "Player N" in English: ${seats.map(n => `${n}号/Player ${n}`).join(', ')}.`
     : '';
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (isSessionTokenAvailableInRuntime()) {
+    const sessionToken = await getSessionToken();
+    if (sessionToken) headers['X-Session-Token'] = sessionToken;
+  }
   const response = await fetch(TRANSLATION_ENDPOINT, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({
       model: 'gemini-2.5-flash',
       prompt: `Translate the following Werewolf (social deduction game) speech into ${target}. Keep the tone conversational and keep player references (e.g. "3号" / "Player 3") natural in the target language.${protectedNote} Never introduce any player number or personal name that is not in the source text. Output ONLY the translation, nothing else.\n\n${text}`,

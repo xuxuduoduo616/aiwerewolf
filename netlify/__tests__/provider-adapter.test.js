@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
+
+const nodeRequire = createRequire(import.meta.url);
+const realGuardStore = nodeRequire('../functions/_shared/guardStore.cjs');
+const sessionTokenFn = nodeRequire('../functions/session-token.cjs');
 
 const mocks = vi.hoisted(() => ({
   GoogleGenAI: vi.fn(),
@@ -12,12 +17,29 @@ const mocks = vi.hoisted(() => ({
   console: { warn: vi.fn(), log: vi.fn(), error: vi.fn() },
 }));
 const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../functions/provider-adapter.cjs'), 'utf8');
-const original = { API_KEY: process.env.API_KEY, GEMINI_API_KEY: process.env.GEMINI_API_KEY, GOOGLE_GEMINI_BASE_URL: process.env.GOOGLE_GEMINI_BASE_URL, DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY, ARK_API_KEY: process.env.ARK_API_KEY, ARK_DOUBAO_MODEL: process.env.ARK_DOUBAO_MODEL, ALLOWED_ORIGIN: process.env.ALLOWED_ORIGIN, ADAPTER_DRY_RUN: process.env.ADAPTER_DRY_RUN, ADAPTER_DAILY_BUDGET_USD: process.env.ADAPTER_DAILY_BUDGET_USD };
-const load = () => {
+const original = {
+  API_KEY: process.env.API_KEY,
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+  GOOGLE_GEMINI_BASE_URL: process.env.GOOGLE_GEMINI_BASE_URL,
+  DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY,
+  ARK_API_KEY: process.env.ARK_API_KEY,
+  ARK_DOUBAO_MODEL: process.env.ARK_DOUBAO_MODEL,
+  ALLOWED_ORIGIN: process.env.ALLOWED_ORIGIN,
+  ADAPTER_DRY_RUN: process.env.ADAPTER_DRY_RUN,
+  ADAPTER_DAILY_BUDGET_USD: process.env.ADAPTER_DAILY_BUDGET_USD,
+  ADAPTER_SOFT_DAILY_BUDGET_USD: process.env.ADAPTER_SOFT_DAILY_BUDGET_USD,
+  SESSION_TOKEN_SECRET: process.env.SESSION_TOKEN_SECRET,
+  GUARD_STORE_FAILURE_POLICY: process.env.GUARD_STORE_FAILURE_POLICY,
+};
+const load = ({ guardStore = null } = {}) => {
   const module = { exports: {} };
   const context = vm.createContext({
     Date, Map, JSON, process, Promise, Math, Number, Infinity, URL, Request, Response, Headers, Buffer, AbortController, fetch: mocks.fetch, setTimeout, clearTimeout, console: mocks.console,
-    require: (id) => id === '@google/genai' ? { GoogleGenAI: mocks.GoogleGenAI, ThinkingLevel: { MINIMAL: 'MINIMAL', LOW: 'LOW' } } : (() => { throw new Error(`Unexpected require ${id}`); })(),
+    require: (id) => {
+      if (id === '@google/genai') return { GoogleGenAI: mocks.GoogleGenAI, ThinkingLevel: { MINIMAL: 'MINIMAL', LOW: 'LOW' } };
+      if (id === './_shared/guardStore.cjs' && guardStore) return guardStore;
+      throw new Error(`Unexpected require ${id}`);
+    },
     module, exports: module.exports,
   });
   new vm.Script(source).runInContext(context);
@@ -29,6 +51,7 @@ const json = (response) => JSON.parse(response.body);
 describe('Gemini provider adapter', () => {
   beforeEach(() => {
     delete process.env.DEEPSEEK_API_KEY; delete process.env.ARK_API_KEY; delete process.env.GOOGLE_GEMINI_BASE_URL;
+    delete process.env.SESSION_TOKEN_SECRET; delete process.env.ADAPTER_SOFT_DAILY_BUDGET_USD; delete process.env.GUARD_STORE_FAILURE_POLICY;
     process.env.API_KEY = 'test-key'; process.env.ALLOWED_ORIGIN = 'https://game.example'; delete process.env.GEMINI_API_KEY; delete process.env.ADAPTER_DRY_RUN; delete process.env.ADAPTER_DAILY_BUDGET_USD;
     mocks.get.mockReset().mockImplementation(({ model }) => Promise.resolve({ name: `models/${model}` }));
     mocks.generateContent.mockReset().mockResolvedValue({ text: 'model text' });
@@ -287,6 +310,7 @@ describe('DeepSeek expression routing', () => {
   beforeEach(() => {
     process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
     delete process.env.ARK_API_KEY;
+    delete process.env.SESSION_TOKEN_SECRET; delete process.env.ADAPTER_SOFT_DAILY_BUDGET_USD; delete process.env.GUARD_STORE_FAILURE_POLICY;
     process.env.ALLOWED_ORIGIN = 'https://game.example';
     delete process.env.API_KEY; delete process.env.GEMINI_API_KEY;
     delete process.env.ADAPTER_DRY_RUN; delete process.env.ADAPTER_DAILY_BUDGET_USD;
@@ -479,12 +503,13 @@ describe('DeepSeek expression routing', () => {
     releases[1](httpResponse(deepseekResponse()));
     expect(json(await currentDay).model_used).toBe('deepseek-v4-pro');
   });
-  it('soft-downgrades pricier requests to doubao-seed-1.6-flash once the soft daily budget is reached', async () => {
+  it('soft-downgrades pricier requests to doubao-seed-1.6-flash once the soft daily budget is reached and Doubao Flash is verified', async () => {
     process.env.ARK_API_KEY = 'test-ark-key';
     process.env.ADAPTER_SOFT_DAILY_BUDGET_USD = '0.0002';
     process.env.ADAPTER_DAILY_BUDGET_USD = '2.00';
     mocks.fetch
       .mockResolvedValueOnce(httpResponse(deepseekResponse()))
+      .mockResolvedValueOnce(httpResponse({ data: [{ id: 'doubao-seed-1-6-flash-250615' }] }))
       .mockResolvedValueOnce(httpResponse({
         choices: [{ finish_reason: 'stop', message: { content: '{"en":"Soft fallback dialogue"}' } }],
         usage: { prompt_tokens: 100, completion_tokens: 50 },
@@ -497,8 +522,241 @@ describe('DeepSeek expression routing', () => {
     expect(second.model_used).toBe('doubao-seed-1.6-flash');
     expect(second.fallback_used).toBe(true);
     expect(second.text).toBe('{"en":"Soft fallback dialogue"}');
+    expect(mocks.fetch.mock.calls[1][0]).toBe('https://ark.cn-beijing.volces.com/api/v3/models');
+    expect(mocks.fetch.mock.calls[2][0]).toBe('https://ark.cn-beijing.volces.com/api/v3/chat/completions');
     delete process.env.ADAPTER_SOFT_DAILY_BUDGET_USD;
     delete process.env.ARK_API_KEY;
+  });
+
+  it('skips soft-tier Doubao downgrade when Ark capabilities do not verify doubao-seed-1.6-flash (TODO-05)', async () => {
+    process.env.ARK_API_KEY = 'test-ark-key';
+    process.env.ADAPTER_SOFT_DAILY_BUDGET_USD = '0.0002';
+    process.env.ADAPTER_DAILY_BUDGET_USD = '2.00';
+    mocks.fetch
+      .mockResolvedValueOnce(httpResponse(deepseekResponse()))
+      // Ark only exposes Character, not doubao-seed-1.6-flash.
+      .mockResolvedValueOnce(httpResponse({ data: [{ id: 'doubao-seed-character-260628' }] }))
+      .mockResolvedValueOnce(httpResponse(deepseekResponse()));
+    const adapter = load();
+    const first = json(await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello', responseMimeType: 'application/json' })));
+    expect(first.model_used).toBe('deepseek-flash');
+    const second = json(await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello again', responseMimeType: 'application/json' })));
+    expect(second.model_used).toBe('deepseek-flash');
+    expect(second.fallback_used).toBe(false);
+    expect(mocks.fetch.mock.calls[1][0]).toBe('https://ark.cn-beijing.volces.com/api/v3/models');
+    expect(mocks.fetch.mock.calls[2][0]).toBe('https://api.deepseek.com/chat/completions');
+    delete process.env.ADAPTER_SOFT_DAILY_BUDGET_USD;
+    delete process.env.ARK_API_KEY;
+  });
+
+  it.each([
+    ['lowercase json fence', '```json\n{"en":"Player 3 looks suspicious."}\n```', '{"en":"Player 3 looks suspicious."}'],
+    ['uppercase JSON fence', '```JSON\n{"en":"Player 3 looks suspicious."}\n```', '{"en":"Player 3 looks suspicious."}'],
+    ['bare markdown fence', '```\n{"en":"Player 3 looks suspicious."}\n```', '{"en":"Player 3 looks suspicious."}'],
+    ['leading and trailing prose', 'Here is the speech:\n{"en":"Player 3 looks suspicious."}\nThanks!', '{"en":"Player 3 looks suspicious."}'],
+    ['stray prose braces around JSON', 'Note {round 2}: {"en":"Player 3 said {check 4}."} {done}', '{"en":"Player 3 said {check 4}."}'],
+  ])('normalizes DeepSeek Pro %s without tripping the circuit breaker', async (_label, content, expected) => {
+    mocks.fetch.mockResolvedValue(httpResponse(deepseekResponse({
+      choices: [{ finish_reason: 'stop', message: { content, reasoning_content: 'PRIVATE PRO THOUGHT' } }],
+    })));
+    const adapter = load();
+    const result = await adapter.handleEvent(event({
+      model: 'deepseek-v4-pro',
+      difficulty: 'hard',
+      prompt: 'Return JSON dialogue',
+      responseMimeType: 'application/json',
+    }));
+    expect(result.statusCode).toBe(200);
+    expect(json(result)).toMatchObject({
+      model_used: 'deepseek-v4-pro',
+      reasoning_effort: 'max',
+      fallback_used: false,
+      text: expected,
+    });
+    expect(adapter.getCircuitState()).toEqual({});
+    expect(JSON.stringify(result)).not.toContain('PRIVATE PRO THOUGHT');
+  });
+
+  it.each([
+    ['root array of objects', '[{"en":"Player 3 looks suspicious."}]'],
+    ['fenced array of objects', '```json\n[{"en":"Player 3 looks suspicious."}]\n```'],
+    ['prose-wrapped array of objects', 'Messages: [{"speakerId":2,"message":"Attack 4"}]'],
+    ['truncated JSON object', '{"en":"Player 3 looks'],
+    ['truncated fenced JSON', '```json\n{"en":"Player 3 looks\n```'],
+    ['multiple JSON objects', '{"en":"First"} {"en":"Second"}'],
+    ['primitive JSON', '42'],
+  ])('rejects DeepSeek Pro %s as invalid-json and logs provider_format_error', async (_label, content) => {
+    mocks.fetch.mockResolvedValue(httpResponse(deepseekResponse({
+      choices: [{ finish_reason: 'stop', message: { content, reasoning_content: 'SECRET CHAIN' } }],
+    })));
+    const adapter = load();
+    const result = await adapter.handleEvent(event({
+      model: 'deepseek-v4-pro',
+      difficulty: 'hard',
+      prompt: 'Return JSON dialogue',
+      responseMimeType: 'application/json',
+    }));
+    expect(json(result)).toMatchObject({ model_used: 'local-fallback', fallback_used: true });
+    expect(adapter.getCircuitState()['deepseek-v4-pro']).toMatchObject({ failures: 1, lastError: 'invalid-json' });
+    const lines = mocks.console.warn.mock.calls.map(([line]) => JSON.parse(line));
+    expect(lines).toEqual([
+      { event: 'provider_format_error', model: 'deepseek-v4-pro', cause: 'invalid-json', fallback: true },
+      { event: 'provider_fallback', model: 'local-fallback', cause: 'invalid-json', fallback: true },
+    ]);
+    expect(JSON.stringify(mocks.console.warn.mock.calls)).not.toContain('SECRET CHAIN');
+  });
+
+  it('classifies length-exhausted DeepSeek Pro reasoning distinctly from timeout and upstream errors', async () => {
+    mocks.fetch.mockResolvedValueOnce(httpResponse({
+      choices: [{ finish_reason: 'length', message: { content: '', reasoning_content: 'LONG PRIVATE REASONING' } }],
+    })).mockResolvedValueOnce(httpResponse({
+      choices: [{ finish_reason: 'length', message: { content: '{"en":"cut off' } }],
+    }));
+    const adapter = load();
+    const exhausted = await adapter.handleEvent(event({
+      model: 'deepseek-v4-pro',
+      difficulty: 'hard',
+      prompt: 'hello',
+      responseMimeType: 'application/json',
+    }));
+    expect(json(exhausted).model_used).toBe('local-fallback');
+    expect(adapter.getCircuitState()['deepseek-v4-pro']).toMatchObject({ failures: 1, lastError: 'reasoning-exhausted' });
+
+    const truncated = await adapter.handleEvent(event({
+      model: 'deepseek-v4-pro',
+      difficulty: 'hard',
+      prompt: 'hello',
+      responseMimeType: 'application/json',
+    }));
+    expect(json(truncated).model_used).toBe('local-fallback');
+    expect(adapter.getCircuitState()['deepseek-v4-pro']).toMatchObject({ failures: 2, lastError: 'truncated' });
+    expect(adapter.getCircuitState()['deepseek-v4-pro'].openUntil).toBeGreaterThan(0);
+
+    const lines = mocks.console.warn.mock.calls.map(([line]) => JSON.parse(line));
+    expect(lines[0]).toEqual({ event: 'provider_reasoning_exhausted', model: 'deepseek-v4-pro', cause: 'reasoning-exhausted', fallback: true });
+    expect(lines[2]).toEqual({ event: 'provider_truncated', model: 'deepseek-v4-pro', cause: 'truncated', fallback: true });
+    expect(JSON.stringify(mocks.console.warn.mock.calls)).not.toContain('LONG PRIVATE REASONING');
+  });
+
+  it('caps deepseek-v4-pro at 20s inside Netlify 26s limit and does not start Flash after a full timeout', async () => {
+    vi.useFakeTimers();
+    mocks.fetch.mockImplementation(() => new Promise(() => {}));
+    const adapter = load();
+    const pending = adapter.handleEvent(event({
+      model: 'deepseek-auto',
+      difficulty: 'hard',
+      prompt: 'hello',
+      responseMimeType: 'application/json',
+    }));
+    const signal = mocks.fetch.mock.calls[0][1].signal;
+    await vi.advanceTimersByTimeAsync(19999);
+    expect(signal.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const result = json(await pending);
+    expect(result).toMatchObject({ model_used: 'local-fallback', fallback_used: true });
+    expect(signal.aborted).toBe(true);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(adapter.getCircuitState()['deepseek-v4-pro']).toMatchObject({ failures: 1, lastError: 'timeout' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('falls back from deepseek-auto (hard) to deepseek-flash when Pro circuit is open after timeouts', async () => {
+    vi.useFakeTimers();
+    const adapter = load();
+    // Two Pro timeouts open the deepseek-v4-pro circuit.
+    mocks.fetch.mockImplementation(() => new Promise(() => {}));
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const pending = adapter.handleEvent(event({ model: 'deepseek-auto', difficulty: 'hard', prompt: 'hello' }));
+      await vi.advanceTimersByTimeAsync(20000);
+      expect(json(await pending).model_used).toBe('local-fallback');
+    }
+    expect(adapter.getCircuitState()['deepseek-v4-pro'].openUntil).toBeGreaterThan(Date.now());
+
+    // Next deepseek-auto (hard) skips Pro immediately and degrades gracefully to Flash (high).
+    mocks.fetch.mockReset().mockResolvedValueOnce(httpResponse(deepseekResponse({
+      choices: [{ finish_reason: 'stop', message: { content: '{"en":"Flash recovery speech"}' } }],
+    })));
+    const recovered = json(await adapter.handleEvent(event({
+      model: 'deepseek-auto',
+      difficulty: 'hard',
+      prompt: 'hello',
+      responseMimeType: 'application/json',
+    })));
+    expect(recovered).toMatchObject({
+      model_used: 'deepseek-flash',
+      reasoning_effort: 'high',
+      fallback_used: true,
+      text: '{"en":"Flash recovery speech"}',
+    });
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(mocks.fetch.mock.calls[0][1].body)).toMatchObject({
+      model: 'deepseek-flash',
+      reasoning_effort: 'high',
+      max_tokens: 1536,
+    });
+
+    // Explicit deepseek-v4-pro never silently switches to Flash even when Pro circuit is open.
+    mocks.fetch.mockClear();
+    const explicit = json(await adapter.handleEvent(event({
+      model: 'deepseek-v4-pro',
+      difficulty: 'hard',
+      prompt: 'hello',
+      responseMimeType: 'application/json',
+    })));
+    expect(explicit.model_used).toBe('local-fallback');
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('degrades deepseek-auto (hard) to deepseek-flash on fast Pro failure within synchronous budget, but never on auth or 429', async () => {
+    const adapter = load();
+    mocks.fetch
+      .mockResolvedValueOnce(httpResponse({
+        choices: [{ finish_reason: 'length', message: { content: '', reasoning_content: 'EXHAUSTED' } }],
+      }))
+      .mockResolvedValueOnce(httpResponse(deepseekResponse({
+        choices: [{ finish_reason: 'stop', message: { content: '{"en":"Fast fallback speech"}' } }],
+      })));
+    const fastFallback = json(await adapter.handleEvent(event({
+      model: 'deepseek-auto',
+      difficulty: 'hard',
+      prompt: 'hello',
+      responseMimeType: 'application/json',
+    })));
+    expect(fastFallback).toMatchObject({
+      model_used: 'deepseek-flash',
+      reasoning_effort: 'high',
+      fallback_used: true,
+      text: '{"en":"Fast fallback speech"}',
+    });
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+
+    // Auth and rate-limit errors never trigger a second paid call.
+    for (const status of [401, 403, 429]) {
+      adapter.resetAdapterState();
+      mocks.fetch.mockReset().mockResolvedValue({ ok: false, status, json: async () => ({}) });
+      const res = json(await adapter.handleEvent(event({
+        model: 'deepseek-auto',
+        difficulty: 'hard',
+        prompt: 'hello',
+        responseMimeType: 'application/json',
+      })));
+      expect(res.model_used).toBe('local-fallback');
+      expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('preserves budget ceilings and the strict hard > normal > easy DeepSeek difficulty gradient', () => {
+    const adapter = load();
+    expect(adapter.DEFAULT_DAILY_BUDGET_USD).toBe(2.0);
+    expect(adapter.DEFAULT_SOFT_DAILY_BUDGET_USD).toBe(1.0);
+    expect(adapter.DEEPSEEK_COST_CEILING_PER_CALL).toBe(0.05);
+    expect(adapter.MODEL_REGISTRY['deepseek-v4-pro'].timeout).toBe(20000);
+    expect(adapter.MODEL_REGISTRY['deepseek-flash'].timeout).toBe(22000);
+    expect(adapter.DIFFICULTY_PROFILES.easy).toEqual({ model: 'deepseek-flash', effort: 'low', maxTokens: 1024 });
+    expect(adapter.DIFFICULTY_PROFILES.normal).toEqual({ model: 'deepseek-flash', effort: 'high', maxTokens: 1536 });
+    expect(adapter.DIFFICULTY_PROFILES.hard).toEqual({ model: 'deepseek-v4-pro', effort: 'max', maxTokens: 2048 });
+    expect(adapter.DIFFICULTY_PROFILES.hard.maxTokens).toBeGreaterThan(adapter.DIFFICULTY_PROFILES.normal.maxTokens);
+    expect(adapter.DIFFICULTY_PROFILES.normal.maxTokens).toBeGreaterThan(adapter.DIFFICULTY_PROFILES.easy.maxTokens);
   });
 });
 
@@ -513,6 +771,7 @@ describe('Doubao expression routing through Volcano Ark', () => {
     process.env.ARK_API_KEY = 'test-ark-key';
     process.env.ALLOWED_ORIGIN = 'https://game.example';
     delete process.env.DEEPSEEK_API_KEY; delete process.env.API_KEY; delete process.env.GEMINI_API_KEY;
+    delete process.env.SESSION_TOKEN_SECRET; delete process.env.ADAPTER_SOFT_DAILY_BUDGET_USD; delete process.env.GUARD_STORE_FAILURE_POLICY;
     delete process.env.ADAPTER_DRY_RUN; delete process.env.ADAPTER_DAILY_BUDGET_USD; delete process.env.ARK_DOUBAO_MODEL;
     mocks.fetch.mockReset().mockResolvedValue(httpResponse(arkResponse()));
     mocks.get.mockReset(); mocks.generateContent.mockReset();
@@ -682,5 +941,155 @@ describe('Doubao expression routing through Volcano Ark', () => {
     expect(json(await pending).model_used).toBe('local-fallback');
     expect(signal.aborted).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('session token admission and atomic guardStore spend accounting', () => {
+  const SECRET = 'test-session-secret-at-least-16-chars';
+
+  const createCasMemoryStore = () => {
+    const map = new Map();
+    let version = 0;
+    return {
+      entries: map,
+      getWithMetadata: async (key) => {
+        const entry = map.get(key);
+        if (!entry) return null;
+        return { data: JSON.parse(JSON.stringify(entry.value)), etag: entry.etag, metadata: {} };
+      },
+      set: async (key, raw, options = {}) => {
+        await Promise.resolve();
+        const existing = map.get(key);
+        if (options?.onlyIfNew && existing) return { modified: false, etag: existing.etag };
+        if (options?.onlyIfMatch && (!existing || existing.etag !== options.onlyIfMatch)) {
+          return { modified: false, etag: existing?.etag ?? null };
+        }
+        version += 1;
+        const etag = `v-${version}`;
+        map.set(key, { value: JSON.parse(raw), etag });
+        return { modified: true, etag };
+      },
+    };
+  };
+
+  beforeEach(() => {
+    realGuardStore.resetGuardMemory();
+    realGuardStore.setBlobsStoreForTest(null);
+    delete process.env.DEEPSEEK_API_KEY;
+    delete process.env.ARK_API_KEY;
+    delete process.env.GOOGLE_GEMINI_BASE_URL;
+    delete process.env.ADAPTER_DRY_RUN;
+    delete process.env.ADAPTER_DAILY_BUDGET_USD;
+    delete process.env.ADAPTER_SOFT_DAILY_BUDGET_USD;
+    delete process.env.GUARD_STORE_FAILURE_POLICY;
+    process.env.API_KEY = 'test-key';
+    process.env.ALLOWED_ORIGIN = 'https://game.example';
+    process.env.SESSION_TOKEN_SECRET = SECRET;
+    mocks.get.mockReset().mockImplementation(({ model }) => Promise.resolve({ name: `models/${model}` }));
+    mocks.generateContent.mockReset().mockResolvedValue({ text: 'authorized text' });
+    mocks.GoogleGenAI.mockReset().mockImplementation(() => ({ models: { get: mocks.get, generateContent: mocks.generateContent } }));
+    mocks.fetch.mockReset();
+  });
+
+  afterEach(() => {
+    realGuardStore.setBlobsStoreForTest(null);
+    realGuardStore.resetGuardMemory();
+    for (const [key, value] of Object.entries(original)) value === undefined ? delete process.env[key] : process.env[key] = value;
+    vi.clearAllMocks();
+  });
+
+  it('rejects POST requests with missing, malformed, tampered, or expired X-Session-Token when secret is configured', async () => {
+    const adapter = load({ guardStore: realGuardStore });
+    const expired = realGuardStore.issueSessionToken(Date.now() - (realGuardStore.SESSION_TOKEN_TTL_SECONDS + 60) * 1000);
+    const valid = realGuardStore.issueSessionToken();
+
+    const cases = [
+      ['missing', {}],
+      ['malformed', { 'x-session-token': 'not-a-token' }],
+      ['tampered', { 'x-session-token': `${valid.token}x` }],
+      ['expired', { 'x-session-token': expired.token }],
+    ];
+
+    for (const [_label, extraHeaders] of cases) {
+      const res = await adapter.handleEvent(event(
+        { model: 'gemini-2.5-flash', prompt: 'hello' },
+        { headers: { origin: 'https://game.example', 'x-nf-client-connection-ip': '198.51.100.30', ...extraHeaders } },
+      ));
+      expect(res.statusCode).toBe(401);
+      expect(json(res)).toMatchObject({ error: 'Session token required', code: 'SESSION_TOKEN_REQUIRED' });
+      expect(res.headers['Access-Control-Allow-Origin']).toBe('https://game.example');
+    }
+
+    expect(mocks.generateContent).not.toHaveBeenCalled();
+    expect(adapter.getRequestCounters()).toEqual({});
+  });
+
+  it('allows Guest Trial POST via /session-token and keeps GET and OPTIONS open without a token', async () => {
+    const adapter = load({ guardStore: realGuardStore });
+
+    const preflight = await adapter.handleEvent(event({}, { httpMethod: 'OPTIONS', body: '' }));
+    expect(preflight.statusCode).toBe(204);
+
+    const caps = await adapter.handleEvent(event({}, { httpMethod: 'GET', body: '' }));
+    expect(caps.statusCode).toBe(200);
+    expect(json(caps).default_model).toBe('gemini-3.6-flash');
+
+    const minted = await sessionTokenFn.handleEvent({
+      httpMethod: 'POST',
+      headers: { origin: 'https://game.example', 'x-nf-client-connection-ip': '198.51.100.31' },
+    });
+    expect(minted.statusCode).toBe(200);
+    const { token } = JSON.parse(minted.body);
+
+    const post = await adapter.handleEvent(event(
+      { model: 'gemini-2.5-flash', prompt: 'hello guest' },
+      { headers: { origin: 'https://game.example', 'x-nf-client-connection-ip': '198.51.100.31', 'x-session-token': token } },
+    ));
+    expect(post.statusCode).toBe(200);
+    expect(json(post)).toMatchObject({ text: 'authorized text', model_used: 'gemini-2.5-flash', fallback_used: false });
+  });
+
+  it('awaits atomic guardStore reserveDailySpend and adjustDailySpend across concurrent requests', async () => {
+    const store = createCasMemoryStore();
+    realGuardStore.setBlobsStoreForTest(store);
+    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
+    process.env.ADAPTER_DAILY_BUDGET_USD = '0.015';
+    delete process.env.API_KEY;
+    mocks.fetch.mockResolvedValue(httpResponse(deepseekResponse()));
+
+    const adapter = load({ guardStore: realGuardStore });
+    const { token } = realGuardStore.issueSessionToken();
+    const req = () => adapter.handleEvent(event(
+      { model: 'deepseek-v4-pro', difficulty: 'hard', prompt: 'hello' },
+      { headers: { origin: 'https://game.example', 'x-nf-client-connection-ip': '198.51.100.32', 'x-session-token': token } },
+    ));
+
+    // Both requests race for the same $0.015 budget where worst-case reservation is ~$0.0083 each.
+    const [first, second] = await Promise.all([req(), req()]);
+    const models = [json(first).model_used, json(second).model_used].sort();
+    expect(models).toEqual(['deepseek-v4-pro', 'local-fallback']);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+
+    // Settlement must already be persisted in the Blobs store when the request resolves (not detached).
+    const spendKey = [...store.entries.keys()].find(k => k.startsWith('budget:llm:'));
+    expect(spendKey).toBeDefined();
+    expect(store.entries.get(spendKey).value.spent).toBeCloseTo(0.000924, 5);
+  });
+
+  it('fails closed to local-fallback when guardStore fails under fail-closed policy', async () => {
+    process.env.GUARD_STORE_FAILURE_POLICY = 'fail-closed';
+    realGuardStore.setBlobsStoreForTest({
+      getWithMetadata: async () => { throw new Error('blobs-down'); },
+      set: async () => { throw new Error('blobs-down'); },
+    });
+    const adapter = load({ guardStore: realGuardStore });
+    const { token } = realGuardStore.issueSessionToken();
+    // Rate limit check also fails closed (429) when store is unreachable under fail-closed policy.
+    const res = await adapter.handleEvent(event(
+      { model: 'gemini-2.5-flash', prompt: 'hello' },
+      { headers: { origin: 'https://game.example', 'x-nf-client-connection-ip': '198.51.100.33', 'x-session-token': token } },
+    ));
+    expect(res.statusCode).toBe(429);
+    expect(mocks.generateContent).not.toHaveBeenCalled();
   });
 });
