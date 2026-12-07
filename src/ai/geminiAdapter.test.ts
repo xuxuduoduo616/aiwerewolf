@@ -15,7 +15,7 @@ describe('browser expression adapter', () => {
     await generateSpeechWithLLM('S', 'U', 'deepseek-auto', difficulty);
     await generateWolfChatWithLLM('S', 'U', 'deepseek-flash', undefined, difficulty);
     expect(fetchMock.mock.calls.map(([, request]) => JSON.parse(request.body))).toEqual([
-      { model: difficulty === 'hard' ? 'deepseek-v4-pro' : 'deepseek-flash', difficulty, prompt: 'S\n\n---\nU', responseMimeType: 'application/json' },
+      { model: 'deepseek-auto', difficulty, prompt: 'S\n\n---\nU', responseMimeType: 'application/json' },
       { model: 'deepseek-flash', difficulty, prompt: 'S\n\n---\nU', responseMimeType: 'application/json' },
     ]);
   });
@@ -62,9 +62,8 @@ describe('browser expression adapter', () => {
     expect(extractJson<{ en: string }>('Note {round 2}: {"en":"Player 3 said \\"{check 4}\\" earlier."} {end}')).toEqual({
       en: 'Player 3 said "{check 4}" earlier.',
     });
-    expect(extractJson<{ en: string }>('Draft {unclosed: {"en":"Player 5 voted late."}')).toEqual({
-      en: 'Player 5 voted late.',
-    });
+    expect(extractJson('Draft {unclosed: {"en":"Player 5 voted late."}')).toBeNull();
+    expect(extractJson('Draft [{"en":"Player 5 voted late."}')).toBeNull();
 
     // Rejects root arrays, fenced arrays, prose-wrapped arrays, primitives, and truncated JSON.
     for (const invalid of [
@@ -78,21 +77,18 @@ describe('browser expression adapter', () => {
       expect(extractJson(invalid)).toBeNull();
     }
 
-    // Multiple objects: speech & wolf-chat parsers pick the schema-matching object.
+    // A schema-matching object cannot make an ambiguous multi-object reply valid.
     fetchMock.mockResolvedValueOnce(response({
       text: '{"meta":"draft"}\n{"en":"Player 4 contradicted Player 2."}\n{"note":"done"}',
     }));
-    await expect(generateSpeechWithLLM('S', 'U')).resolves.toEqual({
-      en: 'Player 4 contradicted Player 2.',
-      zh: '',
-    });
+    await expect(generateSpeechWithLLM('S', 'U')).resolves.toBeNull();
 
     fetchMock.mockResolvedValueOnce(response({
       text: '```JSON\n{"meta":"ignored"}\n```\n```JSON\n{"messages":[{"speakerId":3,"message":"Pressure Player 6."}]}\n```',
     }));
-    await expect(generateWolfChatWithLLM('S', 'U')).resolves.toEqual([
-      { speakerId: 3, message: 'Pressure Player 6.' },
-    ]);
+    await expect(generateWolfChatWithLLM('S', 'U')).resolves.toEqual([]);
+    expect(extractJson('{"en":"first"}\n```JSON\n{"en":"second"}\n```')).toBeNull();
+    expect(extractJson('x'.repeat(65_536) + '{}')).toBeNull();
   });
   it('keeps DeepSeek Pro and Flash aligned with server caps and respects tighter caller timeoutMs', async () => {
     vi.useFakeTimers();

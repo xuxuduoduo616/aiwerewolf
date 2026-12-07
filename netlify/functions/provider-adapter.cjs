@@ -1,12 +1,16 @@
 // Server-only expression adapter. Rules and action selection never use it.
 const { GoogleGenAI, ThinkingLevel } = require('@google/genai');
 
-let guardStore = null;
-try {
-  guardStore = require('./_shared/guardStore.cjs');
-} catch {
-  guardStore = null;
-}
+const guardStore = require('./_shared/guardStore.cjs');
+const {
+  createDeadline,
+  waitWithin,
+  HttpBodyError,
+  readBoundedBody,
+  requestHeaders,
+  methodHeaders,
+  retryAfter,
+} = require('./_shared/http.cjs');
 
 const MODEL_REGISTRY = Object.freeze({
   'gemini-3.6-flash': Object.freeze({
@@ -117,6 +121,10 @@ const DIFFICULTY_PROFILES = Object.freeze({
   hard: Object.freeze({ model: 'deepseek-v4-pro', effort: 'max', maxTokens: 2048 }),
 });
 const MAX_PROMPT_LEN = 6000;
+const MAX_REQUEST_BYTES = 48 * 1024;
+const REQUEST_TIMEOUT_MS = 23_000;
+const CAPABILITY_TIMEOUT_MS = 5_000;
+const DOUBAO_RETRY_MIN_REMAINING_MS = 2_000;
 const COST_CEILING_PER_CALL = 0.005;
 const DEEPSEEK_COST_CEILING_PER_CALL = 0.05;
 const DEFAULT_SOFT_DAILY_BUDGET_USD = 1.00;
@@ -126,7 +134,6 @@ const CAPABILITY_CACHE_MS = 60_000;
 const RATE_LIMIT = 30;
 const RATE_WINDOW_MS = 60_000;
 const DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
-const MAX_RATE_BUCKET_ENTRIES = 2000;
 const CIRCUIT_FAILURE_THRESHOLD = 2;
 const CIRCUIT_COOLDOWN_MS = 60_000;
 // Minimum synchronous wall-clock budget left before deepseek-auto (hard) may
@@ -135,9 +142,6 @@ const DEEPSEEK_FALLBACK_MIN_REMAINING_MS = 8000;
 let capabilityCache = null;
 let deepseekCapabilityCache = null;
 let doubaoCapabilityCache = null;
-let budgetState = { day: '', spent: 0 };
-const rateBuckets = new Map();
-const ipDailySoftCounts = new Map();
 const circuits = new Map();
 const requestCounters = new Map();
 
@@ -148,96 +152,76 @@ const estimateCost = (model, inputTokens, maxTokens = MODEL_REGISTRY[model]?.max
   return (inputTokens / 1000) * cfg.inputCostPer1kTokens
     + (maxTokens / 1000) * cfg.outputCostPer1kTokens;
 };
-const dayKey = () => new Date().toISOString().slice(0, 10);
 const dailyBudget = () => {
   const value = Number(process.env.ADAPTER_DAILY_BUDGET_USD);
-  return Number.isFinite(value) && value > 0 ? value : DEFAULT_DAILY_BUDGET_USD;
+  return Number.isFinite(value) && value > 0 ? Math.min(value, DEFAULT_DAILY_BUDGET_USD) : DEFAULT_DAILY_BUDGET_USD;
 };
 const softDailyBudget = () => {
   const hard = dailyBudget();
   const raw = Number(process.env.ADAPTER_SOFT_DAILY_BUDGET_USD);
   const target = Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_SOFT_DAILY_BUDGET_USD;
-  return Math.min(target, hard);
+  return Math.min(target, hard, DEFAULT_SOFT_DAILY_BUDGET_USD);
 };
 const ipSoftDailyLimit = () => {
   const raw = Number(process.env.ADAPTER_IP_SOFT_CALLS_PER_DAY);
-  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_IP_SOFT_CALLS_PER_DAY;
+  return Number.isFinite(raw) && raw > 0 ? Math.min(Math.floor(raw), DEFAULT_IP_SOFT_CALLS_PER_DAY) : DEFAULT_IP_SOFT_CALLS_PER_DAY;
 };
-const syncDailySpendFromStore = (day = dayKey()) => {
-  if (budgetState.day !== day) budgetState = { day, spent: 0 };
-  if (!guardStore) return budgetState.spent;
-  return guardStore.getDailySpend({ scope: 'llm', day }).then(remoteSpent => {
-    if (budgetState.day === day && Number.isFinite(remoteSpent)) budgetState.spent = remoteSpent;
-    return budgetState.spent;
-  }, () => budgetState.spent);
-};
-const reserveSpend = (cost, ceiling = COST_CEILING_PER_CALL, reservationDay = dayKey()) => {
-  if (budgetState.day !== reservationDay) budgetState = { day: reservationDay, spent: 0 };
-  if (guardStore?.reserveDailySpend) {
-    return guardStore.reserveDailySpend({
-      scope: 'llm',
-      costUsd: cost,
-      limitUsd: dailyBudget(),
-      ceilingUsd: ceiling,
-      day: reservationDay,
-    }).then(res => {
-      if (budgetState.day === reservationDay && Number.isFinite(res?.spent)) {
-        budgetState.spent = res.spent;
-      }
-      return Boolean(res?.allowed);
-    }, () => false);
+const guardOptions = (deadline) => ({
+  deadlineMs: deadline.deadlineMs,
+  signal: deadline.signal,
+  onStoreError: 'fail-closed',
+});
+
+const reserveSpend = async (request, cost, enforceSoftTier) => {
+  request.deadline.signal.throwIfAborted();
+  if (enforceSoftTier && request.ipSoftLimitReached) return { allowed: false, reason: 'soft_limit' };
+
+  const remaining = Math.max(0, Math.round((request.ceilingUsd - request.reservedUsd) * 1e6) / 1e6);
+  const reservation = await guardStore.reserveDailySpend({
+    scope: 'llm',
+    costUsd: cost,
+    limitUsd: dailyBudget(),
+    ceilingUsd: remaining,
+    ...(enforceSoftTier ? { softLimitUsd: softDailyBudget() } : {}),
+    day: request.day,
+    ...guardOptions(request.deadline),
+  });
+  if (reservation.allowed) {
+    request.reservedUsd += reservation.reservedUsd;
+    request.costEstimate += reservation.reservedUsd;
   }
-  if (!Number.isFinite(cost) || cost < 0 || cost > ceiling || budgetState.spent + cost > dailyBudget()) {
-    return false;
-  }
-  budgetState.spent += cost;
-  return true;
+  return reservation;
 };
+
 const incrementCounter = (model) => {
   requestCounters.set(model, (requestCounters.get(model) || 0) + 1);
 };
-const checkRateLimit = (ip) => {
-  const now = Date.now();
-  if (guardStore) {
-    return guardStore.checkRateLimit({
-      scope: 'llm-rpm',
-      identifier: ip,
-      limit: RATE_LIMIT,
-      windowMs: RATE_WINDOW_MS,
-      nowMs: now,
-    }).then(res => res.allowed, () => false);
-  }
-  if (rateBuckets.size >= MAX_RATE_BUCKET_ENTRIES) {
-    for (const [key, entry] of rateBuckets.entries()) {
-      if (now > entry.resetAt) rateBuckets.delete(key);
-    }
-  }
-  const bucket = rateBuckets.get(ip) || { count: 0, resetAt: now + RATE_WINDOW_MS };
-  if (now > bucket.resetAt) { bucket.count = 0; bucket.resetAt = now + RATE_WINDOW_MS; }
-  bucket.count += 1;
-  rateBuckets.set(ip, bucket);
-  return bucket.count <= RATE_LIMIT;
+
+const checkRateLimit = (ip, deadline) => guardStore.checkRateLimit({
+  scope: 'llm-rpm',
+  identifier: ip,
+  limit: RATE_LIMIT,
+  windowMs: RATE_WINDOW_MS,
+  ...guardOptions(deadline),
+});
+
+const checkIpSoftTier = (ip, request) => guardStore.checkRateLimit({
+  scope: 'llm-soft:' + request.day,
+  identifier: ip,
+  limit: ipSoftDailyLimit(),
+  windowMs: DAY_WINDOW_MS,
+  ...guardOptions(request.deadline),
+});
+
+const recordLlmTelemetry = (request, counters) => {
+  void Promise.resolve().then(() => guardStore.incrementDailyTelemetry({
+    ...guardOptions(request.deadline),
+    onStoreError: 'fallback',
+    day: request.day,
+    counters,
+  })).catch(() => {});
 };
-const checkIpSoftTier = (ip, day = dayKey()) => {
-  const limit = ipSoftDailyLimit();
-  if (guardStore) {
-    return guardStore.checkRateLimit({
-      scope: `llm-soft:${day}`,
-      identifier: ip,
-      limit,
-      windowMs: DAY_WINDOW_MS,
-    }).then(res => res.allowed, () => false);
-  }
-  const key = `${day}:${ip}`;
-  const count = (ipDailySoftCounts.get(key) || 0) + 1;
-  if (ipDailySoftCounts.size >= MAX_RATE_BUCKET_ENTRIES) ipDailySoftCounts.clear();
-  ipDailySoftCounts.set(key, count);
-  return count <= limit;
-};
-const recordLlmTelemetry = (counters) => {
-  if (!guardStore) return;
-  Promise.resolve(guardStore.incrementDailyTelemetry({ counters })).catch(() => {});
-};
+
 const classifyError = (error) => {
   const status = Number(error?.status || error?.statusCode || 0);
   if (error?.message === 'timeout' || error?.name === 'AbortError' || error?.name === 'TimeoutError') return 'timeout';
@@ -284,120 +268,54 @@ const recordCircuitFailure = (model, error) => {
   });
 };
 const getApiKey = () => process.env.GEMINI_API_KEY || process.env.API_KEY || '';
-const getHeader = (headers, name) => {
-  if (guardStore?.getHeader) return guardStore.getHeader(headers, name);
-  const entry = Object.entries(headers || {}).find(([key]) => key.toLowerCase() === name);
-  return typeof entry?.[1] === 'string' ? entry[1] : '';
-};
-const getClientIp = (headers) => {
-  if (guardStore?.clientIpFromHeaders) return guardStore.clientIpFromHeaders(headers);
-  const raw = getHeader(headers, 'x-nf-client-connection-ip') || getHeader(headers, 'x-forwarded-for') || 'unknown';
-  return String(raw).split(',')[0].trim() || 'unknown';
-};
-const isSessionTokenEnforced = () => {
-  if (guardStore?.getSessionSecret) return Boolean(guardStore.getSessionSecret());
-  return String(process.env.SESSION_TOKEN_SECRET || '').trim().length >= 16;
-};
-const verifyRequestSessionToken = (headers) => {
-  if (!isSessionTokenEnforced()) return { ok: true, session: null };
-  if (!guardStore?.verifySessionToken) return { ok: false, session: null };
-  const token = getHeader(headers, 'x-session-token');
-  const session = guardStore.verifySessionToken(token);
-  return session ? { ok: true, session } : { ok: false, session: null };
-};
-const getAllowedOrigin = (headers) => {
-  if (guardStore?.resolveAllowedOrigin) return guardStore.resolveAllowedOrigin(headers);
-  const allowed = (process.env.ALLOWED_ORIGIN || '').split(',').map(value => value.trim()).filter(Boolean);
-  const origin = getHeader(headers, 'origin');
-  if (origin) return allowed.includes(origin) ? origin : null;
-
-  const host = getHeader(headers, 'host');
-  const fetchSite = getHeader(headers, 'sec-fetch-site').toLowerCase();
-  const referer = getHeader(headers, 'referer');
-  for (const allowedOrigin of allowed) {
-    try {
-      const parsed = new URL(allowedOrigin);
-      if (parsed.host !== host) continue;
-      if (fetchSite === 'same-origin' || fetchSite === 'same-site') return allowedOrigin;
-      if (referer && new URL(referer).origin === allowedOrigin) return allowedOrigin;
-    } catch {
-      // An invalid configured value never widens access.
-    }
-  }
-  return null;
-};
 const headersFor = (allowedOrigin) => ({
   'Content-Type': 'application/json',
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
   ...(allowedOrigin ? {
     'Access-Control-Allow-Origin': allowedOrigin,
+    Vary: 'Origin',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, X-Session-Token',
   } : {}),
 });
 const modelNameMatches = (value, id) => value === id || value === `models/${id}`;
-const withTimeout = async (operation, timeout, onTimeout = () => {}) => {
-  let timer;
+const withPhase = async (deadline, limitMs, work) => {
+  deadline.signal.throwIfAborted();
+  const remainingMs = Math.min(limitMs, deadline.remainingMs());
+  if (remainingMs < 1) throw new DOMException('Request timed out', 'TimeoutError');
+  const phase = createDeadline(remainingMs, deadline.signal);
   try {
-    return await Promise.race([
-      operation,
-      new Promise((_, reject) => { timer = setTimeout(() => { onTimeout(); reject(new Error('timeout')); }, timeout); }),
-    ]);
-  } finally { clearTimeout(timer); }
+    return await waitWithin(work(phase.signal), phase.signal);
+  } finally {
+    phase.dispose();
+  }
 };
 
-const deepseekJson = async (path, options, timeout) => {
-  const controller = new AbortController();
-  try {
-    return await withTimeout((async () => {
-      const response = await fetch(`${DEEPSEEK_BASE_URL}${path}`, {
-        ...options,
-        redirect: 'error',
-        headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' },
-        signal: controller.signal,
-      });
-      if (!response.ok) throw Object.assign(new Error('provider-error'), { status: response.status });
-      return response.json();
-    })(), timeout, () => controller.abort());
-  } finally { controller.abort(); }
-};
+const providerJson = (url, options, deadline, limitMs) => withPhase(deadline, limitMs, async signal => {
+  const response = await fetch(url, { ...options, redirect: 'error', signal });
+  if (!response.ok) throw Object.assign(new Error('provider-error'), { status: response.status });
+  return response.json();
+});
 
-// Volcano Ark exposes the same OpenAI-compatible envelope as DeepSeek, so the
-// transport is shared and only the base URL, key and model id differ.
-const arkJson = async (path, options, timeout) => {
-  const controller = new AbortController();
-  try {
-    return await withTimeout((async () => {
-      const response = await fetch(`${ARK_BASE_URL}${path}`, {
-        ...options,
-        redirect: 'error',
-        headers: { Authorization: `Bearer ${process.env.ARK_API_KEY}`, 'Content-Type': 'application/json' },
-        signal: controller.signal,
-      });
-      if (!response.ok) throw Object.assign(new Error('provider-error'), { status: response.status });
-      return response.json();
-    })(), timeout, () => controller.abort());
-  } finally { controller.abort(); }
-};
+const deepseekJson = (path, options, deadline, limitMs) => providerJson(DEEPSEEK_BASE_URL + path, {
+  ...options,
+  headers: { Authorization: 'Bearer ' + process.env.DEEPSEEK_API_KEY, 'Content-Type': 'application/json' },
+}, deadline, limitMs);
 
-// When GOOGLE_GEMINI_BASE_URL is injected by Netlify AI Gateway, the gateway's
-// Gemini inference proxy rejects GET /v1beta/models/{model} (HTTP 403) and
-// publishes its live model directory at the AI Gateway providers endpoint.
-const gatewayGeminiModels = async () => {
+const arkJson = (path, options, deadline, limitMs) => providerJson(ARK_BASE_URL + path, {
+  ...options,
+  headers: { Authorization: 'Bearer ' + process.env.ARK_API_KEY, 'Content-Type': 'application/json' },
+}, deadline, limitMs);
+
+// AI Gateway publishes Gemini discovery separately from its inference proxy.
+const gatewayGeminiModels = async (deadline) => {
   if (!process.env.GOOGLE_GEMINI_BASE_URL) return [];
-  const controller = new AbortController();
   try {
-    const result = await withTimeout((async () => {
-      const response = await fetch(AI_GATEWAY_PROVIDERS_URL, {
-        method: 'GET',
-        redirect: 'error',
-        headers: { Accept: 'application/json' },
-        signal: controller.signal,
-      });
-      if (!response.ok) throw Object.assign(new Error('provider-error'), { status: response.status });
-      return response.json();
-    })(), 5000, () => controller.abort());
+    const result = await providerJson(AI_GATEWAY_PROVIDERS_URL, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+    }, deadline, CAPABILITY_TIMEOUT_MS);
     const models = result?.providers?.gemini?.models;
     const listed = Array.isArray(models)
       ? new Set(models)
@@ -405,21 +323,19 @@ const gatewayGeminiModels = async () => {
     return GEMINI_MODEL_IDS.filter(id => listed.has(id));
   } catch {
     return [];
-  } finally {
-    controller.abort();
   }
 };
 
-const verifiedCapabilities = async () => {
+const verifiedCapabilities = async (deadline) => {
   const key = getApiKey();
   if (!key) return null;
   if (capabilityCache && Date.now() - capabilityCache.at < CAPABILITY_CACHE_MS) return capabilityCache.value;
   try {
-    let verified = await gatewayGeminiModels();
+    let verified = await gatewayGeminiModels(deadline);
     if (!verified.length && !process.env.GOOGLE_GEMINI_BASE_URL) {
       const client = new GoogleGenAI({ apiKey: key });
       const results = await Promise.allSettled(GEMINI_MODEL_IDS.map(model =>
-        withTimeout(client.models.get({ model }), 5000)));
+        withPhase(deadline, CAPABILITY_TIMEOUT_MS, abortSignal => client.models.get({ model, config: { abortSignal } }))));
       verified = GEMINI_MODEL_IDS.filter((id, index) =>
         results[index].status === 'fulfilled' && modelNameMatches(results[index].value?.name, id));
     }
@@ -449,11 +365,11 @@ const fallbackCapabilities = () => ({
   verified_models: [],
 });
 
-const verifiedDeepseekModels = async () => {
+const verifiedDeepseekModels = async (deadline) => {
   if (!process.env.DEEPSEEK_API_KEY) return [];
   if (deepseekCapabilityCache && Date.now() - deepseekCapabilityCache.at < CAPABILITY_CACHE_MS) return deepseekCapabilityCache.models;
   try {
-    const result = await deepseekJson('/models', { method: 'GET' }, 5000);
+    const result = await deepseekJson('/models', { method: 'GET' }, deadline, CAPABILITY_TIMEOUT_MS);
     if (!Array.isArray(result?.data)) return [];
     const models = DEEPSEEK_MODELS.filter(id => result.data.some(model => model?.id === id));
     // The automatic route requires both exact IDs; discovery makes no paid calls.
@@ -467,12 +383,12 @@ const arkModelId = id => {
   return String(override || MODEL_REGISTRY[id].upstreamModel).trim();
 };
 
-const verifiedDoubaoModels = async () => {
+const verifiedDoubaoModels = async (deadline) => {
   if (!process.env.ARK_API_KEY) return [];
   if (doubaoCapabilityCache && Date.now() - doubaoCapabilityCache.at < CAPABILITY_CACHE_MS) return doubaoCapabilityCache.models;
   try {
     // Match only the configured version or exact catalog ID for each route.
-    const result = await arkJson('/models', { method: 'GET' }, 5000);
+    const result = await arkJson('/models', { method: 'GET' }, deadline, CAPABILITY_TIMEOUT_MS);
     if (!Array.isArray(result?.data)) return [];
     const listed = new Set(result.data.map(model => model?.id));
     const models = DOUBAO_MODEL_IDS.filter(id => listed.has(arkModelId(id)) || listed.has(id));
@@ -481,8 +397,12 @@ const verifiedDoubaoModels = async () => {
   } catch { return []; }
 };
 
-const capabilities = async () => {
-  const [gemini, deepseek, doubao] = await Promise.all([verifiedCapabilities(), verifiedDeepseekModels(), verifiedDoubaoModels()]);
+const capabilities = async (deadline) => {
+  const [gemini, deepseek, doubao] = await Promise.all([
+    verifiedCapabilities(deadline),
+    verifiedDeepseekModels(deadline),
+    verifiedDoubaoModels(deadline),
+  ]);
   const base = gemini || fallbackCapabilities();
   const doubaoEntries = doubao.map(id => ({ id, label: MODEL_REGISTRY[id].label }));
   if (!deepseek.length) {
@@ -500,467 +420,387 @@ const capabilities = async () => {
   };
 };
 
-const isPlainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-
-const findBalancedJsonEnd = (source, start) => {
-  const open = source[start];
-  const close = open === '{' ? '}' : ']';
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let i = start; i < source.length; i += 1) {
-    const ch = source[i];
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === '"') {
-        inString = false;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-      continue;
-    }
-    if (ch === open) {
-      depth += 1;
-    } else if (ch === close) {
-      depth -= 1;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
+let providerParser;
+const parseJsonObject = async (text) => {
+  providerParser ??= import('../../shared/providerJson.mjs');
+  const { parseProviderJsonObject } = await providerParser;
+  return parseProviderJsonObject(text);
 };
 
-const scanTopLevelJsonValues = (source) => {
-  const values = [];
-  for (let i = 0; i < source.length; i += 1) {
-    const ch = source[i];
-    if (ch !== '{' && ch !== '[') continue;
-    const end = findBalancedJsonEnd(source, i);
-    if (end === -1) continue;
-    try {
-      values.push(JSON.parse(source.slice(i, end + 1)));
-      i = end;
-    } catch {
-      // Ignore non-JSON brace/bracket spans in surrounding prose.
-    }
+class AdapterError extends Error {
+  constructor(status, code) {
+    super(code);
+    this.status = status;
+    this.code = code;
   }
-  return values;
+}
+
+const assertGuardAvailable = (decision) => {
+  if (decision.storeError || decision.reason === 'store_error') {
+    throw new AdapterError(503, 'GUARD_STORE_UNAVAILABLE');
+  }
 };
 
-// Strictly extract a single plain JSON object. Accepts raw JSON, markdown
-// fences (```json / ```JSON / ```), or minor prose wrapping one clean object,
-// while rejecting truncated, malformed, primitive, array-only, or multi-object
-// payloads as invalid-json.
-const parseJsonObject = (text) => {
-  const trimmed = String(text ?? '').trim();
-  if (!trimmed) throw new Error('invalid-json');
+// Keep the original reservation unless this exact record was settled. Failed
+// attempts and missing provider usage remain conservatively charged.
+const settleUsage = async (model, usage, maxTokens, request, reservation, inputTokens) => {
+  if (!Number.isInteger(usage?.prompt_tokens) || usage.prompt_tokens < 0 || usage.prompt_tokens > inputTokens
+    || !Number.isInteger(usage?.completion_tokens) || usage.completion_tokens < 0 || usage.completion_tokens > maxTokens) {
+    return;
+  }
+  const charged = estimateCost(model, usage.prompt_tokens, usage.completion_tokens);
   try {
-    const direct = JSON.parse(trimmed);
-    if (isPlainObject(direct)) return direct;
-    throw new Error('invalid-json');
-  } catch (error) {
-    if (error?.message === 'invalid-json') throw error;
-  }
-
-  const fenceRe = /```[ \t]*(?:json(?=\s|[\[{]|$))?[ \t]*\r?\n?([\s\S]*?)```/gi;
-  const fencedValues = [];
-  let sawFence = false;
-  for (const match of trimmed.matchAll(fenceRe)) {
-    sawFence = true;
-    const inner = String(match[1] ?? '').trim();
-    if (!inner) continue;
-    try {
-      fencedValues.push(JSON.parse(inner));
-    } catch {
-      fencedValues.push(...scanTopLevelJsonValues(inner));
+    const result = await guardStore.settleDailySpend({
+      scope: 'llm',
+      day: reservation.day,
+      reservationId: reservation.reservationId,
+      storage: reservation.storage,
+      actualCostUsd: charged,
+      ...guardOptions(request.deadline),
+    });
+    if (result.settled && Number.isFinite(result.actualCostUsd)) {
+      request.costEstimate += result.actualCostUsd - reservation.reservedUsd;
     }
-  }
-  if (sawFence) {
-    if (fencedValues.length === 1 && isPlainObject(fencedValues[0])) return fencedValues[0];
-    throw new Error('invalid-json');
-  }
-
-  const scanned = scanTopLevelJsonValues(trimmed);
-  if (scanned.length === 1 && isPlainObject(scanned[0])) return scanned[0];
-  throw new Error('invalid-json');
-};
-
-// Reserve the full completion budget before the call, then settle only a
-// validated usage report. Missing or impossible usage keeps the reservation.
-const settleUsage = async (model, usage, maxTokens, reservation, reservationDay, inputTokens) => {
-  let charged = reservation;
-  if (Number.isInteger(usage?.prompt_tokens) && usage.prompt_tokens >= 0 && usage.prompt_tokens <= inputTokens
-    && Number.isInteger(usage?.completion_tokens) && usage.completion_tokens >= 0 && usage.completion_tokens <= maxTokens) {
-    charged = estimateCost(model, usage.prompt_tokens, usage.completion_tokens);
-    const delta = charged - reservation;
-    if (guardStore?.adjustDailySpend && delta !== 0) {
-      try {
-        const updated = await guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: delta, day: reservationDay });
-        if (budgetState.day === reservationDay && Number.isFinite(updated)) {
-          budgetState.spent = updated;
-        }
-      } catch {
-        // Conservative accounting: keep the reservation if settlement write fails.
-      }
-    } else if (budgetState.day === reservationDay) {
-      budgetState.spent = Math.max(0, budgetState.spent + delta);
-    }
-  }
-  return charged;
-};
-
-const tryDeepseek = async (model, prompt, responseMimeType, profile, cost, inputTokens, reservationDay = dayKey(), timeoutOverride) => {
-  if (!process.env.DEEPSEEK_API_KEY) return { text: null, skipped: 'no-key' };
-  if (!circuitAllows(model)) return { text: null, skipped: 'circuit' };
-  const reserved = reserveSpend(cost, DEEPSEEK_COST_CEILING_PER_CALL, reservationDay);
-  const allowed = typeof reserved === 'boolean' ? reserved : await reserved;
-  if (!allowed) return { text: null, skipped: 'budget' };
-  const timeout = Number.isFinite(timeoutOverride) && timeoutOverride > 0
-    ? Math.min(MODEL_REGISTRY[model].timeout, timeoutOverride)
-    : MODEL_REGISTRY[model].timeout;
-  try {
-    incrementCounter(model);
-    const response = await deepseekJson('/chat/completions', {
-      method: 'POST',
-      body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: 'system',
-            content: responseMimeType === 'application/json'
-              ? 'Return one valid JSON object matching the dialogue schema with no markdown fences or extra text. Keep reasoning concise so complete JSON fits.'
-              : 'Return only the requested game dialogue.',
-          },
-          { role: 'user', content: prompt },
-        ],
-        thinking: { type: 'enabled' },
-        reasoning_effort: profile.effort,
-        max_tokens: profile.maxTokens,
-        ...(responseMimeType === 'application/json' ? { response_format: { type: 'json_object' } } : {}),
-      }),
-    }, timeout);
-    const choice = response?.choices?.[0];
-    const text = choice?.message?.content;
-    const hasReasoning = typeof choice?.message?.reasoning_content === 'string' && choice.message.reasoning_content.trim().length > 0;
-    if (choice?.finish_reason === 'length') {
-      throw new Error(hasReasoning ? 'reasoning-exhausted' : 'truncated-response');
-    }
-    if (choice?.finish_reason !== 'stop' || typeof text !== 'string' || !text.trim()) {
-      throw new Error(hasReasoning && choice?.finish_reason === 'stop' ? 'reasoning-exhausted' : 'incomplete-response');
-    }
-    const normalizedText = responseMimeType === 'application/json'
-      ? JSON.stringify(parseJsonObject(text))
-      : text;
-    // Reserve the complete reasoning budget before the call, then settle only
-    // valid usage. Reasoning tokens are included in completion_tokens. Missing
-    // usage or failed calls retain the reservation (conservative accounting).
-    const charged = await settleUsage(model, response?.usage, profile.maxTokens, cost, reservationDay, inputTokens);
-    recordCircuitSuccess(model);
-    return { text: normalizedText, cost: charged };
-  } catch (error) {
-    const cause = classifyError(error);
-    recordCircuitFailure(model, error);
-    logProviderEvent(PROVIDER_EVENT_BY_CAUSE[cause] || 'provider_fallback', model, cause, true);
-    return { text: null, cause };
+  } catch {
+    // Keep the last confirmed charge if the store cannot confirm settlement.
   }
 };
 
-// Doubao is an expression-only route: reasoning is disabled by default so the
-// seat answers inside the Netlify request budget. If Ark rejects an optional
-// parameter (HTTP 400) the request is retried once with the minimal body.
-const tryDoubao = async (model, prompt, responseMimeType, cost, inputTokens, reservationDay = dayKey()) => {
+const systemInstruction = (request, instruction) => request.responseMimeType === 'application/json'
+  ? instruction : 'Return only the requested game dialogue.';
+
+const chatRequest = (model, request, instruction, options) => ({
+  model,
+  messages: [
+    { role: 'system', content: systemInstruction(request, instruction) },
+    { role: 'user', content: request.prompt },
+  ],
+  ...options,
+  ...(request.responseMimeType === 'application/json' ? { response_format: { type: 'json_object' } } : {}),
+});
+
+const completeChatText = (response, deepseek = false) => {
+  const choice = response?.choices?.[0];
+  const text = choice?.message?.content;
+  const hasText = typeof text === 'string' && Boolean(text.trim());
+  const reasoning = deepseek ? choice?.message?.reasoning_content : null;
+  const hasReasoning = typeof reasoning === 'string' && Boolean(reasoning.trim());
+  if (choice?.finish_reason === 'length') {
+    throw new Error(!hasText && hasReasoning ? 'reasoning-exhausted' : 'truncated-response');
+  }
+  if (choice?.finish_reason !== 'stop' || !hasText) {
+    throw new Error(hasReasoning && choice?.finish_reason === 'stop' ? 'reasoning-exhausted' : 'incomplete-response');
+  }
+  return text;
+};
+
+const normalizeText = async (text, request) => {
+  if (typeof text !== 'string' || !text.trim()) throw new Error('empty-response');
+  if (request.responseMimeType === 'application/json') {
+    const parsed = await waitWithin(parseJsonObject(text), request.deadline.signal);
+    return JSON.stringify(parsed);
+  }
+  return text;
+};
+
+const tryDeepseek = async (model, profile, request, reservation, inputTokens) => {
+  const body = chatRequest(model, request,
+    'Return one valid JSON object matching the dialogue schema with no markdown fences or extra text. Keep reasoning concise so complete JSON fits.',
+    { thinking: { type: 'enabled' }, reasoning_effort: profile.effort, max_tokens: profile.maxTokens });
+  const response = await deepseekJson('/chat/completions', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  }, request.deadline, MODEL_REGISTRY[model].timeout);
+  const text = await normalizeText(completeChatText(response, true), request);
+  await settleUsage(model, response.usage, profile.maxTokens, request, reservation, inputTokens);
+  return text;
+};
+
+const tryDoubao = async (model, request, initialReservation, inputTokens, enforceSoftTier) => {
   const cfg = MODEL_REGISTRY[model];
-  if (!process.env.ARK_API_KEY || !circuitAllows(model)) return { text: null };
-  const reserved = reserveSpend(cost, COST_CEILING_PER_CALL, reservationDay);
-  const allowed = typeof reserved === 'boolean' ? reserved : await reserved;
-  if (!allowed) return { text: null };
-  const messages = [
-    { role: 'system', content: responseMimeType === 'application/json' ? 'Return a complete JSON object matching the requested game dialogue schema. Do not include reasoning in the answer.' : 'Return only the requested game dialogue.' },
-    { role: 'user', content: prompt },
-  ];
-  const body = {
-    model: arkModelId(model),
-    messages,
-    max_tokens: cfg.maxOutputTokens,
-    ...(cfg.thinking ? { thinking: cfg.thinking } : {}),
-    ...(responseMimeType === 'application/json' ? { response_format: { type: 'json_object' } } : {}),
-  };
-  const minimalBody = {
-    model: body.model,
-    messages,
-    max_tokens: cfg.maxOutputTokens,
-    // Seed 2.1 Lite must disable thinking even on the compatibility retry.
-    ...(model === 'doubao-seed-2.1-lite' ? { thinking: cfg.thinking } : {}),
-  };
+  const body = chatRequest(arkModelId(model), request,
+    'Return a complete JSON object matching the requested game dialogue schema. Do not include reasoning in the answer.',
+    { max_tokens: cfg.maxOutputTokens, ...(cfg.thinking ? { thinking: cfg.thinking } : {}) });
+  const send = (payload) => arkJson('/chat/completions', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }, request.deadline, cfg.timeout);
+
+  let reservation = initialReservation;
+  let response;
   try {
-    incrementCounter(model);
-    let response;
-    try {
-      response = await arkJson('/chat/completions', { method: 'POST', body: JSON.stringify(body) }, cfg.timeout);
-    } catch (error) {
-      if (Number(error?.status) !== 400) throw error;
-      response = await arkJson('/chat/completions', { method: 'POST', body: JSON.stringify(minimalBody) }, cfg.timeout);
-    }
-    const choice = response?.choices?.[0];
-    const text = choice?.message?.content;
-    if (choice?.finish_reason === 'length') throw new Error('truncated-response');
-    if (choice?.finish_reason !== 'stop' || typeof text !== 'string' || !text.trim()) throw new Error('incomplete-response');
-    if (responseMimeType === 'application/json') parseJsonObject(text);
-    const charged = await settleUsage(model, response?.usage, cfg.maxOutputTokens, cost, reservationDay, inputTokens);
-    recordCircuitSuccess(model);
-    return { text, cost: charged };
+    response = await send(body);
   } catch (error) {
-    const cause = classifyError(error);
-    recordCircuitFailure(model, error);
-    logProviderEvent(PROVIDER_EVENT_BY_CAUSE[cause] || 'provider_fallback', model, cause, true);
-    return { text: null, cause };
+    if (Number(error?.status) !== 400 || request.deadline.remainingMs() < DOUBAO_RETRY_MIN_REMAINING_MS) throw error;
+
+    const retry = await reserveSpend(request, initialReservation.reservedUsd, enforceSoftTier);
+    assertGuardAvailable(retry);
+    if (!retry.allowed) return { text: null, reason: retry.reason };
+    reservation = retry;
+    const minimalBody = { model: body.model, messages: body.messages, max_tokens: cfg.maxOutputTokens };
+    if (model === 'doubao-seed-2.1-lite') minimalBody.thinking = cfg.thinking;
+    incrementCounter(model);
+    response = await send(minimalBody);
   }
+  const text = await normalizeText(completeChatText(response), request);
+  await settleUsage(model, response.usage, cfg.maxOutputTokens, request, reservation, inputTokens);
+  return { text };
 };
 
-const generationConfig = (model, responseMimeType) => {
-  const config = { responseMimeType, maxOutputTokens: MODEL_REGISTRY[model].maxOutputTokens };
+const tryGemini = async (model, request) => {
+  const cfg = MODEL_REGISTRY[model];
+  const client = new GoogleGenAI({ apiKey: getApiKey() });
+  const config = { responseMimeType: request.responseMimeType, maxOutputTokens: cfg.maxOutputTokens };
   if (model === PRIMARY_MODEL) {
     config.thinkingConfig = { thinkingLevel: ThinkingLevel?.MINIMAL || 'MINIMAL' };
   } else if (model === GEMINI_3_8_MODEL) {
-    // Gemini 3.8 Flash rejects THINKING_LEVEL_MINIMAL; LOW keeps bounded thinking within maxOutputTokens: 1024.
     config.thinkingConfig = { thinkingLevel: ThinkingLevel?.LOW || 'LOW' };
   }
-  return config;
+  const response = await withPhase(request.deadline, cfg.timeout, abortSignal =>
+    client.models.generateContent({ model, contents: request.prompt, config: { ...config, abortSignal } }));
+  const finishReason = response?.candidates?.[0]?.finishReason;
+  if (finishReason === 'MAX_TOKENS') throw new Error('truncated-response');
+  if (finishReason && finishReason !== 'STOP') throw new Error('incomplete-response');
+  return normalizeText(response?.text, request);
 };
-const tryModel = async (model, prompt, responseMimeType, cost, reservationDay = dayKey()) => {
-  const key = getApiKey();
-  if (!key || !circuitAllows(model)) return { text: null, cause: 'unavailable', skipped: true };
-  const reserved = reserveSpend(cost, COST_CEILING_PER_CALL, reservationDay);
-  const allowed = typeof reserved === 'boolean' ? reserved : await reserved;
-  if (!allowed) return { text: null, cause: 'unavailable', skipped: true };
-  const cfg = MODEL_REGISTRY[model];
+
+const attempt = async (model, request, profile, enforceSoftTier) => {
+  const gemini = isGeminiModel(model);
+  const doubao = isDoubaoModel(model);
+  const key = gemini ? getApiKey() : doubao ? process.env.ARK_API_KEY : process.env.DEEPSEEK_API_KEY;
+  if (!key) return { text: null, skipped: 'no-key' };
+  if (!circuitAllows(model)) return { text: null, skipped: 'circuit' };
+
+  const inputTokens = gemini ? estimateTokens(request.prompt) : Buffer.byteLength(request.prompt, 'utf8') + 128;
+  const cost = estimateCost(model, inputTokens, profile?.maxTokens);
+  const reservation = await reserveSpend(request, cost, enforceSoftTier);
+  assertGuardAvailable(reservation);
+  if (!reservation.allowed) return { text: null, skipped: 'budget', reason: reservation.reason };
   try {
+    request.deadline.signal.throwIfAborted();
     incrementCounter(model);
-    const client = new GoogleGenAI({ apiKey: key });
-    const response = await withTimeout(client.models.generateContent({
-      model,
-      contents: prompt,
-      config: generationConfig(model, responseMimeType),
-    }), cfg.timeout);
-    // Non-streaming text can still be cut off by a token/safety limit. Never
-    // pass such a partial payload to the browser as successful dialogue.
-    const finishReason = response?.candidates?.[0]?.finishReason;
-    if (finishReason === 'MAX_TOKENS') {
-      throw new Error('truncated-response');
-    }
-    if (finishReason && finishReason !== 'STOP') {
-      throw new Error('incomplete-response');
-    }
-    if (typeof response?.text === 'string' && response.text.trim()) {
-      if (responseMimeType === 'application/json') parseJsonObject(response.text);
-      recordCircuitSuccess(model);
-      return { text: response.text, cause: null, skipped: false };
-    }
-    const cause = classifyError(new Error('empty-response'));
-    recordCircuitFailure(model, new Error('empty-response'));
-    logProviderEvent(PROVIDER_EVENT_BY_CAUSE[cause] || 'provider_fallback', model, cause, true);
-    return { text: null, cause, skipped: false };
+    const outcome = gemini ? { text: await tryGemini(model, request) }
+      : doubao ? await tryDoubao(model, request, reservation, inputTokens, enforceSoftTier)
+        : { text: await tryDeepseek(model, profile, request, reservation, inputTokens) };
+    if (outcome.text) recordCircuitSuccess(model);
+    return outcome;
   } catch (error) {
+    if (error instanceof AdapterError || error instanceof guardStore.GuardStoreError) throw error;
     const cause = classifyError(error);
     recordCircuitFailure(model, error);
     logProviderEvent(PROVIDER_EVENT_BY_CAUSE[cause] || 'provider_fallback', model, cause, true);
-    return { text: null, cause, skipped: false };
+    return { text: null, cause };
   }
 };
-const localResult = () => ({ text: '', model_used: LOCAL_FALLBACK, cost_estimate: 0, fallback_used: true });
 
-// Event-shaped core (method, lower-cased headers, raw body). Kept separate
-// from the v2 entry point so its behavior stays unit-testable without a
-// Request/Response runtime.
-const handleEvent = async (event) => {
-  const allowedOrigin = getAllowedOrigin(event.headers);
-  const headers = headersFor(allowedOrigin);
-  if (!allowedOrigin) return { statusCode: 403, headers, body: JSON.stringify({ error: 'Forbidden' }) };
-  if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers, body: '' };
-  if (event.httpMethod === 'GET') {
-    return { statusCode: 200, headers, body: JSON.stringify(await capabilities()) };
-  }
-  if (event.httpMethod !== 'POST') return { statusCode: 405, headers, body: JSON.stringify({ error: 'Method not allowed' }) };
-  const sessionCheck = verifyRequestSessionToken(event.headers);
-  if (!sessionCheck.ok) {
-    return {
-      statusCode: 401,
-      headers,
-      body: JSON.stringify({ error: 'Session token required', code: 'SESSION_TOKEN_REQUIRED' }),
-    };
-  }
-  const ip = getClientIp(event.headers);
-  const rateLimitResult = checkRateLimit(ip);
-  const rateAllowed = typeof rateLimitResult === 'boolean' ? rateLimitResult : await rateLimitResult;
-  if (!rateAllowed) return { statusCode: 429, headers, body: JSON.stringify({ error: 'Rate limit exceeded' }) };
+const roundedCost = request => Math.max(0, Math.round(request.costEstimate * 1e6) / 1e6);
 
+const finish = (request, { model, text, profile, fallbackReason, cause }) => {
+  const succeeded = Boolean(text);
+  const soft = fallbackReason === 'soft-tier';
+  recordLlmTelemetry(request, {
+    llm_calls: 1,
+    [succeeded ? 'llm_success' : 'llm_fallbacks']: 1,
+    ...(soft ? { llm_soft_downgrades: 1 } : {}),
+    ...(succeeded ? { ['llm_model:' + model]: 1 } : {}),
+  });
+  if (!succeeded) logProviderEvent('provider_fallback', LOCAL_FALLBACK, cause || 'unavailable', true);
+  return {
+    text: text || '',
+    model_used: succeeded ? model : LOCAL_FALLBACK,
+    cost_estimate: roundedCost(request),
+    fallback_used: !succeeded || Boolean(fallbackReason),
+    ...(fallbackReason ? { fallback_reason: fallbackReason } : {}),
+    ...(profile && succeeded ? { reasoning_effort: profile.effort } : {}),
+  };
+};
+
+const trySoftDowngrade = async (request) => {
+  const fallbackReason = 'soft-tier';
+  if (!(await verifiedDoubaoModels(request.deadline)).includes(DOUBAO_MODEL)
+    || request.deadline.remainingMs() < 1 || request.deadline.signal.aborted) {
+    return finish(request, { fallbackReason });
+  }
+  const outcome = await attempt(DOUBAO_MODEL, request, null, false);
+  return finish(request, { model: DOUBAO_MODEL, text: outcome.text, fallbackReason, cause: outcome.cause });
+};
+
+const generate = async (initialModel, requested, profile, request) => {
+  const enforceSoftTier = requested !== DOUBAO_MODEL;
+  if (enforceSoftTier && request.ipSoftLimitReached) return trySoftDowngrade(request);
+
+  const initial = await attempt(initialModel, request, profile, enforceSoftTier);
+  if (initial.reason === 'soft_limit') return trySoftDowngrade(request);
+  if (initial.text) return finish(request, { model: initialModel, text: initial.text, profile });
+
+  const canTryFlash = requested === DEEPSEEK_AUTO && initialModel === 'deepseek-v4-pro'
+    && initial.skipped !== 'no-key' && initial.skipped !== 'budget'
+    && initial.cause !== 'authentication' && initial.cause !== 'rate-limit'
+    && request.deadline.remainingMs() >= DEEPSEEK_FALLBACK_MIN_REMAINING_MS;
+  if (canTryFlash) {
+    const fallbackProfile = DIFFICULTY_PROFILES.normal;
+    const fallback = await attempt(fallbackProfile.model, request, fallbackProfile, enforceSoftTier);
+    if (fallback.reason === 'soft_limit') return trySoftDowngrade(request);
+    if (fallback.text) return finish(request, {
+      model: fallbackProfile.model,
+      text: fallback.text,
+      profile: fallbackProfile,
+      fallbackReason: 'deepseek-auto',
+    });
+    return finish(request, { cause: fallback.cause || initial.cause });
+  }
+
+  if (isGeminiModel(initialModel) && initialModel !== SECONDARY_MODEL && request.deadline.remainingMs() > 0) {
+    const catalog = await verifiedCapabilities(request.deadline);
+    if (catalog?.verified_models.includes(SECONDARY_MODEL) && request.deadline.remainingMs() > 0) {
+      const fallback = await attempt(SECONDARY_MODEL, request, null, enforceSoftTier);
+      if (fallback.reason === 'soft_limit') return trySoftDowngrade(request);
+      if (fallback.text) return finish(request, { model: SECONDARY_MODEL, text: fallback.text, fallbackReason: 'verified-backup' });
+      return finish(request, { cause: fallback.cause || initial.cause });
+    }
+  }
+
+  return finish(request, { cause: initial.cause });
+};
+
+const jsonResult = (statusCode, headers, body) => ({ statusCode, headers, body: JSON.stringify(body) });
+
+const parseRequest = (rawBody) => {
   let body;
-  try { body = JSON.parse(event.body || '{}'); } catch {
-    return { statusCode: 400, headers, body: JSON.stringify({ error: 'Invalid JSON' }) };
+  try { body = JSON.parse(rawBody || '{}'); } catch {
+    throw new AdapterError(400, 'INVALID_JSON');
   }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) return { statusCode: 400, headers, body: JSON.stringify({ error: 'Invalid JSON' }) };
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new AdapterError(400, 'INVALID_JSON');
   const rawPrompt = typeof body.prompt === 'string' ? body.prompt : '';
-  if (!rawPrompt) return { statusCode: 400, headers, body: JSON.stringify({ error: 'Missing prompt' }) };
+  if (!rawPrompt.trim()) throw new AdapterError(400, 'MISSING_PROMPT');
   const requested = body.model || body.provider || PRIMARY_MODEL;
   if (!isGeminiModel(requested) && requested !== DEEPSEEK_AUTO
     && !isDoubaoModel(requested) && !DEEPSEEK_MODELS.includes(requested)) {
-    return { statusCode: 400, headers, body: JSON.stringify({ error: 'Model not in whitelist' }) };
+    throw new AdapterError(400, 'INVALID_MODEL');
   }
   const difficulty = body.difficulty === undefined ? 'normal' : body.difficulty;
-  if (!Object.hasOwn(DIFFICULTY_PROFILES, difficulty)) return { statusCode: 400, headers, body: JSON.stringify({ error: 'Invalid difficulty' }) };
-  const prompt = rawPrompt.slice(0, MAX_PROMPT_LEN);
-  const tokens = estimateTokens(rawPrompt);
-  const responseMimeType = body.responseMimeType === 'application/json' ? 'application/json' : 'text/plain';
-
-  const requestDay = dayKey();
-  const syncedSpend = syncDailySpendFromStore(requestDay);
-  if (syncedSpend && typeof syncedSpend.then === 'function') await syncedSpend;
-
-  // Admissions-safe soft-tiered graceful degradation: when the global soft tier
-  // ($1/day) or per-IP soft allowance (60 fast-pool calls/day) is reached,
-  // silently route pricier requests to ultra-low-cost Doubao Seed 1.6 Flash
-  // (~$0.002/match) instead of locking out visitors — only when the downgrade
-  // route is verified by Ark capabilities.
-  const softTierEligible = Boolean(process.env.ARK_API_KEY) && requested !== DOUBAO_MODEL && process.env.ADAPTER_DRY_RUN !== 'true';
-  let softTierReached = false;
-  if (softTierEligible) {
-    if (budgetState.spent >= softDailyBudget()) {
-      softTierReached = true;
-    } else {
-      const ipSoftResult = checkIpSoftTier(ip, requestDay);
-      const ipWithinSoftTier = typeof ipSoftResult === 'boolean' ? ipSoftResult : await ipSoftResult;
-      softTierReached = !ipWithinSoftTier;
-    }
-  }
-  const shouldSoftDowngrade = softTierReached && (await verifiedDoubaoModels()).includes(DOUBAO_MODEL);
-  if (shouldSoftDowngrade) {
-    const cfg = MODEL_REGISTRY[DOUBAO_MODEL];
-    const inputTokens = Buffer.byteLength(rawPrompt, 'utf8') + 128;
-    const cost = estimateCost(DOUBAO_MODEL, inputTokens, cfg.maxOutputTokens);
-    const outcome = await tryDoubao(DOUBAO_MODEL, prompt, responseMimeType, cost, inputTokens, requestDay);
-    if (outcome.text) {
-      recordLlmTelemetry({ llm_calls: 1, llm_success: 1, llm_soft_downgrades: 1, [`llm_model:${DOUBAO_MODEL}`]: 1 });
-      return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: DOUBAO_MODEL, cost_estimate: outcome.cost, fallback_used: true }) };
-    }
-    recordLlmTelemetry({ llm_calls: 1, llm_fallbacks: 1, llm_soft_downgrades: 1 });
-    logProviderEvent('provider_fallback', LOCAL_FALLBACK, outcome.cause || 'unavailable', true);
-    return { statusCode: 200, headers, body: JSON.stringify(localResult()) };
-  }
-
-  if (requested === DEEPSEEK_AUTO || DEEPSEEK_MODELS.includes(requested)) {
-    const profile = DIFFICULTY_PROFILES[difficulty];
-    const model = requested === DEEPSEEK_AUTO ? profile.model : requested;
-    // UTF-8 bytes bound input tokens conservatively for English and CJK alike.
-    // Include the fixed instruction and account for the untruncated input too.
-    const inputTokens = Buffer.byteLength(rawPrompt, 'utf8') + 128;
-    const cost = estimateCost(model, inputTokens, profile.maxTokens);
-    if (process.env.ADAPTER_DRY_RUN === 'true') return { statusCode: 200, headers, body: JSON.stringify({ text: '[dry-run] mock response', model_used: model, reasoning_effort: profile.effort, cost_estimate: cost, fallback_used: false }) };
-    const startedAt = Date.now();
-    const syncBudgetMs = MODEL_REGISTRY[model].timeout;
-    const outcome = await tryDeepseek(model, prompt, responseMimeType, profile, cost, inputTokens, requestDay, syncBudgetMs);
-    if (outcome.text) {
-      recordLlmTelemetry({ llm_calls: 1, llm_success: 1, [`llm_model:${model}`]: 1 });
-      return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: model, reasoning_effort: profile.effort, cost_estimate: outcome.cost, fallback_used: false }) };
-    }
-    let finalCause = outcome.cause || 'unavailable';
-    // Bounded graceful fallback for deepseek-auto (hard) only: if Pro's circuit
-    // is already open or Pro fails fast with enough synchronous deadline left,
-    // fall back to Flash (high) inside the same 20s budget without bypassing
-    // budget, auth, or rate-limit guards or altering explicit manual choices.
-    const canFallbackToFlash = requested === DEEPSEEK_AUTO
-      && model === 'deepseek-v4-pro'
-      && outcome.skipped !== 'no-key'
-      && outcome.skipped !== 'budget'
-      && finalCause !== 'authentication'
-      && finalCause !== 'rate-limit';
-    if (canFallbackToFlash) {
-      const remainingMs = syncBudgetMs - (Date.now() - startedAt);
-      if (remainingMs >= DEEPSEEK_FALLBACK_MIN_REMAINING_MS) {
-        const fallbackProfile = DIFFICULTY_PROFILES.normal;
-        const fallbackModel = fallbackProfile.model;
-        const fallbackCost = estimateCost(fallbackModel, inputTokens, fallbackProfile.maxTokens);
-        const fallbackOutcome = await tryDeepseek(
-          fallbackModel,
-          prompt,
-          responseMimeType,
-          fallbackProfile,
-          fallbackCost,
-          inputTokens,
-          requestDay,
-          remainingMs,
-        );
-        if (fallbackOutcome.text) {
-          recordLlmTelemetry({ llm_calls: 1, llm_success: 1, [`llm_model:${fallbackModel}`]: 1 });
-          return {
-            statusCode: 200,
-            headers,
-            body: JSON.stringify({
-              text: fallbackOutcome.text,
-              model_used: fallbackModel,
-              reasoning_effort: fallbackProfile.effort,
-              cost_estimate: fallbackOutcome.cost,
-              fallback_used: true,
-            }),
-          };
-        }
-        if (fallbackOutcome.cause) finalCause = fallbackOutcome.cause;
-      }
-    }
-    recordLlmTelemetry({ llm_calls: 1, llm_fallbacks: 1 });
-    logProviderEvent('provider_fallback', LOCAL_FALLBACK, finalCause, true);
-    return { statusCode: 200, headers, body: JSON.stringify(localResult()) };
-  }
-  if (isDoubaoModel(requested)) {
-    const cfg = MODEL_REGISTRY[requested];
-    const inputTokens = Buffer.byteLength(rawPrompt, 'utf8') + 128;
-    const cost = estimateCost(requested, inputTokens, cfg.maxOutputTokens);
-    if (process.env.ADAPTER_DRY_RUN === 'true') return { statusCode: 200, headers, body: JSON.stringify({ text: '[dry-run] mock response', model_used: requested, cost_estimate: cost, fallback_used: false }) };
-    const outcome = await tryDoubao(requested, prompt, responseMimeType, cost, inputTokens, requestDay);
-    if (outcome.text) {
-      recordLlmTelemetry({ llm_calls: 1, llm_success: 1, [`llm_model:${requested}`]: 1 });
-      return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: requested, cost_estimate: outcome.cost, fallback_used: false }) };
-    }
-    recordLlmTelemetry({ llm_calls: 1, llm_fallbacks: 1 });
-    logProviderEvent('provider_fallback', LOCAL_FALLBACK, outcome.cause || 'unavailable', true);
-    return { statusCode: 200, headers, body: JSON.stringify(localResult()) };
-  }
-  const chain = requested === SECONDARY_MODEL ? [SECONDARY_MODEL] : [requested, SECONDARY_MODEL];
-  if (process.env.ADAPTER_DRY_RUN === 'true') {
-    const model = chain[0];
-    return { statusCode: 200, headers, body: JSON.stringify({ text: '[dry-run] mock response', model_used: model, cost_estimate: estimateCost(model, tokens), fallback_used: false }) };
-  }
-  let fallbackCause = 'unavailable';
-  for (const model of chain) {
-    const cost = estimateCost(model, tokens);
-    const outcome = await tryModel(model, prompt, responseMimeType, cost, requestDay);
-    if (outcome.text) {
-      recordLlmTelemetry({ llm_calls: 1, llm_success: 1, [`llm_model:${model}`]: 1 });
-      return { statusCode: 200, headers, body: JSON.stringify({ text: outcome.text, model_used: model, cost_estimate: cost, fallback_used: model !== requested }) };
-    }
-    if (!outcome.skipped) fallbackCause = outcome.cause;
-  }
-  recordLlmTelemetry({ llm_calls: 1, llm_fallbacks: 1 });
-  logProviderEvent('provider_fallback', LOCAL_FALLBACK, fallbackCause, true);
-  return { statusCode: 200, headers, body: JSON.stringify(localResult()) };
+  if (!Object.hasOwn(DIFFICULTY_PROFILES, difficulty)) throw new AdapterError(400, 'INVALID_DIFFICULTY');
+  return {
+    requested,
+    difficulty,
+    prompt: rawPrompt.slice(0, MAX_PROMPT_LEN),
+    responseMimeType: body.responseMimeType === 'application/json' ? 'application/json' : 'text/plain',
+  };
 };
 
-// Netlify Functions v2 entry point. AI Gateway credentials (GEMINI_API_KEY,
-// GOOGLE_GEMINI_BASE_URL) are injected only into the v2+ runtime. The route
-// stays /.netlify/functions/provider-adapter (and its genai-proxy /
-// model-adapter aliases, which re-export this module).
-const v2Handler = async (req) => {
-  const headers = {};
-  req.headers.forEach((value, key) => { headers[key.toLowerCase()] = value; });
-  const method = String(req.method || 'GET').toUpperCase();
-  const body = method === 'GET' || method === 'HEAD' || method === 'OPTIONS' ? '' : await req.text();
-  const result = await handleEvent({ httpMethod: method, headers, body });
-  const status = result.statusCode;
-  const hasBody = status !== 204 && result.body !== '';
-  return new Response(hasBody ? result.body : null, { status, headers: result.headers });
+const REQUEST_ERRORS = Object.freeze({
+  INVALID_JSON: 'Invalid JSON',
+  MISSING_PROMPT: 'Missing prompt',
+  INVALID_MODEL: 'Model not in whitelist',
+  INVALID_DIFFICULTY: 'Invalid difficulty',
+});
+
+const generationResult = async (event, headers, deadline, startedAt, day) => {
+  const rawBody = event.readBody ? await event.readBody(deadline.signal) : event.body;
+  if (typeof rawBody === 'string' && Buffer.byteLength(rawBody, 'utf8') > MAX_REQUEST_BYTES) {
+    throw new HttpBodyError(413, 'BODY_TOO_LARGE');
+  }
+  const { requested, difficulty, prompt, responseMimeType } = parseRequest(rawBody);
+  const profile = requested === DEEPSEEK_AUTO || DEEPSEEK_MODELS.includes(requested)
+    ? DIFFICULTY_PROFILES[difficulty] : null;
+  const initialModel = requested === DEEPSEEK_AUTO ? profile.model : requested;
+  const routeLimit = profile ? MODEL_REGISTRY[initialModel].timeout : REQUEST_TIMEOUT_MS;
+  const remaining = Math.min(deadline.remainingMs(), routeLimit - (Date.now() - startedAt));
+  if (remaining < 1) throw new AdapterError(504, 'REQUEST_TIMEOUT');
+  const routeDeadline = createDeadline(remaining, deadline.signal);
+
+  try {
+    const ip = guardStore.clientIpFromHeaders(event.headers, event.platformIp);
+    const dryRun = process.env.ADAPTER_DRY_RUN === 'true' && !guardStore.isProductionRuntime();
+    if (dryRun) {
+      const inputTokens = profile || isDoubaoModel(initialModel)
+        ? Buffer.byteLength(prompt, 'utf8') + 128 : estimateTokens(prompt);
+      return jsonResult(200, headers, {
+        text: '[dry-run] mock response',
+        model_used: initialModel,
+        cost_estimate: estimateCost(initialModel, inputTokens, profile?.maxTokens),
+        fallback_used: false,
+        ...(profile ? { reasoning_effort: profile.effort } : {}),
+      });
+    }
+
+    const rate = await checkRateLimit(ip, routeDeadline);
+    assertGuardAvailable(rate);
+    if (!rate.allowed) return jsonResult(429, { ...headers, ...retryAfter(rate.resetAt) }, { error: 'Rate limit exceeded' });
+
+    const request = {
+      day,
+      deadline: routeDeadline,
+      prompt,
+      responseMimeType,
+      ceilingUsd: profile ? DEEPSEEK_COST_CEILING_PER_CALL : COST_CEILING_PER_CALL,
+      reservedUsd: 0,
+      costEstimate: 0,
+      ipSoftLimitReached: false,
+    };
+    if (requested !== DOUBAO_MODEL && process.env.ARK_API_KEY) {
+      const softRate = await checkIpSoftTier(ip, request);
+      assertGuardAvailable(softRate);
+      request.ipSoftLimitReached = !softRate.allowed;
+    }
+    return jsonResult(200, headers, await generate(initialModel, requested, profile, request));
+  } finally {
+    routeDeadline.dispose();
+  }
+};
+
+// Both the event fixture entry and the v2 aliases go through this admission
+// path. Origin, method, and session checks run before the body reader.
+const handleEvent = async (event = {}) => {
+  const startedAt = Date.now();
+  const deadline = createDeadline(REQUEST_TIMEOUT_MS, event.signal);
+  const allowedOrigin = guardStore.resolveAllowedOrigin(event.headers);
+  const headers = headersFor(allowedOrigin);
+  try {
+    if (!allowedOrigin) return jsonResult(403, headers, { error: 'Forbidden' });
+    const method = String(event.httpMethod || 'GET').toUpperCase();
+    if (method === 'OPTIONS') return { statusCode: 204, headers, body: '' };
+    if (method === 'GET') return jsonResult(200, headers, await capabilities(deadline));
+    if (method !== 'POST') {
+      return jsonResult(405, { ...headers, ...methodHeaders('GET', 'POST', 'OPTIONS') }, { error: 'Method not allowed' });
+    }
+
+    const secret = guardStore.getSessionSecret();
+    if (!secret && guardStore.isProductionRuntime()) {
+      return jsonResult(503, headers, { code: 'SESSION_NOT_CONFIGURED' });
+    }
+    if (secret && !guardStore.verifySessionToken(guardStore.getHeader(event.headers, 'x-session-token'))) {
+      return jsonResult(401, headers, { error: 'Session token required', code: 'SESSION_TOKEN_REQUIRED' });
+    }
+    return await generationResult(event, headers, deadline, startedAt, guardStore.dayKey(new Date(startedAt)));
+  } catch (error) {
+    if (error instanceof AdapterError || error instanceof HttpBodyError) {
+      return jsonResult(error.status, headers, { code: error.code, ...(REQUEST_ERRORS[error.code] ? { error: REQUEST_ERRORS[error.code] } : {}) });
+    }
+    if (deadline.signal.aborted || error?.name === 'AbortError' || error?.name === 'TimeoutError' || error?.code === 'guard-deadline') {
+      return jsonResult(504, headers, { code: 'REQUEST_TIMEOUT' });
+    }
+    if (error instanceof guardStore.GuardStoreError) {
+      return jsonResult(503, headers, { code: 'GUARD_STORE_UNAVAILABLE' });
+    }
+    return jsonResult(502, headers, { code: 'GENERATION_UNAVAILABLE' });
+  } finally {
+    deadline.dispose();
+  }
+};
+
+const v2Handler = async (req, context) => {
+  const headers = requestHeaders(req);
+  if (!headers.host) headers.host = new URL(req.url).host;
+  const result = await handleEvent({
+    httpMethod: req.method,
+    headers,
+    platformIp: context?.ip,
+    signal: req.signal,
+    readBody: (signal) => readBoundedBody(req, MAX_REQUEST_BYTES, signal),
+  });
+  const hasBody = result.statusCode !== 204 && result.body !== '';
+  return new Response(hasBody ? result.body : null, { status: result.statusCode, headers: result.headers });
 };
 
 exports.default = v2Handler;
@@ -977,6 +817,7 @@ exports.DEFAULT_DAILY_BUDGET_USD = DEFAULT_DAILY_BUDGET_USD;
 exports.DEFAULT_SOFT_DAILY_BUDGET_USD = DEFAULT_SOFT_DAILY_BUDGET_USD;
 exports.DIFFICULTY_PROFILES = DIFFICULTY_PROFILES;
 exports.MAX_PROMPT_LEN = MAX_PROMPT_LEN;
+exports.MAX_REQUEST_BYTES = MAX_REQUEST_BYTES;
 exports.classifyError = classifyError;
 exports.parseJsonObject = parseJsonObject;
 exports.DOUBAO_MODEL = DOUBAO_MODEL;
@@ -987,10 +828,7 @@ exports.resetAdapterState = () => {
   capabilityCache = null;
   deepseekCapabilityCache = null;
   doubaoCapabilityCache = null;
-  budgetState = { day: '', spent: 0 };
-  rateBuckets.clear();
-  ipDailySoftCounts.clear();
   circuits.clear();
   requestCounters.clear();
-  guardStore?.resetGuardMemory?.();
+  guardStore.resetGuardMemory();
 };

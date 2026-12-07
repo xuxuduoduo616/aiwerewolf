@@ -13,18 +13,22 @@ const getAllowedOrigin = (requestOrigin) => {
     .map((origin) => origin.trim())
     .filter(Boolean);
 
-  if (allowed.length === 0) return requestOrigin || '*';
-  return allowed.includes(requestOrigin) ? requestOrigin : allowed[0];
+  return allowed.includes(requestOrigin) ? requestOrigin : '';
 };
 
 exports.handler = async function (event = {}) {
   const eventHeaders = event.headers || {};
   const requestOrigin = eventHeaders.origin || eventHeaders.Origin || '';
+  const origin = getAllowedOrigin(requestOrigin);
   const headers = {
     'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': getAllowedOrigin(requestOrigin),
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Cache-Control': 'no-store',
+    Vary: 'Origin',
+    ...(origin ? {
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    } : {}),
     'X-Content-Type-Options': 'nosniff',
   };
   const method = String(event.httpMethod || '').toUpperCase();
@@ -36,7 +40,7 @@ exports.handler = async function (event = {}) {
   if (method !== 'POST') {
     return {
       statusCode: 405,
-      headers,
+      headers: { ...headers, Allow: 'POST, OPTIONS' },
       body: JSON.stringify({ error: 'Method not allowed' }),
     };
   }

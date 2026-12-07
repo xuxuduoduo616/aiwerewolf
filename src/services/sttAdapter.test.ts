@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_RECORDING_MS,
   STT_ENDPOINT,
+  STT_TIMEOUT_MS,
   SttError,
   audioToDataUrl,
   createCloudTranscribe,
@@ -217,7 +218,7 @@ describe('cloud transcribe', () => {
     await expect(transcribe(audio, 'en-US', { durationMs: 800 })).rejects.toBeInstanceOf(SttError);
   });
 
-  it('aborts the request after the 15s budget and reports a timeout', async () => {
+  it('aborts the request after the client timeout budget and reports a timeout', async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn((_url: string, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
@@ -226,7 +227,7 @@ describe('cloud transcribe', () => {
 
     const pending = transcribe(audio, 'en-US', { durationMs: 800 });
     const assertion = expect(pending).rejects.toMatchObject({ name: 'SttError', code: 'timeout' });
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(STT_TIMEOUT_MS);
     await assertion;
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

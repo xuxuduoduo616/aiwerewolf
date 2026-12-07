@@ -7,11 +7,12 @@ const {
   getSessionSecret,
   verifySessionToken,
   checkRateLimit,
-  getDailySpend,
-  adjustDailySpend,
+  dayKey,
+  reserveDailySpend,
   incrementDailyTelemetry,
   resetGuardMemory,
 } = require('./_shared/guardStore.cjs');
+const { createDeadline, waitWithin, methodHeaders, retryAfter } = require('./_shared/http.cjs');
 
 const MODEL_PATH = '/api/v1/services/audio/tts/SpeechSynthesizer';
 const AUDIO_HOST = 'dashscope-result-bj.oss-cn-beijing.aliyuncs.com';
@@ -40,9 +41,9 @@ const ttsDailyBudget = () => {
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_TTS_DAILY_BUDGET_USD;
 };
 
-const errorResponse = (statusCode, code) => ({
+const errorResponse = (statusCode, code, headers = {}) => ({
   statusCode,
-  headers: { ...HEADERS, 'Content-Type': 'application/json' },
+  headers: { ...HEADERS, 'Content-Type': 'application/json', ...headers },
   body: JSON.stringify({ code }),
 });
 
@@ -66,11 +67,11 @@ const header = (event, name) =>
 
 function isAllowedPublicOrigin(event) {
   const extra = [process.env.BAILIAN_TTS_PREVIEW_ORIGIN].filter(Boolean);
-  const allowed = resolveAllowedOrigin(event.headers, extra);
-  if (!allowed) return false;
   try {
     const target = new URL(event.rawUrl);
-    return target.origin === allowed;
+    return Boolean(resolveAllowedOrigin(event.headers, extra, {
+      targetOrigin: target.origin, requireSameOrigin: true,
+    }));
   } catch {
     return false;
   }
@@ -183,7 +184,9 @@ async function readWave(response) {
   return audio;
 }
 
-exports.handler = async (event = {}) => {
+exports.handler = async (event = {}, context) => {
+  const startedAt = Date.now();
+  if (event.httpMethod !== 'POST') return errorResponse(405, 'METHOD_NOT_ALLOWED', methodHeaders('POST'));
   const key = process.env.DASHSCOPE_API_KEY;
   const host = process.env.BAILIAN_TTS_API_HOST || '';
   const testerOnly = process.env.BAILIAN_TTS_TESTER_ONLY === 'true';
@@ -199,7 +202,6 @@ exports.handler = async (event = {}) => {
   if (testerOnly && (!tester || !supabaseUrl || !anonKey)) {
     return errorResponse(503, 'TTS_DISABLED');
   }
-  if (event.httpMethod !== 'POST') return errorResponse(405, 'METHOD_NOT_ALLOWED');
 
   const bearer = /^Bearer ([^\s]{16,4096})$/.exec(header(event, 'authorization'))?.[1] || '';
   const sessionToken = header(event, 'x-session-token');
@@ -216,7 +218,15 @@ exports.handler = async (event = {}) => {
 
   // English sentences are longer and need a wider synthesis budget; the
   // previous 5.5s cutoff produced 502s that fell back to browser voices.
-  const signal = AbortSignal.timeout(speech.lang === 'en-US' ? 20000 : 5500);
+  const limit = speech.lang === 'en-US' ? 20_000 : 5_500;
+  const deadline = createDeadline(Math.max(0, limit - (Date.now() - startedAt)));
+  const { signal } = deadline;
+  const guardOptions = {
+    day: dayKey(new Date(startedAt)), lambdaEvent: event, deadlineMs: deadline.deadlineMs, signal,
+  };
+  const record = (counters) => {
+    void incrementDailyTelemetry({ ...guardOptions, counters, onStoreError: 'fallback' }).catch(() => {});
+  };
   try {
     // Verify Supabase JWT when tester-only mode is active or when Bearer auth is used without a valid session token.
     if (testerOnly || (!verifiedSession && bearer)) {
@@ -225,7 +235,7 @@ exports.handler = async (event = {}) => {
         auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
         global: { fetch: (url, options) => fetch(url, { ...options, signal }) },
       });
-      const { data, error } = await auth.auth.getUser(bearer);
+      const { data, error } = await waitWithin(auth.auth.getUser(bearer), signal);
       if (error || !data.user || data.user.is_anonymous) {
         return errorResponse(testerOnly ? 403 : 401, testerOnly ? 'TESTER_REQUIRED' : 'UNAUTHORIZED');
       }
@@ -236,48 +246,41 @@ exports.handler = async (event = {}) => {
 
     // Per-IP burst/daily limits and shared daily USD budget fuse protect public TTS.
     if (!testerOnly) {
-      const ip = clientIpFromHeaders(event.headers);
+      const ip = clientIpFromHeaders(event.headers, context?.ip);
       const rateId = verifiedSession ? `${ip}:${verifiedSession.sid}` : ip;
-      const burst = await checkRateLimit({
-        scope: 'tts-burst',
-        identifier: rateId,
-        limit: TTS_BURST_LIMIT,
-        windowMs: TTS_BURST_WINDOW_MS,
-        lambdaEvent: event,
-      });
-      if (!burst.allowed) {
-        void incrementDailyTelemetry({ counters: { tts_rate_limited: 1 }, lambdaEvent: event });
-        return errorResponse(429, 'TTS_RATE_LIMITED');
+      const rateRules = [
+        { scope: 'tts-burst', identifier: rateId, limit: TTS_BURST_LIMIT, windowMs: TTS_BURST_WINDOW_MS },
+        { scope: 'tts-daily-ip', identifier: ip, limit: TTS_DAILY_IP_LIMIT, windowMs: TTS_DAY_WINDOW_MS },
+      ];
+      for (const rule of rateRules) {
+        const rate = await checkRateLimit({ ...guardOptions, ...rule, onStoreError: 'fail-closed' });
+        if (rate.storeError) return errorResponse(503, 'GUARD_STORE_UNAVAILABLE');
+        if (!rate.allowed) {
+          record({ tts_rate_limited: 1 });
+          return errorResponse(429, 'TTS_RATE_LIMITED', retryAfter(rate.resetAt));
+        }
       }
-      const dailyIp = await checkRateLimit({
-        scope: 'tts-daily-ip',
-        identifier: ip,
-        limit: TTS_DAILY_IP_LIMIT,
-        windowMs: TTS_DAY_WINDOW_MS,
-        lambdaEvent: event,
-      });
-      if (!dailyIp.allowed) {
-        void incrementDailyTelemetry({ counters: { tts_rate_limited: 1 }, lambdaEvent: event });
-        return errorResponse(429, 'TTS_RATE_LIMITED');
-      }
-      const spent = await getDailySpend({ scope: 'tts', lambdaEvent: event });
-      if (spent + TTS_COST_PER_CLIP_USD > ttsDailyBudget()) {
-        void incrementDailyTelemetry({ counters: { tts_budget_exceeded: 1 }, lambdaEvent: event });
-        return errorResponse(503, 'TTS_BUDGET_EXCEEDED');
-      }
-      await adjustDailySpend({ scope: 'tts', deltaUsd: TTS_COST_PER_CLIP_USD, lambdaEvent: event });
     }
 
-    const result = await synthesize(speech, host, key, signal);
-    void incrementDailyTelemetry({
-      counters: result.statusCode === 200 ? { tts_calls: 1, tts_success: 1 } : { tts_calls: 1, tts_failures: 1 },
-      lambdaEvent: event,
+    const reservation = await reserveDailySpend({
+      ...guardOptions, scope: 'tts', costUsd: TTS_COST_PER_CLIP_USD, limitUsd: ttsDailyBudget(), onStoreError: 'fail-closed',
     });
+    if (reservation.storeError) return errorResponse(503, 'GUARD_STORE_UNAVAILABLE');
+    if (!reservation.allowed) {
+      record({ tts_budget_exceeded: 1 });
+      return errorResponse(503, 'TTS_BUDGET_EXCEEDED');
+    }
+    signal.throwIfAborted();
+    const result = await waitWithin(synthesize(speech, host, key, signal), signal);
+    record(result.statusCode === 200 ? { tts_calls: 1, tts_success: 1 } : { tts_calls: 1, tts_failures: 1 });
     return result;
   } catch (error) {
-    void incrementDailyTelemetry({ counters: { tts_calls: 1, tts_failures: 1 }, lambdaEvent: event });
+    if (error?.name === 'GuardStoreError') return errorResponse(503, 'GUARD_STORE_UNAVAILABLE');
+    record({ tts_calls: 1, tts_failures: 1 });
     logTtsEvent(ttsEventForError(error), speech);
     return errorResponse(502, 'TTS_UNAVAILABLE');
+  } finally {
+    deadline.dispose();
   }
 };
 
@@ -305,6 +308,7 @@ async function synthesize(speech, host, key, signal) {
   }
   const dataFromModel = await response.json();
   const audioUrl = trustedAudioUrl(dataFromModel.output?.audio?.url);
+  signal.throwIfAborted();
   const audio = await readWave(await fetch(audioUrl, { signal, redirect: 'error' }));
   return {
     statusCode: 200,

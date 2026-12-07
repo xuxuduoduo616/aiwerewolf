@@ -9,6 +9,7 @@ export const MAX_ACCOUNT_LEDGER_LIMIT = 100;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ID = /^[a-z0-9][a-z0-9_:-]{0,127}$/;
 const ASSET_KEY = /^[a-z0-9][a-z0-9/_-]{0,127}$/;
+const LEDGER_TIMESTAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,6}))?(Z|[+-]\d{2}:\d{2})$/;
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/;
 const ALLOWED_MILESTONES = [7, 14, 30, 60, 90] as const;
 const LEDGER_EVENTS = new Set([
@@ -34,6 +35,7 @@ export interface AccountCatalogItem {
   price: number;
   assetKey: string;
   purchaseEnabled: boolean;
+  retired?: true;
 }
 
 export interface AccountInventoryItem {
@@ -153,9 +155,11 @@ const parseCurrency = (value: unknown): EconomyCurrency | null => (
 );
 
 const parseCatalogItem = (value: unknown): AccountCatalogItem | null => {
-  if (!isRecord(value) || !exactKeys(value, [
-    'id', 'name', 'itemKind', 'tier', 'currency', 'price', 'assetKey', 'purchaseEnabled',
-  ])) return null;
+  if (!isRecord(value)) return null;
+  const retired = value.retired === true;
+  const fields = ['id', 'name', 'itemKind', 'tier', 'currency', 'price', 'assetKey', 'purchaseEnabled'];
+  if (retired) fields.push('retired');
+  if (!exactKeys(value, fields) || (retired && value.purchaseEnabled !== false)) return null;
   if (typeof value.id !== 'string' || !ID.test(value.id)
     || typeof value.name !== 'string' || value.name.length < 1 || value.name.length > 80
     || (value.itemKind !== 'skin' && value.itemKind !== 'avatar_frame')
@@ -167,11 +171,10 @@ const parseCatalogItem = (value: unknown): AccountCatalogItem | null => {
   if (value.currency !== null && currency === null) return null;
 
   if (value.itemKind === 'skin') {
-    if (!SKIN_CATALOG_BY_ID.has(value.id)
-      || (value.tier !== 'basic' && value.tier !== 'premium')
-      || currency === null) return null;
+    if ((value.tier !== 'basic' && value.tier !== 'premium')
+      || (!retired && (!SKIN_CATALOG_BY_ID.has(value.id) || currency === null))) return null;
   } else {
-    if (!KNOWN_FRAMES.has(value.id) || value.purchaseEnabled || currency !== null || value.price !== 0
+    if ((!retired && !KNOWN_FRAMES.has(value.id)) || value.purchaseEnabled || currency !== null || value.price !== 0
       || (value.tier !== 'common' && value.tier !== 'rare')) return null;
   }
   return value as unknown as AccountCatalogItem;
@@ -179,17 +182,39 @@ const parseCatalogItem = (value: unknown): AccountCatalogItem | null => {
 
 const parseInventoryItem = (
   value: unknown,
-  catalog: ReadonlyMap<string, AccountCatalogItem>,
+  catalog: Map<string, AccountCatalogItem>,
 ): AccountInventoryItem | null => {
   if (!isRecord(value) || !exactKeys(value, [
     'id', 'name', 'itemKind', 'tier', 'assetKey', 'source', 'acquiredAt',
   ])) return null;
-  const catalogItem = typeof value.id === 'string' ? catalog.get(value.id) : undefined;
-  if (!catalogItem || value.name !== catalogItem.name || value.itemKind !== catalogItem.itemKind
-    || value.tier !== catalogItem.tier || value.assetKey !== catalogItem.assetKey
+  if (typeof value.id !== 'string'
     || (value.source !== 'purchase' && value.source !== 'check_in_milestone')
     || !isTimestamp(value.acquiredAt)) return null;
+  const catalogItem = catalog.get(value.id);
+  if (catalogItem) {
+    if (value.name !== catalogItem.name || value.itemKind !== catalogItem.itemKind
+      || value.tier !== catalogItem.tier || value.assetKey !== catalogItem.assetKey) return null;
+  } else {
+    // Older RPC versions omit inactive catalog rows while returning the owned
+    // item. The inventory already has the metadata needed for display.
+    const archived = parseCatalogItem({
+      id: value.id, name: value.name, itemKind: value.itemKind, tier: value.tier,
+      assetKey: value.assetKey, currency: null, price: 0, purchaseEnabled: false, retired: true,
+    });
+    if (!archived) return null;
+    catalog.set(archived.id, archived);
+  }
   return value as unknown as AccountInventoryItem;
+};
+
+const ledgerTimestampMicros = (value: unknown): bigint | null => {
+  if (typeof value !== 'string' || value.length > 40) return null;
+  const match = LEDGER_TIMESTAMP.exec(value);
+  if (!match) return null;
+  const [, dateTime, fraction = '', timezone] = match;
+  const milliseconds = Date.parse(`${dateTime}${timezone}`);
+  if (!Number.isFinite(milliseconds)) return null;
+  return BigInt(milliseconds) * 1_000n + BigInt(fraction.padEnd(6, '0'));
 };
 
 const parseLedgerRow = (value: unknown): AccountLedgerRow | null => {
@@ -202,15 +227,16 @@ const parseLedgerRow = (value: unknown): AccountLedgerRow | null => {
     || value.balanceAfter > 2_000_000_000
     || typeof value.eventType !== 'string' || !LEDGER_EVENTS.has(value.eventType)
     || typeof value.referenceId !== 'string' || value.referenceId.length < 1 || value.referenceId.length > 128
-    || !isTimestamp(value.createdAt)) return null;
+    || ledgerTimestampMicros(value.createdAt) === null) return null;
   return value as unknown as AccountLedgerRow;
 };
 
 const isDescendingLedger = (rows: readonly AccountLedgerRow[]): boolean => rows.every((row, index) => {
   if (index === 0) return true;
   const prior = rows[index - 1];
-  const priorTime = Date.parse(prior.createdAt);
-  const time = Date.parse(row.createdAt);
+  const priorTime = ledgerTimestampMicros(prior.createdAt);
+  const time = ledgerTimestampMicros(row.createdAt);
+  if (priorTime === null || time === null) return false;
   return priorTime > time || (priorTime === time && prior.id.toLowerCase() > row.id.toLowerCase());
 });
 
@@ -224,13 +250,14 @@ export const parseAccountEconomyEnvelope = (
   const data = value.data;
   if (!exactKeys(data, [
     'catalog', 'wallet', 'inventory', 'equippedSkinId', 'checkIn', 'onboarding', 'ledger', 'nextCursor',
-  ]) || !Array.isArray(data.catalog) || data.catalog.length > 16
+  ]) || !Array.isArray(data.catalog) || data.catalog.length > 144
     || !Array.isArray(data.inventory) || data.inventory.length > 128 || !Array.isArray(data.ledger)
     || data.ledger.length > expectedLedgerLimit) return null;
 
   const catalogItems = data.catalog.map(parseCatalogItem);
   if (catalogItems.some(item => item === null)) return null;
   const catalog = catalogItems as AccountCatalogItem[];
+  if (catalog.filter(item => !item.retired).length > 16) return null;
   const catalogIds = new Set(catalog.map(item => item.id));
   if (catalogIds.size !== catalog.length) return null;
   const catalogById = new Map(catalog.map(item => [item.id, item]));
@@ -243,7 +270,7 @@ export const parseAccountEconomyEnvelope = (
   if (inventoryItems.some(item => item === null)) return null;
   const inventory = inventoryItems as AccountInventoryItem[];
   const inventoryIds = new Set(inventory.map(item => item.id));
-  if (inventoryIds.size !== inventory.length) return null;
+  if (inventoryIds.size !== inventory.length || catalog.some(item => item.retired && !inventoryIds.has(item.id))) return null;
   if (data.equippedSkinId !== null && (
     typeof data.equippedSkinId !== 'string'
     || !inventoryIds.has(data.equippedSkinId)
@@ -276,7 +303,7 @@ export const parseAccountEconomyEnvelope = (
   )) return null;
 
   return {
-    catalog,
+    catalog: [...catalogById.values()],
     wallet: { coins: data.wallet.coins, crystals: data.wallet.crystals },
     inventory,
     equippedSkinId: data.equippedSkinId as string | null,

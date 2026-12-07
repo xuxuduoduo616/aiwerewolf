@@ -83,8 +83,8 @@ describe('per-match expression model routing', () => {
     await generateWolfChat(players.filter(player => player.role === Role.WEREWOLF), players, [], 1, []);
     await generateAIAction(players[7], players, [], 'VOTE', []);
     expect(mockLLM).toHaveBeenCalledTimes(1);
-    expect(mockLLM.mock.calls[0].slice(2, 4)).toEqual([difficulty === 'hard' ? 'deepseek-v4-pro' : 'deepseek-flash', difficulty]);
-    expect(mockWolfLLM.mock.calls[0][2]).toBe(difficulty === 'hard' ? 'deepseek-v4-pro' : 'deepseek-flash');
+    expect(mockLLM.mock.calls[0].slice(2, 4)).toEqual(['deepseek-auto', difficulty]);
+    expect(mockWolfLLM.mock.calls[0][2]).toBe('deepseek-auto');
     expect(mockWolfLLM.mock.calls[0][4]).toBe(difficulty);
   });
   it('threads the selected model into dialogue while actions make zero remote calls', async () => {

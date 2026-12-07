@@ -48,4 +48,16 @@ describe('model adapter compatibility alias', () => {
     }));
     expect(ok.status).toBe(200);
   });
+
+  it('returns a configuration error for production generation with an invalid signing secret', async () => {
+    vi.stubEnv('CONTEXT', 'production');
+    vi.stubEnv('SESSION_TOKEN_SECRET', 'fixture-short');
+    const response = await modelAdapter.default(new Request(`${ORIGIN}/.netlify/functions/model-adapter`, {
+      method: 'POST',
+      headers: { Origin: ORIGIN },
+      body: JSON.stringify({ model: 'gemini-2.5-flash', prompt: 'hello' }),
+    }));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: 'SESSION_NOT_CONFIGURED' });
+  });
 });

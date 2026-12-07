@@ -1,24 +1,24 @@
 'use strict';
 
-// Shared server-only security, rate-limit, budget, and anonymous daily telemetry
-// state backed by Netlify Blobs with safe in-memory fallback (local dev, tests,
-// or transient Blobs unavailability never interrupt gameplay).
-
+// Shared server-only rate limits, budget reservations, and aggregate telemetry.
 const crypto = require('node:crypto');
+const { isIP } = require('node:net');
 
 const STORE_NAME = 'aiwerewolf-guards';
-const SESSION_TOKEN_TTL_SECONDS = 2 * 60 * 60; // 2 hours
-const BLOBS_TIMEOUT_MS = 1500;
-const MAX_MEMORY_RATE_KEYS = 2000;
+const SESSION_TOKEN_TTL_SECONDS = 2 * 60 * 60;
+const BLOBS_TIMEOUT_MS = 1_500;
+const GUARD_TIMEOUT_MS = 5_000;
+const MAX_MEMORY_RATE_KEYS = 2_000;
+const MAX_MEMORY_DAY_KEYS = 128;
+const DAY_RETENTION_MS = 7 * 86_400_000;
+const MAX_PENDING_RESERVATIONS = 2_048;
+const MAX_SETTLED_RESERVATIONS = 512;
+const RESERVATION_TTL_MS = 5 * 60_000;
 const CAS_MAX_ATTEMPTS = 8;
 const CAS_BASE_BACKOFF_MS = process.env.VITEST || process.env.NODE_ENV === 'test' ? 1 : 5;
 const CAS_MAX_BACKOFF_MS = process.env.VITEST || process.env.NODE_ENV === 'test' ? 5 : 40;
 
-const STORE_FAILURE_POLICIES = Object.freeze({
-  FALLBACK: 'fallback',
-  FAIL_CLOSED: 'fail-closed',
-  THROW: 'throw',
-});
+const STORE_FAILURE_POLICIES = Object.freeze({ FALLBACK: 'fallback', FAIL_CLOSED: 'fail-closed', THROW: 'throw' });
 const VALID_FAILURE_POLICIES = new Set(Object.values(STORE_FAILURE_POLICIES));
 
 class GuardStoreError extends Error {
@@ -36,45 +36,101 @@ const memoryRateBuckets = new Map();
 const memorySpendByKey = new Map();
 const memoryTelemetryByDay = new Map();
 const keyOperationQueues = new Map();
-
+let lastDaySweep = null;
 let blobsModuleCache;
 let injectedBlobsStore = null;
+let injectedMemoryStore = false;
 
-function roundMicro(value) {
-  return Math.round(value * 1e6) / 1e6;
-}
+// A process-only key supports offline development without turning the stored
+// fingerprint into a plain IP hash. A deployed runtime without a configured
+// HMAC key shares one conservative bucket and persists no IP-derived value.
+const localKeySymbol = Symbol.for('aiwerewolf.guard.local-hmac-key');
+
+const roundMicro = value => Math.round(value * 1e6) / 1e6;
+const ceilMicro = value => Math.max(0, Math.ceil(value * 1e6 - 1e-8) / 1e6);
+const floorMicro = value => Math.floor(value * 1e6 + 1e-8) / 1e6;
+const isTestRuntime = () => Boolean(process.env.VITEST) || process.env.NODE_ENV === 'test';
+const isDeployedRuntime = () => isProductionRuntime() || process.env.NETLIFY === 'true' || Boolean(process.env.CONTEXT);
 
 function resolveStoreFailurePolicy(override) {
-  if (typeof override === 'string' && VALID_FAILURE_POLICIES.has(override)) {
-    return override;
-  }
+  if (VALID_FAILURE_POLICIES.has(override)) return override;
   const envPolicy = String(process.env.GUARD_STORE_FAILURE_POLICY || '').trim().toLowerCase();
-  if (VALID_FAILURE_POLICIES.has(envPolicy)) {
-    return envPolicy;
-  }
-  return STORE_FAILURE_POLICIES.FALLBACK;
+  return VALID_FAILURE_POLICIES.has(envPolicy) ? envPolicy : STORE_FAILURE_POLICIES.FALLBACK;
 }
 
-async function withKeyLock(key, fn) {
-  const prev = keyOperationQueues.get(key) || Promise.resolve();
+function operationBudget(deadlineMs, signal) {
+  return { deadlineMs: Number.isFinite(deadlineMs) ? deadlineMs : Date.now() + GUARD_TIMEOUT_MS, signal };
+}
+
+function budgetError({ operation, key }) {
+  return new GuardStoreError('guard-deadline', { operation, key });
+}
+
+// Race operations that do not support cancellation (including mutex waits),
+// while also aborting transport and clearing the timer on every exit.
+function bounded(work, budget, { limitMs = Infinity, operation, key } = {}) {
+  const remainingMs = budget.deadlineMs - Date.now();
+  if (remainingMs <= 0 || budget.signal?.aborted) {
+    return Promise.reject(budgetError({ operation, key }));
+  }
+  const controller = new AbortController();
+  let timer;
+  let abort;
+  const interrupted = new Promise((_, reject) => {
+    abort = () => {
+      reject(budgetError({ operation, key }));
+      controller.abort();
+    };
+    timer = setTimeout(() => {
+      const error = remainingMs <= limitMs
+        ? budgetError({ operation, key })
+        : new GuardStoreError('blobs-timeout', { operation, key });
+      reject(error);
+      controller.abort();
+    }, Math.min(remainingMs, limitMs));
+    budget.signal?.addEventListener('abort', abort, { once: true });
+  });
+  return Promise.race([interrupted, Promise.resolve().then(async () => {
+    controller.signal.throwIfAborted();
+    const result = await work(controller.signal);
+    if (budget.signal?.aborted || Date.now() >= budget.deadlineMs) throw budgetError({ operation, key });
+    return result;
+  })]).finally(() => {
+    clearTimeout(timer);
+    budget.signal?.removeEventListener('abort', abort);
+  });
+}
+
+async function withKeyLock(key, budget, operation, fn) {
+  const previous = keyOperationQueues.get(key) || Promise.resolve();
   let release;
   const current = new Promise(resolve => { release = resolve; });
-  const tail = prev.then(() => current);
+  const tail = previous.then(() => current);
   keyOperationQueues.set(key, tail);
-  await prev;
   try {
+    await bounded(() => previous, budget, { operation, key });
+    if (budget.signal?.aborted || Date.now() >= budget.deadlineMs) throw budgetError({ operation, key });
     return await fn();
   } finally {
     release();
-    if (keyOperationQueues.get(key) === tail) {
-      keyOperationQueues.delete(key);
-    }
+    // A cancelled waiter may finish before the previous owner. Leave its
+    // tail in the queue until that owner releases, so no later caller barges in.
+    void tail.then(() => {
+      if (keyOperationQueues.get(key) === tail) keyOperationQueues.delete(key);
+    });
   }
 }
 
-function sleep(ms) {
-  if (ms <= 0) return Promise.resolve();
-  return new Promise(resolve => setTimeout(resolve, ms));
+function sleep(ms, signal) {
+  return new Promise(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener('abort', finish, { once: true });
+  });
 }
 
 function loadBlobsModule() {
@@ -87,254 +143,157 @@ function loadBlobsModule() {
   return blobsModuleCache;
 }
 
+function hasSdkTransport(store) {
+  return typeof store?.name === 'string'
+    && typeof store.client?.getFinalRequest === 'function'
+    && typeof store.client.fetch === 'function';
+}
+
 function getBlobsStore(lambdaEvent) {
   if (injectedBlobsStore) return injectedBlobsStore;
-  // Never hit remote Blobs during Vitest / local unit tests unless explicitly injected.
-  if (process.env.VITEST || process.env.NODE_ENV === 'test') return null;
+  if (isTestRuntime()) return null;
   const mod = loadBlobsModule();
   if (!mod || typeof mod.getStore !== 'function') return null;
   try {
-    if (lambdaEvent && typeof mod.connectLambda === 'function') {
-      mod.connectLambda(lambdaEvent);
-    }
-    return mod.getStore({ name: STORE_NAME });
+    if (lambdaEvent?.blobs && typeof mod.connectLambda === 'function') mod.connectLambda(lambdaEvent);
+    const store = mod.getStore({ name: STORE_NAME });
+    return hasSdkTransport(store) ? store : null;
   } catch {
     return null;
   }
 }
 
-function withTimeout(promise, ms) {
-  let timer;
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('blobs-timeout')), ms);
-    }),
-  ]).finally(() => clearTimeout(timer));
-}
-
-function classifyStoreError(error, fallbackCode) {
-  if (error && error.message === 'blobs-timeout') return 'blobs-timeout';
-  return fallbackCode;
-}
-
 function isPreconditionFailedError(error) {
-  const status = Number(error?.status || error?.statusCode || 0);
-  return status === 412;
+  return Number(error?.status || error?.statusCode || 0) === 412;
 }
 
-function supportsCas(store) {
-  return Boolean(
-    store
-    && typeof store.getWithMetadata === 'function'
-    && (typeof store.set === 'function' || typeof store.setJSON === 'function')
-  );
+function hasCompareAndSwap(store) {
+  return hasSdkTransport(store)
+    || (typeof store?.getWithMetadata === 'function' && typeof store.set === 'function');
 }
 
-function parseJsonObjectMaybe(value) {
-  if (value && typeof value === 'object') return value;
-  if (typeof value === 'string') {
-    try {
-      const parsed = JSON.parse(value);
-      return parsed && typeof parsed === 'object' ? parsed : null;
-    } catch {
-      return null;
-    }
+function parseStoredObject(value) {
+  const parsed = typeof value === 'string' ? JSON.parse(value) : value;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new GuardStoreError('blobs-invalid-record');
   }
-  return null;
+  return parsed;
 }
 
-async function readBlobWithEtag(store, key) {
-  if (typeof store.getWithMetadata === 'function') {
-    let res;
-    try {
-      res = await withTimeout(
-        store.getWithMetadata(key, { type: 'json', consistency: 'strong' }),
-        BLOBS_TIMEOUT_MS,
-      );
-    } catch (error) {
-      if (error && error.name === 'BlobsConsistencyError') {
-        res = await withTimeout(
-          store.getWithMetadata(key, { type: 'json' }),
-          BLOBS_TIMEOUT_MS,
-        );
-      } else {
-        throw error;
+// @netlify/blobs 10.7.9 drops preconditions in setJSON, and conditional set
+// treats every final response except 412 as success. Reuse the pinned SDK's
+// endpoint/auth resolution, then inspect the actual HTTP response and pass
+// the request signal. The SDK's implicit HTTP retries are intentionally bypassed.
+async function sdkRequest(store, key, { method, consistency, headers, body, signal }) {
+  const client = store.client;
+  const resolvingClient = Object.create(client);
+  resolvingClient.fetch = (url, options) => client.fetch(url, { ...options, signal, redirect: 'error' });
+  const target = await resolvingClient.getFinalRequest({ key, method, consistency, storeName: store.name });
+  signal.throwIfAborted();
+  return client.fetch(target.url, {
+    method,
+    headers: { ...target.headers, ...headers },
+    body,
+    signal,
+    redirect: 'error',
+  });
+}
+
+async function readBlobWithEtag(store, key, budget) {
+  return bounded(async signal => {
+    const get = async consistency => {
+      if (hasSdkTransport(store)) {
+        const response = await sdkRequest(store, key, {
+          method: 'get', consistency, signal, headers: { 'cache-control': 'no-cache' },
+        });
+        if (response.status === 404) return null;
+        if (!response.ok) throw new GuardStoreError('blobs-read-error');
+        return { data: await response.json(), etag: response.headers.get('etag') };
       }
+      // Non-SDK adapters are explicit test injections.
+      if (typeof store.getWithMetadata === 'function') {
+        return store.getWithMetadata(key, { type: 'json', consistency, signal });
+      }
+      const data = await store.get(key, { type: 'json', consistency, signal });
+      return data == null ? null : { data };
+    };
+    let response;
+    try {
+      response = await get('strong');
+    } catch (error) {
+      if (error?.name !== 'BlobsConsistencyError') throw error;
+      // Lambda v1 lacks an uncached edge URL. Its possibly stale read can
+      // only seed a server-validated CAS; repeated conflicts deny admission.
+      signal.throwIfAborted();
+      response = await get('eventual');
     }
-    if (!res) return { exists: false, data: null, etag: null };
+    if (!response) return { exists: false, data: null, etag: null };
     return {
       exists: true,
-      data: parseJsonObjectMaybe(res.data),
-      etag: typeof res.etag === 'string' && res.etag ? res.etag : null,
+      data: parseStoredObject(response.data),
+      etag: typeof response.etag === 'string' && response.etag.trim() ? response.etag : null,
     };
-  }
+  }, budget, { key, limitMs: BLOBS_TIMEOUT_MS });
+}
 
-  let raw;
-  try {
-    raw = await withTimeout(
-      store.get(key, { type: 'json', consistency: 'strong' }),
-      BLOBS_TIMEOUT_MS,
-    );
-  } catch (error) {
-    if (error && error.name === 'BlobsConsistencyError') {
-      raw = await withTimeout(store.get(key, { type: 'json' }), BLOBS_TIMEOUT_MS);
-    } else {
+function writeBlobConditional(store, key, value, condition, budget) {
+  return bounded(async signal => {
+    if (hasSdkTransport(store)) {
+      const headers = condition.onlyIfNew ? { 'if-none-match': '*' } : { 'if-match': condition.onlyIfMatch };
+      const response = await sdkRequest(store, key, {
+        method: 'put', signal, body: JSON.stringify(value),
+        headers: { ...headers, 'content-type': 'application/json', 'cache-control': 'max-age=0, stale-while-revalidate=60' },
+      });
+      if (response.status === 412) return false;
+      if (!response.ok) throw new GuardStoreError('blobs-write-error');
+      return true;
+    }
+    try {
+      const result = await store.set(key, JSON.stringify(value), { ...condition, signal });
+      if (typeof result?.modified !== 'boolean') throw new GuardStoreError('blobs-unconfirmed-write');
+      return result.modified;
+    } catch (error) {
+      if (isPreconditionFailedError(error)) return false;
       throw error;
     }
-  }
-  const data = parseJsonObjectMaybe(raw);
-  return {
-    exists: data !== null,
-    data,
-    etag: null,
-  };
+  }, budget, { key, limitMs: BLOBS_TIMEOUT_MS });
 }
 
-async function writeBlobConditional(store, key, value, condition) {
-  const writeOptions = condition || undefined;
-  // In @netlify/blobs@10.7.9, Store.prototype.setJSON spreads `...conditions`
-  // instead of passing `{ conditions }` to client.makeRequest, silently dropping
-  // If-Match / If-None-Match headers. Store.prototype.set passes `conditions`
-  // properly, so prefer `store.set` with serialized JSON for conditional writes
-  // whenever available, while remaining compatible with setJSON-only mocks.
-  let res;
+function failed(error, fallbackCode) {
+  return { ok: false, errorCode: error instanceof GuardStoreError ? error.code : fallbackCode, cause: error };
+}
+
+async function readBlobRecord(store, key, budget) {
+  if (!store) return failed(null, 'blobs-unavailable');
   try {
-    if (condition && typeof store.set === 'function') {
-      res = await withTimeout(
-        store.set(key, JSON.stringify(value), writeOptions),
-        BLOBS_TIMEOUT_MS,
-      );
-    } else if (typeof store.setJSON === 'function') {
-      res = await withTimeout(
-        writeOptions ? store.setJSON(key, value, writeOptions) : store.setJSON(key, value),
-        BLOBS_TIMEOUT_MS,
-      );
-    } else if (typeof store.set === 'function') {
-      res = await withTimeout(
-        writeOptions ? store.set(key, JSON.stringify(value), writeOptions) : store.set(key, JSON.stringify(value)),
-        BLOBS_TIMEOUT_MS,
-      );
-    } else {
-      throw new Error('blobs-store-missing-write-method');
-    }
+    return { ok: true, ...await readBlobWithEtag(store, key, budget) };
   } catch (error) {
-    if (condition && isPreconditionFailedError(error)) {
-      return { modified: false, etag: null };
-    }
-    throw error;
-  }
-
-  if (res && typeof res === 'object' && res.modified === false) {
-    return { modified: false, etag: null };
-  }
-  return {
-    modified: true,
-    etag: res && typeof res.etag === 'string' ? res.etag : null,
-  };
-}
-
-async function readBlobRecord(store, key) {
-  if (!store) return { status: 'no-store', exists: false, data: null };
-  try {
-    const entry = await readBlobWithEtag(store, key);
-    return { status: 'ok', exists: entry.exists, data: entry.data, etag: entry.etag };
-  } catch (error) {
-    return {
-      status: 'error',
-      errorCode: classifyStoreError(error, 'blobs-read-error'),
-      cause: error,
-    };
+    return failed(error, 'blobs-read-error');
   }
 }
 
-async function mutateBlobJson({ store, key, compute, maxAttempts = CAS_MAX_ATTEMPTS }) {
-  if (!store) return { status: 'no-store' };
+async function mutateBlobJson(store, key, compute, budget) {
+  if (!store) return failed(null, 'blobs-unavailable');
+  if (!hasCompareAndSwap(store)) return failed(null, 'blobs-cas-unavailable');
 
-  if (!supportsCas(store)) {
-    let entry;
+  for (let attempt = 0; attempt < CAS_MAX_ATTEMPTS; attempt += 1) {
+    const entry = await readBlobRecord(store, key, budget);
+    if (!entry.ok) return entry;
+    if (entry.exists && !entry.etag) return failed(null, 'blobs-missing-etag');
     try {
-      entry = await readBlobWithEtag(store, key);
+      const decision = compute(entry.data);
+      if (!decision.write) return { ok: true, ...decision };
+      const condition = entry.exists ? { onlyIfMatch: entry.etag } : { onlyIfNew: true };
+      if (await writeBlobConditional(store, key, decision.next, condition, budget)) return { ok: true, ...decision };
+      if (attempt + 1 < CAS_MAX_ATTEMPTS) {
+        const delay = Math.min(CAS_MAX_BACKOFF_MS, CAS_BASE_BACKOFF_MS * (attempt + 1));
+        await bounded(signal => sleep(delay + Math.floor(Math.random() * (CAS_BASE_BACKOFF_MS + 1)), signal), budget, { key });
+      }
     } catch (error) {
-      return {
-        status: 'error',
-        errorCode: classifyStoreError(error, 'blobs-read-error'),
-        cause: error,
-      };
-    }
-    const decision = compute(entry.data, { exists: entry.exists, etag: null, attempt: 0 });
-    if (!decision.write) {
-      return { status: 'ok', written: false, data: entry.data, result: decision.result, attempts: 1 };
-    }
-    try {
-      const writeResult = await writeBlobConditional(store, key, decision.nextValue, null);
-      return {
-        status: 'ok',
-        written: true,
-        value: decision.nextValue,
-        etag: writeResult.etag,
-        result: decision.result,
-        attempts: 1,
-      };
-    } catch (error) {
-      return {
-        status: 'error',
-        errorCode: classifyStoreError(error, 'blobs-write-error'),
-        cause: error,
-      };
+      return failed(error, 'blobs-write-error');
     }
   }
-
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    let entry;
-    try {
-      entry = await readBlobWithEtag(store, key);
-    } catch (error) {
-      return {
-        status: 'error',
-        errorCode: classifyStoreError(error, 'blobs-read-error'),
-        cause: error,
-      };
-    }
-    const decision = compute(entry.data, { exists: entry.exists, etag: entry.etag, attempt });
-    if (!decision.write) {
-      return { status: 'ok', written: false, data: entry.data, result: decision.result, attempts: attempt + 1 };
-    }
-    const condition = !entry.exists
-      ? { onlyIfNew: true }
-      : (entry.etag ? { onlyIfMatch: entry.etag } : null);
-    let writeResult;
-    try {
-      writeResult = await writeBlobConditional(store, key, decision.nextValue, condition);
-    } catch (error) {
-      return {
-        status: 'error',
-        errorCode: classifyStoreError(error, 'blobs-write-error'),
-        cause: error,
-      };
-    }
-    if (writeResult.modified) {
-      return {
-        status: 'ok',
-        written: true,
-        value: decision.nextValue,
-        etag: writeResult.etag,
-        result: decision.result,
-        attempts: attempt + 1,
-      };
-    }
-    if (attempt + 1 < maxAttempts) {
-      const baseDelay = Math.min(CAS_MAX_BACKOFF_MS, CAS_BASE_BACKOFF_MS * (attempt + 1));
-      const jitter = Math.floor(Math.random() * (CAS_BASE_BACKOFF_MS + 1));
-      await sleep(baseDelay + jitter);
-    }
-  }
-
-  return {
-    status: 'error',
-    errorCode: 'blobs-cas-exhausted',
-    cause: new Error('blobs-cas-exhausted'),
-  };
+  return failed(null, 'blobs-cas-exhausted');
 }
 
 function dayKey(date = new Date()) {
@@ -343,48 +302,69 @@ function dayKey(date = new Date()) {
 
 function getHeader(headers, name) {
   const target = name.toLowerCase();
+  if (typeof headers?.get === 'function') return headers.get(target) || '';
   for (const [key, value] of Object.entries(headers || {})) {
     if (key.toLowerCase() === target && typeof value === 'string') return value;
   }
   return '';
 }
 
-function resolveAllowedOrigin(headers, extraOrigins = []) {
-  const configured = (process.env.ALLOWED_ORIGIN || '')
-    .split(',')
-    .map(value => value.trim())
-    .filter(Boolean);
-  const allowed = [...new Set([...configured, ...extraOrigins.filter(Boolean)])];
-  if (!allowed.length) return null;
+function resolveAllowedOrigin(headers, extraOrigins = [], { allowedOrigins, targetOrigin, requireSameOrigin = false } = {}) {
+  const configured = allowedOrigins ?? String(process.env.ALLOWED_ORIGIN || '').split(',');
+  const allowed = [...new Set([...configured, ...extraOrigins].filter(Boolean).map(value => value.trim()))];
+  const origin = getHeader(headers, 'origin').trim();
+  const fetchSite = getHeader(headers, 'sec-fetch-site').trim().toLowerCase();
+  const host = getHeader(headers, 'host').trim().toLowerCase();
+  const referer = getHeader(headers, 'referer').trim();
+  if (origin) {
+    if (!allowed.includes(origin)) return null;
+    if (requireSameOrigin && (origin !== targetOrigin || (fetchSite && fetchSite !== 'same-origin'))) return null;
+    return origin;
+  }
+  if (fetchSite && fetchSite !== 'same-origin') return null;
 
-  const origin = getHeader(headers, 'origin');
-  if (origin) return allowed.includes(origin) ? origin : null;
-
-  const host = getHeader(headers, 'host');
-  const fetchSite = getHeader(headers, 'sec-fetch-site').toLowerCase();
-  const referer = getHeader(headers, 'referer');
-  for (const allowedOrigin of allowed) {
+  let refererOrigin;
+  try {
+    refererOrigin = referer ? new URL(referer).origin : '';
+  } catch {
+    return null;
+  }
+  for (const candidate of allowed) {
     try {
-      const parsed = new URL(allowedOrigin);
-      if (parsed.host !== host) continue;
-      if (fetchSite === 'same-origin' || fetchSite === 'same-site') return allowedOrigin;
-      if (referer && new URL(referer).origin === allowedOrigin) return allowedOrigin;
+      const parsed = new URL(candidate);
+      if (targetOrigin ? candidate !== targetOrigin : parsed.host !== host) continue;
+      if (host && parsed.host !== host) continue;
+      if (refererOrigin && refererOrigin !== candidate) continue;
+      if (fetchSite === 'same-origin' || refererOrigin === candidate) return candidate;
     } catch {
-      // Invalid configured origin never widens access.
+      // Invalid configured origins do not participate in fallback matching.
     }
   }
   return null;
 }
 
-function clientIpFromHeaders(headers) {
-  const raw = getHeader(headers, 'x-nf-client-connection-ip')
-    || getHeader(headers, 'x-forwarded-for')
-    || 'unknown';
-  return String(raw).split(',')[0].trim() || 'unknown';
+function clientIpFromHeaders(headers, platformIp) {
+  for (const value of [platformIp, getHeader(headers, 'x-nf-client-connection-ip')]) {
+    const ip = typeof value === 'string' ? value.trim().toLowerCase() : '';
+    if (!isIP(ip) || ip.includes('%')) continue;
+    if (isIP(ip) === 4) return ip;
+    const normalized = new URL(`http://[${ip}]`).hostname.slice(1, -1);
+    const mapped = /^::ffff:([a-f0-9]{1,4}):([a-f0-9]{1,4})$/.exec(normalized);
+    if (!mapped) return normalized;
+    const high = Number.parseInt(mapped[1], 16);
+    const low = Number.parseInt(mapped[2], 16);
+    return [high >> 8, high & 255, low >> 8, low & 255].join('.');
+  }
+  return 'unknown';
 }
 
 function hashIdentifier(value) {
-  return crypto.createHash('sha256').update(String(value || 'unknown')).digest('hex').slice(0, 16);
+  const dedicated = String(process.env.GUARD_RATE_LIMIT_SECRET || '').trim();
+  const configured = dedicated.length >= 16 ? dedicated : getSessionSecret();
+  if (!configured && isDeployedRuntime()) return 'unconfigured';
+  const key = configured || (globalThis[localKeySymbol] ??= crypto.randomBytes(32));
+  return crypto.createHmac('sha256', key)
+    .update('aiwerewolf-rate-limit-v2\0').update(String(value || 'unknown')).digest('hex').slice(0, 32);
 }
 
 function getSessionSecret() {
@@ -441,473 +421,310 @@ function verifySessionToken(token, nowMs = Date.now()) {
   return { sid, iat, exp };
 }
 
-function evictExpiredMemoryBuckets(nowMs) {
-  if (memoryRateBuckets.size < MAX_MEMORY_RATE_KEYS) return;
-  for (const [key, bucket] of memoryRateBuckets.entries()) {
-    if (!bucket || bucket.resetAt <= nowMs) memoryRateBuckets.delete(key);
+function capSet(map, key, value, capacity) {
+  map.delete(key);
+  if (map.size >= capacity) map.delete(map.keys().next().value);
+  map.set(key, value);
+}
+
+function sweepPreviousDays(nowMs = Date.now()) {
+  const today = dayKey(new Date(nowMs));
+  if (today === lastDaySweep) return;
+  lastDaySweep = today;
+  const oldest = dayKey(new Date(nowMs - DAY_RETENTION_MS));
+  for (const map of [memorySpendByKey, memoryTelemetryByDay]) {
+    for (const [key, value] of map) {
+      if (value.day < oldest) map.delete(key);
+    }
   }
+}
+
+function useTestMemory(store) {
+  return !store && injectedMemoryStore && isTestRuntime();
+}
+
+function allowLocalFallback(policy, error, explicitlyLocal) {
+  return explicitlyLocal || (policy === STORE_FAILURE_POLICIES.FALLBACK && error.errorCode !== 'guard-deadline');
+}
+
+function throwStoreError(error, operation, key) {
+  if (error.cause instanceof GuardStoreError && error.cause.operation === operation) throw error.cause;
+  throw new GuardStoreError(error.errorCode, { operation, key, cause: error.cause });
 }
 
 async function checkRateLimit({
-  scope,
-  identifier,
-  limit,
-  windowMs,
-  nowMs = Date.now(),
-  lambdaEvent = null,
-  onStoreError,
+  scope, identifier, limit, windowMs, nowMs = Date.now(), lambdaEvent = null, onStoreError, deadlineMs, signal,
 }) {
+  const operation = 'checkRateLimit';
   const policy = resolveStoreFailurePolicy(onStoreError);
-  const hashed = hashIdentifier(identifier);
-  const memKey = `${scope}:${hashed}`;
-  const blobKey = `rl:${scope}:${hashed}`;
+  const key = `rl:${scope}:${hashIdentifier(identifier)}`;
   const store = getBlobsStore(lambdaEvent);
+  const budget = operationBudget(deadlineMs, signal);
+  const explicitlyLocal = useTestMemory(store);
+  const nextBucket = base => {
+    const active = base && Number.isFinite(base.resetAt) && Number.isFinite(base.count) && nowMs < base.resetAt;
+    return active ? { ...base, count: base.count + 1 } : { count: 1, resetAt: nowMs + windowMs };
+  };
+  const result = (bucket, error = null) => ({
+    allowed: bucket.count <= limit,
+    count: bucket.count,
+    remaining: Math.max(0, limit - bucket.count),
+    resetAt: bucket.resetAt,
+    degraded: Boolean(error),
+    storeError: error,
+  });
 
-  const computeNextBucket = (base) => {
-    let bucket = base && typeof base === 'object' ? { ...base } : null;
-    if (!bucket || !Number.isFinite(bucket.resetAt) || !Number.isFinite(bucket.count) || nowMs >= bucket.resetAt) {
-      bucket = { count: 0, resetAt: nowMs + windowMs };
+  return withKeyLock(key, budget, operation, async () => {
+    const cas = await mutateBlobJson(store, key, base => ({ write: true, next: nextBucket(base) }), budget);
+    if (cas.ok) return result(cas.next);
+    if (!allowLocalFallback(policy, cas, explicitlyLocal)) {
+      if (policy === STORE_FAILURE_POLICIES.THROW) throwStoreError(cas, operation, key);
+      return { ...result({ count: limit, resetAt: nowMs + windowMs }, cas.errorCode), allowed: false };
     }
-    bucket.count += 1;
-    return bucket;
+    const bucket = nextBucket(memoryRateBuckets.get(key));
+    capSet(memoryRateBuckets, key, bucket, MAX_MEMORY_RATE_KEYS);
+    return result(bucket, explicitlyLocal || (!store && !isDeployedRuntime()) ? null : cas.errorCode);
+  });
+}
+
+function spendRecord(record, day) {
+  if (record != null && (!Number.isFinite(record.spent) || record.spent < 0 || (record.day && record.day !== day))) {
+    throw new GuardStoreError('blobs-invalid-record');
+  }
+  return {
+    day,
+    spent: roundMicro(record?.spent ?? 0),
+    pending: record?.pending || {},
+    settled: record?.settled || {},
+  };
+}
+
+function cacheSpend(key, record) {
+  capSet(memorySpendByKey, key, record, MAX_MEMORY_DAY_KEYS);
+}
+
+function updateSpendRecord(record, spent, additions = {}) {
+  return { ...record, ...additions, spent, updatedAt: new Date().toISOString() };
+}
+
+async function getDailySpend({ scope, day = dayKey(), lambdaEvent = null, onStoreError, deadlineMs, signal }) {
+  const operation = 'getDailySpend';
+  const policy = resolveStoreFailurePolicy(onStoreError);
+  const key = `budget:${scope}:${day}`;
+  const store = getBlobsStore(lambdaEvent);
+  const budget = operationBudget(deadlineMs, signal);
+  return withKeyLock(key, budget, operation, async () => {
+    sweepPreviousDays();
+    const remote = await readBlobRecord(store, key, budget);
+    if (remote.ok) return spendRecord(remote.data, day).spent;
+    if (!allowLocalFallback(policy, remote, useTestMemory(store))) throwStoreError(remote, operation, key);
+    return spendRecord(memorySpendByKey.get(key), day).spent;
+  });
+}
+
+// Retained for administrative/legacy accounting. Provider usage settlement
+// uses settleDailySpend so a refund is tied to the original reservation.
+async function adjustDailySpend({ scope, deltaUsd, day = dayKey(), lambdaEvent = null, onStoreError, deadlineMs, signal }) {
+  if (!Number.isFinite(deltaUsd) || deltaUsd === 0) {
+    return getDailySpend({ scope, day, lambdaEvent, onStoreError, deadlineMs, signal });
+  }
+  const operation = 'adjustDailySpend';
+  const policy = resolveStoreFailurePolicy(onStoreError);
+  const key = `budget:${scope}:${day}`;
+  const store = getBlobsStore(lambdaEvent);
+  const budget = operationBudget(deadlineMs, signal);
+  const compute = base => {
+    const record = spendRecord(base, day);
+    return { write: true, next: updateSpendRecord(record, Math.max(0, roundMicro(record.spent + deltaUsd))) };
   };
 
-  return withKeyLock(blobKey, async () => {
-    evictExpiredMemoryBuckets(nowMs);
-
-    if (store) {
-      const cas = await mutateBlobJson({
-        store,
-        key: blobKey,
-        compute: (remote, { exists }) => {
-          const base = exists && remote ? remote : (memoryRateBuckets.get(memKey) || null);
-          const bucket = computeNextBucket(base);
-          return { write: true, nextValue: bucket, result: bucket };
-        },
-      });
-      if (cas.status === 'ok') {
-        const bucket = cas.result;
-        memoryRateBuckets.set(memKey, { ...bucket });
-        return {
-          allowed: bucket.count <= limit,
-          count: bucket.count,
-          remaining: Math.max(0, limit - bucket.count),
-          resetAt: bucket.resetAt,
-          degraded: false,
-          storeError: null,
-        };
-      }
-      if (cas.status === 'error') {
-        if (policy === STORE_FAILURE_POLICIES.THROW) {
-          throw new GuardStoreError(cas.errorCode, {
-            operation: 'checkRateLimit',
-            key: blobKey,
-            cause: cas.cause,
-          });
-        }
-        if (policy === STORE_FAILURE_POLICIES.FAIL_CLOSED) {
-          return {
-            allowed: false,
-            count: limit,
-            remaining: 0,
-            resetAt: nowMs + windowMs,
-            degraded: true,
-            storeError: cas.errorCode,
-          };
-        }
-        const bucket = computeNextBucket(memoryRateBuckets.get(memKey) || null);
-        memoryRateBuckets.set(memKey, { ...bucket });
-        return {
-          allowed: bucket.count <= limit,
-          count: bucket.count,
-          remaining: Math.max(0, limit - bucket.count),
-          resetAt: bucket.resetAt,
-          degraded: true,
-          storeError: cas.errorCode,
-        };
-      }
-    }
-
-    const bucket = computeNextBucket(memoryRateBuckets.get(memKey) || null);
-    memoryRateBuckets.set(memKey, { ...bucket });
-    return {
-      allowed: bucket.count <= limit,
-      count: bucket.count,
-      remaining: Math.max(0, limit - bucket.count),
-      resetAt: bucket.resetAt,
-      degraded: false,
-      storeError: null,
-    };
-  });
-}
-
-async function getDailySpend({ scope, day = dayKey(), lambdaEvent = null, onStoreError }) {
-  const policy = resolveStoreFailurePolicy(onStoreError);
-  const key = `budget:${scope}:${day}`;
-  const store = getBlobsStore(lambdaEvent);
-
-  return withKeyLock(key, async () => {
-    const local = memorySpendByKey.get(key);
-    const localSpent = Number.isFinite(local?.spent) ? local.spent : 0;
-    if (!store) {
-      return localSpent;
-    }
-    const read = await readBlobRecord(store, key);
-    if (read.status === 'error') {
-      if (policy === STORE_FAILURE_POLICIES.THROW || policy === STORE_FAILURE_POLICIES.FAIL_CLOSED) {
-        throw new GuardStoreError(read.errorCode, {
-          operation: 'getDailySpend',
-          key,
-          cause: read.cause,
-        });
-      }
-      return localSpent;
-    }
-    if (read.exists && Number.isFinite(read.data?.spent)) {
-      const spent = Math.max(0, roundMicro(read.data.spent));
-      memorySpendByKey.set(key, { day, spent });
-      return spent;
-    }
-    return localSpent;
-  });
-}
-
-async function adjustDailySpend({ scope, deltaUsd, day = dayKey(), lambdaEvent = null, onStoreError }) {
-  if (!Number.isFinite(deltaUsd) || deltaUsd === 0) {
-    return getDailySpend({ scope, day, lambdaEvent, onStoreError });
-  }
-  const policy = resolveStoreFailurePolicy(onStoreError);
-  const key = `budget:${scope}:${day}`;
-  const store = getBlobsStore(lambdaEvent);
-
-  return withKeyLock(key, async () => {
-    const local = memorySpendByKey.get(key);
-    const localSpent = Number.isFinite(local?.spent) ? local.spent : 0;
-
-    if (store) {
-      const cas = await mutateBlobJson({
-        store,
-        key,
-        compute: (remote, { exists }) => {
-          const base = exists && Number.isFinite(remote?.spent) ? remote.spent : localSpent;
-          const next = Math.max(0, roundMicro(base + deltaUsd));
-          return {
-            write: true,
-            nextValue: { day, spent: next, updatedAt: new Date().toISOString() },
-            result: next,
-          };
-        },
-      });
-      if (cas.status === 'ok') {
-        memorySpendByKey.set(key, { day, spent: cas.result });
-        return cas.result;
-      }
-      if (cas.status === 'error') {
-        if (policy === STORE_FAILURE_POLICIES.THROW || policy === STORE_FAILURE_POLICIES.FAIL_CLOSED) {
-          throw new GuardStoreError(cas.errorCode, {
-            operation: 'adjustDailySpend',
-            key,
-            cause: cas.cause,
-          });
-        }
-        const next = Math.max(0, roundMicro(localSpent + deltaUsd));
-        memorySpendByKey.set(key, { day, spent: next });
-        return next;
-      }
-    }
-
-    const next = Math.max(0, roundMicro(localSpent + deltaUsd));
-    memorySpendByKey.set(key, { day, spent: next });
-    return next;
+  return withKeyLock(key, budget, operation, async () => {
+    sweepPreviousDays();
+    const cas = await mutateBlobJson(store, key, compute, budget);
+    if (cas.ok) return cas.next.spent;
+    if (!allowLocalFallback(policy, cas, useTestMemory(store))) throwStoreError(cas, operation, key);
+    const { next } = compute(memorySpendByKey.get(key));
+    cacheSpend(key, next);
+    return next.spent;
   });
 }
 
 async function reserveDailySpend({
-  scope,
-  costUsd,
-  limitUsd,
-  ceilingUsd = Infinity,
-  day = dayKey(),
-  lambdaEvent = null,
-  onStoreError,
+  scope, costUsd, limitUsd, ceilingUsd = Infinity, softLimitUsd, day = dayKey(),
+  lambdaEvent = null, onStoreError, deadlineMs, signal,
 }) {
+  const operation = 'reserveDailySpend';
   const policy = resolveStoreFailurePolicy(onStoreError);
   const key = `budget:${scope}:${day}`;
-  const normalizedLimit = Number.isFinite(limitUsd) && limitUsd >= 0 ? roundMicro(limitUsd) : 0;
-
-  if (!Number.isFinite(costUsd) || costUsd < 0) {
-    const localSpent = Number.isFinite(memorySpendByKey.get(key)?.spent) ? memorySpendByKey.get(key).spent : 0;
-    return {
-      allowed: false,
-      reservedUsd: 0,
-      spent: localSpent,
-      limitUsd: normalizedLimit,
-      remainingUsd: roundMicro(Math.max(0, normalizedLimit - localSpent)),
-      day,
-      reason: 'invalid_cost',
-      degraded: false,
-      storeError: null,
-    };
-  }
-
-  if (ceilingUsd !== undefined && ceilingUsd !== null && Number.isFinite(ceilingUsd) && costUsd > ceilingUsd) {
-    const localSpent = Number.isFinite(memorySpendByKey.get(key)?.spent) ? memorySpendByKey.get(key).spent : 0;
-    return {
-      allowed: false,
-      reservedUsd: 0,
-      spent: localSpent,
-      limitUsd: normalizedLimit,
-      remainingUsd: roundMicro(Math.max(0, normalizedLimit - localSpent)),
-      day,
-      reason: 'cost_ceiling_exceeded',
-      degraded: false,
-      storeError: null,
-    };
-  }
-
-  if (!Number.isFinite(limitUsd) || limitUsd < 0) {
-    const localSpent = Number.isFinite(memorySpendByKey.get(key)?.spent) ? memorySpendByKey.get(key).spent : 0;
-    return {
-      allowed: false,
-      reservedUsd: 0,
-      spent: localSpent,
-      limitUsd: 0,
-      remainingUsd: 0,
-      day,
-      reason: 'budget_exceeded',
-      degraded: false,
-      storeError: null,
-    };
-  }
-
-  const store = getBlobsStore(lambdaEvent);
-
-  return withKeyLock(key, async () => {
-    const local = memorySpendByKey.get(key);
-    const localSpent = Number.isFinite(local?.spent) ? local.spent : 0;
-
-    const evaluate = (baseSpent) => {
-      const safeBase = Math.max(0, roundMicro(baseSpent));
-      const next = roundMicro(safeBase + costUsd);
-      if (next > normalizedLimit) {
-        return {
-          allowed: false,
-          write: false,
-          nextSpent: safeBase,
-          reservedUsd: 0,
-          reason: 'budget_exceeded',
-        };
-      }
-      return {
-        allowed: true,
-        write: costUsd > 0,
-        nextSpent: next,
-        reservedUsd: roundMicro(costUsd),
-        reason: null,
-      };
-    };
-
-    if (store) {
-      const cas = await mutateBlobJson({
-        store,
-        key,
-        compute: (remote, { exists }) => {
-          const base = exists && Number.isFinite(remote?.spent) ? remote.spent : localSpent;
-          const decision = evaluate(base);
-          if (!decision.write) {
-            return { write: false, nextValue: null, result: decision };
-          }
-          return {
-            write: true,
-            nextValue: { day, spent: decision.nextSpent, updatedAt: new Date().toISOString() },
-            result: decision,
-          };
-        },
-      });
-      if (cas.status === 'ok') {
-        const decision = cas.result;
-        memorySpendByKey.set(key, { day, spent: decision.nextSpent });
-        return {
-          allowed: decision.allowed,
-          reservedUsd: decision.reservedUsd,
-          spent: decision.nextSpent,
-          limitUsd: normalizedLimit,
-          remainingUsd: roundMicro(Math.max(0, normalizedLimit - decision.nextSpent)),
-          day,
-          reason: decision.reason,
-          degraded: false,
-          storeError: null,
-        };
-      }
-      if (cas.status === 'error') {
-        if (policy === STORE_FAILURE_POLICIES.THROW) {
-          throw new GuardStoreError(cas.errorCode, {
-            operation: 'reserveDailySpend',
-            key,
-            cause: cas.cause,
-          });
-        }
-        if (policy === STORE_FAILURE_POLICIES.FAIL_CLOSED) {
-          return {
-            allowed: false,
-            reservedUsd: 0,
-            spent: localSpent,
-            limitUsd: normalizedLimit,
-            remainingUsd: 0,
-            day,
-            reason: 'store_error',
-            degraded: true,
-            storeError: cas.errorCode,
-          };
-        }
-        const decision = evaluate(localSpent);
-        if (decision.allowed && decision.write) {
-          memorySpendByKey.set(key, { day, spent: decision.nextSpent });
-        }
-        return {
-          allowed: decision.allowed,
-          reservedUsd: decision.reservedUsd,
-          spent: decision.nextSpent,
-          limitUsd: normalizedLimit,
-          remainingUsd: roundMicro(Math.max(0, normalizedLimit - decision.nextSpent)),
-          day,
-          reason: decision.reason,
-          degraded: true,
-          storeError: cas.errorCode,
-        };
-      }
-    }
-
-    const decision = evaluate(localSpent);
-    if (decision.allowed && decision.write) {
-      memorySpendByKey.set(key, { day, spent: decision.nextSpent });
-    }
-    return {
-      allowed: decision.allowed,
-      reservedUsd: decision.reservedUsd,
-      spent: decision.nextSpent,
-      limitUsd: normalizedLimit,
-      remainingUsd: roundMicro(Math.max(0, normalizedLimit - decision.nextSpent)),
-      day,
-      reason: decision.reason,
-      degraded: false,
-      storeError: null,
-    };
+  const limit = Number.isFinite(limitUsd) && limitUsd >= 0 ? floorMicro(limitUsd) : 0;
+  const cost = ceilMicro(costUsd);
+  const softLimit = Number.isFinite(softLimitUsd) && softLimitUsd >= 0 ? floorMicro(softLimitUsd) : Infinity;
+  const result = ({ spent = 0, reason = null, reservationId = null, storage = null, error = null }) => ({
+    allowed: !reason,
+    reservedUsd: reason ? 0 : cost,
+    spent,
+    limitUsd: limit,
+    remainingUsd: error && reason === 'store_error' ? 0 : roundMicro(Math.max(0, limit - spent)),
+    day,
+    reason,
+    reservationId,
+    storage,
+    degraded: Boolean(error),
+    storeError: error,
   });
-}
-
-async function incrementDailyTelemetry({ day = dayKey(), counters = {}, lambdaEvent = null, onStoreError }) {
-  const policy = resolveStoreFailurePolicy(onStoreError);
-  const key = `telemetry:${day}`;
-  const store = getBlobsStore(lambdaEvent);
-  const deltas = [];
-  for (const [metric, delta] of Object.entries(counters || {})) {
-    if (typeof metric !== 'string' || !Number.isFinite(delta) || delta === 0) continue;
-    deltas.push([metric, delta]);
+  if (!Number.isFinite(costUsd) || costUsd < 0) return result({ reason: 'invalid_cost' });
+  if (ceilingUsd != null && Number.isFinite(ceilingUsd) && (costUsd > ceilingUsd || cost > floorMicro(ceilingUsd))) {
+    return result({ reason: 'cost_ceiling_exceeded' });
   }
+  if (!Number.isFinite(limitUsd) || limitUsd < 0) return result({ reason: 'budget_exceeded' });
 
-  const applyDeltas = (baseRecord) => {
-    const merged = { ...(baseRecord?.counters || {}) };
-    for (const [metric, delta] of deltas) {
-      const prev = Number.isFinite(merged[metric]) ? merged[metric] : 0;
-      merged[metric] = roundMicro(prev + delta);
+  const store = getBlobsStore(lambdaEvent);
+  const budget = operationBudget(deadlineMs, signal);
+  const reservationId = crypto.randomUUID();
+  const compute = base => {
+    const record = spendRecord(base, day);
+    const projected = roundMicro(record.spent + cost);
+    if (projected > limit) return { write: false, spent: record.spent, reason: 'budget_exceeded' };
+    if (record.spent >= softLimit || projected > softLimit) {
+      return { write: false, spent: record.spent, reason: 'soft_limit' };
     }
-    return { day, counters: merged, updatedAt: new Date().toISOString() };
+    const now = Date.now();
+    const pending = Object.fromEntries(Object.entries(record.pending).filter(([, entry]) => entry?.expiresAtMs > now));
+    if (Object.keys(pending).length >= MAX_PENDING_RESERVATIONS) {
+      return { write: false, spent: record.spent, reason: 'reservation_capacity' };
+    }
+    pending[reservationId] = { reservedUsd: cost, expiresAtMs: now + RESERVATION_TTL_MS };
+    return { write: true, next: updateSpendRecord(record, projected, { pending }), spent: projected, reservationId };
   };
 
-  return withKeyLock(key, async () => {
-    const local = memoryTelemetryByDay.get(key) || { day, counters: {} };
-
-    if (store) {
-      const cas = await mutateBlobJson({
-        store,
-        key,
-        compute: (remote, { exists }) => {
-          const base = exists && remote ? remote : local;
-          if (!deltas.length) {
-            return {
-              write: false,
-              nextValue: null,
-              result: {
-                day,
-                counters: { ...(base.counters || {}) },
-                updatedAt: base.updatedAt || new Date().toISOString(),
-              },
-            };
-          }
-          const record = applyDeltas(base);
-          return { write: true, nextValue: record, result: record };
-        },
-      });
-      if (cas.status === 'ok') {
-        memoryTelemetryByDay.set(key, cas.result);
-        return cas.result;
-      }
-      if (cas.status === 'error') {
-        if (policy === STORE_FAILURE_POLICIES.THROW || policy === STORE_FAILURE_POLICIES.FAIL_CLOSED) {
-          throw new GuardStoreError(cas.errorCode, {
-            operation: 'incrementDailyTelemetry',
-            key,
-            cause: cas.cause,
-          });
-        }
-        const record = deltas.length
-          ? applyDeltas(local)
-          : { day, counters: { ...(local.counters || {}) }, updatedAt: local.updatedAt || new Date().toISOString() };
-        memoryTelemetryByDay.set(key, record);
-        return record;
-      }
+  return withKeyLock(key, budget, operation, async () => {
+    sweepPreviousDays();
+    const cas = await mutateBlobJson(store, key, compute, budget);
+    if (cas.ok) return result({ ...cas, storage: cas.write ? 'blobs' : null });
+    const explicitlyLocal = useTestMemory(store);
+    if (!allowLocalFallback(policy, cas, explicitlyLocal) || (isDeployedRuntime() && !explicitlyLocal)) {
+      if (policy === STORE_FAILURE_POLICIES.THROW) throwStoreError(cas, operation, key);
+      return result({ reason: 'store_error', error: cas.errorCode });
     }
-
-    const record = deltas.length
-      ? applyDeltas(local)
-      : { day, counters: { ...(local.counters || {}) }, updatedAt: local.updatedAt || new Date().toISOString() };
-    memoryTelemetryByDay.set(key, record);
-    return record;
+    const decision = compute(memorySpendByKey.get(key));
+    if (decision.write) cacheSpend(key, decision.next);
+    return result({
+      ...decision,
+      storage: decision.write ? 'memory' : null,
+      error: explicitlyLocal || !store ? null : cas.errorCode,
+    });
   });
 }
 
-async function readDailyTelemetry({ day = dayKey(), lambdaEvent = null, onStoreError }) {
+async function settleDailySpend({
+  scope, day, reservationId, storage, actualCostUsd, lambdaEvent = null, onStoreError, deadlineMs, signal,
+}) {
+  const operation = 'settleDailySpend';
+  const policy = resolveStoreFailurePolicy(onStoreError);
+  const key = `budget:${scope}:${day}`;
+  const budget = operationBudget(deadlineMs, signal);
+  const refused = (reason, storeError = null) => ({ settled: false, alreadySettled: false, reason, storeError });
+  if (!reservationId || !day || !Number.isFinite(actualCostUsd) || actualCostUsd < 0
+    || (storage !== 'blobs' && storage !== 'memory')) return refused('invalid_settlement');
+
+  const compute = base => {
+    const record = spendRecord(base, day);
+    if (Object.hasOwn(record.settled, reservationId)) {
+      return {
+        write: false,
+        result: {
+          settled: true, alreadySettled: true, spent: record.spent,
+          actualCostUsd: record.settled[reservationId], reason: null, storeError: null,
+        },
+      };
+    }
+    const entry = Object.hasOwn(record.pending, reservationId) && record.pending[reservationId];
+    if (!entry || entry.expiresAtMs <= Date.now()) return { write: false, result: refused('reservation_not_found') };
+    const charged = ceilMicro(actualCostUsd);
+    if (charged > entry.reservedUsd) return { write: false, result: refused('invalid_settlement') };
+    const pending = { ...record.pending };
+    delete pending[reservationId];
+    const settled = Object.fromEntries([
+      ...Object.entries(record.settled).slice(-(MAX_SETTLED_RESERVATIONS - 1)),
+      [reservationId, charged],
+    ]);
+    const spent = Math.max(0, roundMicro(record.spent - entry.reservedUsd + charged));
+    return {
+      write: true,
+      next: updateSpendRecord(record, spent, { pending, settled }),
+      result: { settled: true, alreadySettled: false, spent, actualCostUsd: charged, reason: null, storeError: null },
+    };
+  };
+
+  return withKeyLock(key, budget, operation, async () => {
+    sweepPreviousDays();
+    if (storage === 'memory') {
+      const decision = compute(memorySpendByKey.get(key));
+      if (decision.write) cacheSpend(key, decision.next);
+      return decision.result;
+    }
+    const cas = await mutateBlobJson(getBlobsStore(lambdaEvent), key, compute, budget);
+    if (cas.ok) return cas.result;
+    if (policy === STORE_FAILURE_POLICIES.THROW) throwStoreError(cas, operation, key);
+    return refused('store_error', cas.errorCode);
+  });
+}
+
+async function incrementDailyTelemetry({
+  day = dayKey(), counters = {}, lambdaEvent = null, onStoreError, deadlineMs, signal,
+}) {
+  const operation = 'incrementDailyTelemetry';
   const policy = resolveStoreFailurePolicy(onStoreError);
   const key = `telemetry:${day}`;
   const store = getBlobsStore(lambdaEvent);
+  const budget = operationBudget(deadlineMs, signal);
+  const deltas = Object.entries(counters || {}).filter(([, delta]) => Number.isFinite(delta) && delta !== 0);
+  const compute = record => {
+    const merged = { ...record?.counters };
+    for (const [metric, delta] of deltas) {
+      const previous = Number.isFinite(merged[metric]) ? merged[metric] : 0;
+      Object.defineProperty(merged, metric, { value: roundMicro(previous + delta), enumerable: true, configurable: true });
+    }
+    return { write: deltas.length > 0, next: { day, counters: merged, updatedAt: new Date().toISOString() } };
+  };
 
-  const record = await withKeyLock(key, async () => {
-    const local = memoryTelemetryByDay.get(key) || { day, counters: {} };
-    if (!store) return local;
-    const read = await readBlobRecord(store, key);
-    if (read.status === 'error') {
-      if (policy === STORE_FAILURE_POLICIES.THROW || policy === STORE_FAILURE_POLICIES.FAIL_CLOSED) {
-        throw new GuardStoreError(read.errorCode, {
-          operation: 'readDailyTelemetry',
-          key,
-          cause: read.cause,
-        });
-      }
-      return local;
-    }
-    if (read.exists && read.data) {
-      memoryTelemetryByDay.set(key, read.data);
-      return read.data;
-    }
-    return local;
+  return withKeyLock(key, budget, operation, async () => {
+    sweepPreviousDays();
+    const cas = await mutateBlobJson(store, key, compute, budget);
+    if (cas.ok) return { ...cas.next, degraded: false };
+    if (!allowLocalFallback(policy, cas, useTestMemory(store))) throwStoreError(cas, operation, key);
+    const { next } = compute(memoryTelemetryByDay.get(key));
+    capSet(memoryTelemetryByDay, key, next, MAX_MEMORY_DAY_KEYS);
+    return { ...next, degraded: !useTestMemory(store) && Boolean(store || isDeployedRuntime()) };
   });
+}
 
-  const [llmSpent, ttsSpent, asrSpent] = await Promise.all([
-    getDailySpend({ scope: 'llm', day, lambdaEvent, onStoreError }),
-    getDailySpend({ scope: 'tts', day, lambdaEvent, onStoreError }),
-    getDailySpend({ scope: 'asr', day, lambdaEvent, onStoreError }),
+async function readDailyTelemetry({ day = dayKey(), lambdaEvent = null, onStoreError, deadlineMs, signal } = {}) {
+  const operation = 'readDailyTelemetry';
+  const policy = resolveStoreFailurePolicy(onStoreError);
+  const key = `telemetry:${day}`;
+  const store = getBlobsStore(lambdaEvent);
+  const budget = operationBudget(deadlineMs, signal);
+  const explicitlyLocal = useTestMemory(store);
+  const budgets = ['llm', 'tts', 'asr'];
+  const read = async (recordKey, localMap) => withKeyLock(recordKey, budget, operation, async () => {
+    const result = await readBlobRecord(store, recordKey, budget);
+    if (result.ok) return { data: result.data, degraded: false };
+    if (!allowLocalFallback(policy, result, explicitlyLocal)) throwStoreError(result, operation, recordKey);
+    return { data: localMap.get(recordKey), degraded: !explicitlyLocal && Boolean(store || isDeployedRuntime()) };
+  });
+  sweepPreviousDays();
+  const [summary, ...spend] = await Promise.all([
+    read(key, memoryTelemetryByDay),
+    ...budgets.map(scope => read(`budget:${scope}:${day}`, memorySpendByKey)),
   ]);
+  const [llm, tts, asr] = spend.map(record => spendRecord(record.data, day).spent);
   return {
     day,
-    counters: record.counters || {},
-    spendUSD: {
-      llm: llmSpent,
-      tts: ttsSpent,
-      asr: asrSpent,
-      total: roundMicro(llmSpent + ttsSpent + asrSpent),
-    },
-    updatedAt: record.updatedAt || null,
+    counters: summary.data?.counters || {},
+    spendUSD: { llm, tts, asr, total: roundMicro(llm + tts + asr) },
+    updatedAt: summary.data?.updatedAt || null,
+    degraded: summary.degraded || spend.some(result => result.degraded),
   };
 }
 
@@ -915,11 +732,15 @@ function resetGuardMemory() {
   memoryRateBuckets.clear();
   memorySpendByKey.clear();
   memoryTelemetryByDay.clear();
-  keyOperationQueues.clear();
+  lastDaySweep = null;
 }
 
 function setBlobsStoreForTest(store) {
   injectedBlobsStore = store;
+}
+
+function setGuardMemoryStoreForTest(enabled = true) {
+  injectedMemoryStore = enabled;
 }
 
 module.exports = {
@@ -942,8 +763,10 @@ module.exports = {
   getDailySpend,
   adjustDailySpend,
   reserveDailySpend,
+  settleDailySpend,
   incrementDailyTelemetry,
   readDailyTelemetry,
   resetGuardMemory,
   setBlobsStoreForTest,
+  setGuardMemoryStoreForTest,
 };

@@ -15,6 +15,7 @@ describe('guardStore + session-token + events + ASR security', () => {
   beforeEach(() => {
     guardStore.resetGuardMemory();
     guardStore.setBlobsStoreForTest(null);
+    guardStore.setGuardMemoryStoreForTest(true);
     vi.stubEnv('ALLOWED_ORIGIN', ORIGIN);
     vi.stubEnv('SESSION_TOKEN_SECRET', SECRET);
     vi.stubEnv('ADMIN_TELEMETRY_SECRET', ADMIN_SECRET);
@@ -22,6 +23,7 @@ describe('guardStore + session-token + events + ASR security', () => {
   });
 
   afterEach(() => {
+    guardStore.setGuardMemoryStoreForTest(false);
     guardStore.setBlobsStoreForTest(null);
     guardStore.resetGuardMemory();
     vi.unstubAllGlobals();
@@ -52,9 +54,20 @@ describe('guardStore + session-token + events + ASR security', () => {
 
   it('persists rate limits and telemetry to an injected Blobs store', async () => {
     const backing = new Map();
+    let seq = 0;
     guardStore.setBlobsStoreForTest({
-      get: async (key) => backing.get(key) ?? null,
-      setJSON: async (key, val) => { backing.set(key, val); },
+      getWithMetadata: async (key) => {
+        const entry = backing.get(key);
+        return entry ? { data: structuredClone(entry.data), etag: entry.etag } : null;
+      },
+      set: async (key, raw, opts = {}) => {
+        const current = backing.get(key);
+        if (opts.onlyIfNew && current) return { modified: false };
+        if (opts.onlyIfMatch && (!current || current.etag !== opts.onlyIfMatch)) return { modified: false };
+        seq += 1;
+        backing.set(key, { data: JSON.parse(raw), etag: `"v${seq}"` });
+        return { modified: true };
+      },
     });
 
     const post = await eventsFn.handleEvent({

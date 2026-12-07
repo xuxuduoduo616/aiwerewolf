@@ -7,6 +7,7 @@ import vm from 'node:vm';
 
 const nodeRequire = createRequire(import.meta.url);
 const realGuardStore = nodeRequire('../functions/_shared/guardStore.cjs');
+const sharedHttp = nodeRequire('../functions/_shared/http.cjs');
 const sessionTokenFn = nodeRequire('../functions/session-token.cjs');
 
 const mocks = vi.hoisted(() => ({
@@ -16,7 +17,8 @@ const mocks = vi.hoisted(() => ({
   fetch: vi.fn(),
   console: { warn: vi.fn(), log: vi.fn(), error: vi.fn() },
 }));
-const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../functions/provider-adapter.cjs'), 'utf8');
+const adapterFile = join(dirname(fileURLToPath(import.meta.url)), '../functions/provider-adapter.cjs');
+const source = readFileSync(adapterFile, 'utf8');
 const original = {
   API_KEY: process.env.API_KEY,
   GEMINI_API_KEY: process.env.GEMINI_API_KEY,
@@ -31,22 +33,36 @@ const original = {
   SESSION_TOKEN_SECRET: process.env.SESSION_TOKEN_SECRET,
   GUARD_STORE_FAILURE_POLICY: process.env.GUARD_STORE_FAILURE_POLICY,
 };
-const load = ({ guardStore = null } = {}) => {
+const load = ({ guardStore = realGuardStore } = {}) => {
   const module = { exports: {} };
   const context = vm.createContext({
-    Date, Map, JSON, process, Promise, Math, Number, Infinity, URL, Request, Response, Headers, Buffer, AbortController, fetch: mocks.fetch, setTimeout, clearTimeout, console: mocks.console,
+    Date, Map, JSON, process, Promise, Math, Number, Infinity, URL, Request, Response, Headers, Buffer, DOMException, AbortController, fetch: mocks.fetch, setTimeout, clearTimeout, console: mocks.console,
     require: (id) => {
       if (id === '@google/genai') return { GoogleGenAI: mocks.GoogleGenAI, ThinkingLevel: { MINIMAL: 'MINIMAL', LOW: 'LOW' } };
-      if (id === './_shared/guardStore.cjs' && guardStore) return guardStore;
+      if (id === './_shared/guardStore.cjs') return guardStore;
+      if (id === './_shared/http.cjs') return sharedHttp;
       throw new Error(`Unexpected require ${id}`);
     },
     module, exports: module.exports,
   });
-  new vm.Script(source).runInContext(context);
+  new vm.Script(source, {
+    filename: adapterFile,
+    importModuleDynamically: vm.constants.USE_MAIN_CONTEXT_DEFAULT_LOADER,
+  }).runInContext(context);
   return module.exports;
 };
 const event = (body = {}, overrides = {}) => ({ httpMethod: 'POST', headers: { origin: 'https://game.example', 'x-nf-client-connection-ip': '198.51.100.11' }, body: JSON.stringify(body), ...overrides });
 const json = (response) => JSON.parse(response.body);
+
+beforeEach(() => {
+  realGuardStore.resetGuardMemory();
+  realGuardStore.setGuardMemoryStoreForTest(true);
+});
+afterEach(() => {
+  realGuardStore.setGuardMemoryStoreForTest(false);
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 describe('Gemini provider adapter', () => {
   beforeEach(() => {
@@ -193,7 +209,9 @@ describe('Gemini provider adapter', () => {
     mocks.generateContent.mockResolvedValueOnce(primaryResponse).mockResolvedValueOnce(secondaryResponse);
     const adapter = load();
     const response = await adapter.handleEvent(event({ model: 'gemini-3.6-flash', prompt: 'hello' }));
-    expect(json(response)).toEqual({ text: '', model_used: 'local-fallback', cost_estimate: 0, fallback_used: true });
+    const payload = json(response);
+    expect(payload).toMatchObject({ text: '', model_used: 'local-fallback', fallback_used: true });
+    expect(payload.cost_estimate).toBeGreaterThan(0);
     expect(mocks.generateContent.mock.calls.map(([request]) => request.model)).toEqual(['gemini-3.6-flash', 'gemini-2.5-flash']);
   });
   it('does not retry a failed explicit 2.5 attempt when maxRetries is zero', async () => {
@@ -390,7 +408,9 @@ describe('DeepSeek expression routing', () => {
     expect(json(discovery).models.map(model => model.id)).toEqual(['gemini-2.5-flash']);
     mocks.fetch.mockClear();
     const result = await adapter.handleEvent(event({ model: 'deepseek-auto', prompt: 'PRIVATE PROMPT' }));
-    expect(json(result)).toEqual({ text: '', model_used: 'local-fallback', fallback_used: true, cost_estimate: 0 });
+    const payload = json(result);
+    expect(payload).toMatchObject({ text: '', model_used: 'local-fallback', fallback_used: true });
+    expect(payload.cost_estimate).toBeGreaterThan(0);
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(mocks.console.warn.mock.calls)).not.toMatch(/PRIVATE|test-deepseek-key/);
   });
@@ -428,6 +448,7 @@ describe('DeepSeek expression routing', () => {
     vi.useFakeTimers();
     mocks.fetch.mockImplementation(() => new Promise(() => {}));
     const pending = load().handleEvent(event({ model: 'deepseek-auto', prompt: 'hello' }));
+    await vi.advanceTimersByTimeAsync(0);
     const signal = mocks.fetch.mock.calls[0][1].signal;
     await vi.advanceTimersByTimeAsync(22000);
     expect(json(await pending).model_used).toBe('local-fallback');
@@ -494,8 +515,10 @@ describe('DeepSeek expression routing', () => {
     const adapter = load();
     const request = () => adapter.handleEvent(event({ model: 'deepseek-v4-pro', difficulty: 'hard', prompt: 'hello' }));
     const previousDay = request();
+    await vi.advanceTimersByTimeAsync(0);
     vi.setSystemTime(new Date('2026-11-19T00:00:01Z'));
     const currentDay = request();
+    await vi.advanceTimersByTimeAsync(0);
     releases[0](httpResponse(deepseekResponse()));
     expect(json(await previousDay).model_used).toBe('deepseek-v4-pro');
     expect(json(await request()).model_used).toBe('local-fallback');
@@ -505,7 +528,7 @@ describe('DeepSeek expression routing', () => {
   });
   it('soft-downgrades pricier requests to doubao-seed-1.6-flash once the soft daily budget is reached and Doubao Flash is verified', async () => {
     process.env.ARK_API_KEY = 'test-ark-key';
-    process.env.ADAPTER_SOFT_DAILY_BUDGET_USD = '0.0002';
+    process.env.ADAPTER_SOFT_DAILY_BUDGET_USD = '0.002';
     process.env.ADAPTER_DAILY_BUDGET_USD = '2.00';
     mocks.fetch
       .mockResolvedValueOnce(httpResponse(deepseekResponse()))
@@ -521,6 +544,7 @@ describe('DeepSeek expression routing', () => {
     const second = json(await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello again', responseMimeType: 'application/json' })));
     expect(second.model_used).toBe('doubao-seed-1.6-flash');
     expect(second.fallback_used).toBe(true);
+    expect(second.fallback_reason).toBe('soft-tier');
     expect(second.text).toBe('{"en":"Soft fallback dialogue"}');
     expect(mocks.fetch.mock.calls[1][0]).toBe('https://ark.cn-beijing.volces.com/api/v3/models');
     expect(mocks.fetch.mock.calls[2][0]).toBe('https://ark.cn-beijing.volces.com/api/v3/chat/completions');
@@ -528,23 +552,21 @@ describe('DeepSeek expression routing', () => {
     delete process.env.ARK_API_KEY;
   });
 
-  it('skips soft-tier Doubao downgrade when Ark capabilities do not verify doubao-seed-1.6-flash (TODO-05)', async () => {
+  it('refuses unverified Doubao soft-downgrade and stays within soft daily budget (TODO-05)', async () => {
     process.env.ARK_API_KEY = 'test-ark-key';
-    process.env.ADAPTER_SOFT_DAILY_BUDGET_USD = '0.0002';
+    process.env.ADAPTER_SOFT_DAILY_BUDGET_USD = '0.002';
     process.env.ADAPTER_DAILY_BUDGET_USD = '2.00';
     mocks.fetch
       .mockResolvedValueOnce(httpResponse(deepseekResponse()))
       // Ark only exposes Character, not doubao-seed-1.6-flash.
-      .mockResolvedValueOnce(httpResponse({ data: [{ id: 'doubao-seed-character-260628' }] }))
-      .mockResolvedValueOnce(httpResponse(deepseekResponse()));
+      .mockResolvedValueOnce(httpResponse({ data: [{ id: 'doubao-seed-character-260628' }] }));
     const adapter = load();
     const first = json(await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello', responseMimeType: 'application/json' })));
     expect(first.model_used).toBe('deepseek-flash');
     const second = json(await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello again', responseMimeType: 'application/json' })));
-    expect(second.model_used).toBe('deepseek-flash');
-    expect(second.fallback_used).toBe(false);
+    expect(second).toMatchObject({ model_used: 'local-fallback', fallback_used: true, fallback_reason: 'soft-tier' });
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
     expect(mocks.fetch.mock.calls[1][0]).toBe('https://ark.cn-beijing.volces.com/api/v3/models');
-    expect(mocks.fetch.mock.calls[2][0]).toBe('https://api.deepseek.com/chat/completions');
     delete process.env.ADAPTER_SOFT_DAILY_BUDGET_USD;
     delete process.env.ARK_API_KEY;
   });
@@ -648,6 +670,7 @@ describe('DeepSeek expression routing', () => {
       prompt: 'hello',
       responseMimeType: 'application/json',
     }));
+    await vi.advanceTimersByTimeAsync(0);
     const signal = mocks.fetch.mock.calls[0][1].signal;
     await vi.advanceTimersByTimeAsync(19999);
     expect(signal.aborted).toBe(false);
@@ -806,7 +829,7 @@ describe('Doubao expression routing through Volcano Ark', () => {
     const adapter = load();
     const result = json(await adapter.handleEvent(event({ model, prompt: 'hello', responseMimeType: 'application/json' })));
     expect(result).toMatchObject({ model_used: model, fallback_used: false });
-    expect(result.cost_estimate).toBeCloseTo((120 * 0.000112676 + 90 * outputCost) / 1000, 9);
+    expect(result.cost_estimate).toBeCloseTo(Math.ceil(((120 * 0.000112676 + 90 * outputCost) / 1000) * 1e6) / 1e6, 6);
     const body = JSON.parse(mocks.fetch.mock.calls[0][1].body);
     expect(body).toMatchObject({ model: upstream, max_tokens: 512, response_format: { type: 'json_object' } });
     if (thinking) expect(body.thinking).toEqual(thinking);
@@ -882,7 +905,9 @@ describe('Doubao expression routing through Volcano Ark', () => {
   it('falls back to local dialogue when Ark rejects both attempts', async () => {
     mocks.fetch.mockResolvedValue({ ok: false, status: 400, json: async () => ({ error: 'PRIVATE PROVIDER ERROR' }) });
     const result = await load().handleEvent(event({ model: 'doubao-seed-1.6-flash', prompt: 'PRIVATE PROMPT' }));
-    expect(json(result)).toEqual({ text: '', model_used: 'local-fallback', fallback_used: true, cost_estimate: 0 });
+    const payload = json(result);
+    expect(payload).toMatchObject({ text: '', model_used: 'local-fallback', fallback_used: true });
+    expect(payload.cost_estimate).toBeGreaterThan(0);
     expect(JSON.stringify(mocks.console.warn.mock.calls)).not.toMatch(/PRIVATE|test-ark-key/);
   });
   it.each([
@@ -895,12 +920,12 @@ describe('Doubao expression routing through Volcano Ark', () => {
     const result = await load().handleEvent(event({ model: 'doubao-seed-1.6-flash', prompt: 'hello', responseMimeType: 'application/json' }));
     expect(json(result).model_used).toBe('local-fallback');
   });
-  it('accepts a fenced JSON reply', async () => {
+  it('accepts and normalizes a fenced JSON reply', async () => {
     mocks.fetch.mockResolvedValue(httpResponse(arkResponse({
       choices: [{ finish_reason: 'stop', message: { content: '```json\n{"en":"Fenced dialogue"}\n```' } }],
     })));
     const result = await load().handleEvent(event({ model: 'doubao-seed-1.6-flash', prompt: 'hello', responseMimeType: 'application/json' }));
-    expect(json(result)).toMatchObject({ model_used: 'doubao-seed-1.6-flash', text: '```json\n{"en":"Fenced dialogue"}\n```' });
+    expect(json(result)).toMatchObject({ model_used: 'doubao-seed-1.6-flash', text: '{"en":"Fenced dialogue"}' });
   });
   it.each(['doubao-seed-1.6-flash', ...newRoutes.map(([id]) => id)])('requires an Ark key even when Gemini and DeepSeek keys exist (%s)', async model => {
     delete process.env.ARK_API_KEY;
@@ -936,6 +961,7 @@ describe('Doubao expression routing through Volcano Ark', () => {
     vi.useFakeTimers();
     mocks.fetch.mockImplementation(() => new Promise(() => {}));
     const pending = load().handleEvent(event({ model, prompt: 'hello' }));
+    await vi.advanceTimersByTimeAsync(0);
     const signal = mocks.fetch.mock.calls[0][1].signal;
     await vi.advanceTimersByTimeAsync(20000);
     expect(json(await pending).model_used).toBe('local-fallback');
@@ -1076,7 +1102,7 @@ describe('session token admission and atomic guardStore spend accounting', () =>
     expect(store.entries.get(spendKey).value.spent).toBeCloseTo(0.000924, 5);
   });
 
-  it('fails closed to local-fallback when guardStore fails under fail-closed policy', async () => {
+  it('fails closed with 503 GUARD_STORE_UNAVAILABLE when guardStore fails under fail-closed policy', async () => {
     process.env.GUARD_STORE_FAILURE_POLICY = 'fail-closed';
     realGuardStore.setBlobsStoreForTest({
       getWithMetadata: async () => { throw new Error('blobs-down'); },
@@ -1084,12 +1110,12 @@ describe('session token admission and atomic guardStore spend accounting', () =>
     });
     const adapter = load({ guardStore: realGuardStore });
     const { token } = realGuardStore.issueSessionToken();
-    // Rate limit check also fails closed (429) when store is unreachable under fail-closed policy.
     const res = await adapter.handleEvent(event(
       { model: 'gemini-2.5-flash', prompt: 'hello' },
       { headers: { origin: 'https://game.example', 'x-nf-client-connection-ip': '198.51.100.33', 'x-session-token': token } },
     ));
-    expect(res.statusCode).toBe(429);
+    expect(res.statusCode).toBe(503);
+    expect(json(res)).toEqual({ code: 'GUARD_STORE_UNAVAILABLE' });
     expect(mocks.generateContent).not.toHaveBeenCalled();
   });
 });

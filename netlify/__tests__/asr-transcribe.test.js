@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 const {
   handler, MODEL, ASR_ENDPOINT, ASR_TIMEOUT_MS, MAX_AUDIO_BYTES,
 } = createRequire(import.meta.url)('../../netlify/functions/asr-transcribe.cjs');
+const guardStore = createRequire(import.meta.url)('../../netlify/functions/_shared/guardStore.cjs');
 
 const origin = 'https://werewolf-example.netlify.app';
 const audioBytes = Buffer.from('RIFF....WAVEfmt ', 'latin1');
@@ -33,12 +34,16 @@ const codeOf = result => JSON.parse(result.body).code;
 let fetchMock;
 
 beforeEach(() => {
+  guardStore.resetGuardMemory();
+  guardStore.setGuardMemoryStoreForTest(true);
   vi.stubEnv('QWEN_API_KEY', 'test-placeholder-key');
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
 });
 
 afterEach(() => {
+  guardStore.setGuardMemoryStoreForTest(false);
+  guardStore.resetGuardMemory();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -131,6 +136,17 @@ describe('asr-transcribe request gates', () => {
 });
 
 describe('asr-transcribe provider contract', () => {
+  it('admits only one of two simultaneous requests for the last daily reservation', async () => {
+    vi.stubEnv('ASR_DAILY_BUDGET_USD', '0.0005');
+    fetchMock.mockImplementation(() => Promise.resolve(transcript('hello')));
+
+    const results = await Promise.all([handler(event()), handler(event())]);
+
+    expect(results.map(result => result.statusCode).sort()).toEqual([200, 503]);
+    expect(codeOf(results.find(result => result.statusCode === 503))).toBe('ASR_BUDGET_EXCEEDED');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('forwards only the model, audio and language and returns the final text', async () => {
     fetchMock.mockResolvedValueOnce(transcript('  I trust Player 4.  '));
 

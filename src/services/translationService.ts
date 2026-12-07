@@ -11,7 +11,7 @@
  */
 import type { DisplayLanguage } from '../i18n';
 import { extractSeatRefs, translationViolatesReferents } from './rosterGuard';
-import { getSessionToken, isSessionTokenAvailableInRuntime } from './sessionToken';
+import { requestWithSessionToken, waitForRequest } from './sessionToken';
 
 /**
  * Single endpoint-path constant for translation requests.
@@ -69,9 +69,7 @@ export const needsTranslation = (text: string, language: DisplayLanguage): boole
   return detected !== 'unknown' && detected !== language;
 };
 
-// Cache by log-entry id (+ target language) — an entry is requested at most
-// once per target language. Failures cache the original text so a failing
-// proxy is never hammered by re-renders.
+// Coalesce pending translations and cache successful results by log and language.
 const translationCache = new Map<string, string>();
 const pendingTranslations = new Map<string, Promise<string>>();
 
@@ -89,23 +87,21 @@ const requestTranslation = async (text: string, language: DisplayLanguage): Prom
   const protectedNote = seats.length
     ? ` Protected player references — keep exactly these numbers, rendered as "N号" in Chinese or "Player N" in English: ${seats.map(n => `${n}号/Player ${n}`).join(', ')}.`
     : '';
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (isSessionTokenAvailableInRuntime()) {
-    const sessionToken = await getSessionToken();
-    if (sessionToken) headers['X-Session-Token'] = sessionToken;
-  }
-  const response = await fetch(TRANSLATION_ENDPOINT, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      model: 'gemini-2.5-flash',
-      prompt: `Translate the following Werewolf (social deduction game) speech into ${target}. Keep the tone conversational and keep player references (e.g. "3号" / "Player 3") natural in the target language.${protectedNote} Never introduce any player number or personal name that is not in the source text. Output ONLY the translation, nothing else.\n\n${text}`,
-      temperature: 0.2,
-    }),
+  const signal = AbortSignal.timeout(29_000);
+  const body = JSON.stringify({
+    model: 'gemini-2.5-flash',
+    prompt: `Translate the following Werewolf (social deduction game) speech into ${target}. Keep the tone conversational and keep player references (e.g. "3\u53f7" / "Player 3") natural in the target language.${protectedNote} Never introduce any player number or personal name that is not in the source text. Output ONLY the translation, nothing else.\n\n${text}`,
+    temperature: 0.2,
   });
+  const response = await waitForRequest(requestWithSessionToken((token) => fetch(TRANSLATION_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Session-Token': token } : {}) },
+    body,
+    signal,
+  }), signal), signal);
   if (!response.ok) return '';
-  const json = await response.json();
-  const translated = typeof json.text === 'string' ? json.text.trim() : '';
+  const json = await waitForRequest(response.json(), signal);
+  const translated = typeof json?.text === 'string' ? json.text.trim() : '';
   // Referent verification: a translation that introduces a player referent
   // absent from the source is rejected — the caller falls back to the
   // original text ('' → original, same as any other failure).
@@ -135,12 +131,13 @@ export const translateLogText = (
   if (isLocalVite()) return Promise.resolve(text); // proxy not available locally
 
   const task = requestTranslation(text, language)
-    .then(translated => translated || text)
+    .then(translated => {
+      if (translated && pendingTranslations.get(cacheKey) === task) translationCache.set(cacheKey, translated);
+      return translated || text;
+    })
     .catch(() => text)
-    .then(result => {
-      translationCache.set(cacheKey, result);
-      pendingTranslations.delete(cacheKey);
-      return result;
+    .finally(() => {
+      if (pendingTranslations.get(cacheKey) === task) pendingTranslations.delete(cacheKey);
     });
   pendingTranslations.set(cacheKey, task);
   return task;

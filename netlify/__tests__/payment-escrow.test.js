@@ -59,6 +59,7 @@ const expectNoPrivilegedOrMutationCall = () => {
 
 describe('payment-escrow fail-closed boundary', () => {
   beforeEach(() => {
+    processMock.env.ALLOWED_ORIGIN = '';
     vi.clearAllMocks();
   });
 
@@ -104,7 +105,13 @@ describe('payment-escrow fail-closed boundary', () => {
     expectNoPrivilegedOrMutationCall();
   });
 
-  it('keeps OPTIONS and method handling non-mutating', async () => {
+  it('keeps OPTIONS and method handling non-mutating and enforces ALLOWED_ORIGIN', async () => {
+    const unconfiguredOptions = await loadHandler()(createEvent({ httpMethod: 'OPTIONS', body: '' }));
+    expect(unconfiguredOptions).toMatchObject({ statusCode: 204, body: '' });
+    expect(unconfiguredOptions.headers).not.toHaveProperty('Access-Control-Allow-Origin');
+    expect(unconfiguredOptions.headers.Vary).toBe('Origin');
+
+    processMock.env.ALLOWED_ORIGIN = 'https://game.example';
     const handler = loadHandler();
     const options = await handler(createEvent({ httpMethod: 'OPTIONS', body: '' }));
     const get = await handler(createEvent({ httpMethod: 'GET', body: '' }));
@@ -114,8 +121,10 @@ describe('payment-escrow fail-closed boundary', () => {
       'Access-Control-Allow-Origin': 'https://game.example',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      Vary: 'Origin',
     });
     expect(get.statusCode).toBe(405);
+    expect(get.headers.Allow).toBe('POST, OPTIONS');
     expect(JSON.parse(get.body)).toEqual({ error: 'Method not allowed' });
     expectNoPrivilegedOrMutationCall();
   });

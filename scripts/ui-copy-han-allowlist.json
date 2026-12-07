@@ -181,7 +181,7 @@
     {
       "id": "AI_TRANSLATION_PROMPT",
       "path": "src/services/translationService.ts",
-      "symbol": "response",
+      "symbol": "body",
       "property": "prompt",
       "category": "AI_OR_PLAYER_SPEECH_OR_CHAT",
       "provenance": "AI speech translation prompt.",

@@ -1,8 +1,8 @@
 'use strict';
 
 // Privacy-safe anonymous daily aggregate telemetry backed by Netlify Blobs.
-// - POST accepts ONLY strict whitelisted enum payloads (zero PII, zero speech
-//   text, zero account IDs, zero IP persistence).
+// - POST accepts only allowlisted enum payloads. Rate limiting uses a separate
+//   keyed identifier whose lifetime is scoped by the guard store.
 // - GET returns daily aggregates ONLY to an authenticated owner carrying
 //   `Authorization: Bearer <ADMIN_TELEMETRY_SECRET>`.
 
@@ -16,6 +16,7 @@ const {
   incrementDailyTelemetry,
   readDailyTelemetry,
 } = require('./_shared/guardStore.cjs');
+const { createDeadline, HttpBodyError, readBoundedBody, requestHeaders, methodHeaders, retryAfter } = require('./_shared/http.cjs');
 
 const ALLOWED_EVENTS = new Set([
   'match_started',
@@ -47,6 +48,7 @@ const headersFor = (allowedOrigin) => ({
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
   ...(allowedOrigin ? {
+    Vary: 'Origin',
     'Access-Control-Allow-Origin': allowedOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
@@ -98,9 +100,20 @@ function buildCounters(payload) {
   return counters;
 }
 
+const errorResult = (statusCode, code, headers) => ({ statusCode, headers, body: JSON.stringify({ code }) });
+
 const handleEvent = async (event = {}) => {
   const method = String(event.httpMethod || 'GET').toUpperCase();
+  const deadline = createDeadline(8_000, event.signal);
+  try {
+    return await handleRequest(event, method, deadline);
+  } finally {
+    deadline.dispose();
+  }
+};
 
+const handleRequest = async (event, method, { deadlineMs, signal }) => {
+  const guardOptions = { deadlineMs, signal, onStoreError: 'throw' };
   // Owner read-only summary endpoint (authenticated by ADMIN_TELEMETRY_SECRET,
   // works from CLI / curl without requiring browser Origin).
   if (method === 'GET') {
@@ -122,11 +135,15 @@ const handleEvent = async (event = {}) => {
       }
       requestedDay = rawDay;
     }
-    const summary = await readDailyTelemetry({ day: requestedDay });
-    return { statusCode: 200, headers, body: JSON.stringify(summary) };
+    try {
+      const summary = await readDailyTelemetry({ ...guardOptions, day: requestedDay });
+      return { statusCode: 200, headers, body: JSON.stringify(summary) };
+    } catch {
+      return errorResult(503, 'GUARD_STORE_UNAVAILABLE', headers);
+    }
   }
 
-  const allowedOrigin = resolveAllowedOrigin(event.headers);
+  const allowedOrigin = resolveAllowedOrigin(event.headers, [], { targetOrigin: event.targetOrigin });
   const headers = headersFor(allowedOrigin);
   if (!allowedOrigin) {
     return { statusCode: 403, headers, body: JSON.stringify({ code: 'FORBIDDEN_ORIGIN' }) };
@@ -135,42 +152,45 @@ const handleEvent = async (event = {}) => {
     return { statusCode: 204, headers, body: '' };
   }
   if (method !== 'POST') {
-    return { statusCode: 405, headers, body: JSON.stringify({ code: 'METHOD_NOT_ALLOWED' }) };
+    return errorResult(405, 'METHOD_NOT_ALLOWED', { ...headers, ...methodHeaders('GET', 'POST', 'OPTIONS') });
   }
 
-  const ip = clientIpFromHeaders(event.headers);
-  const rl = await checkRateLimit({
-    scope: 'telemetry-post',
-    identifier: ip,
-    limit: POST_RATE_LIMIT,
-    windowMs: POST_RATE_WINDOW_MS,
-  });
-  if (!rl.allowed) {
-    return { statusCode: 429, headers, body: JSON.stringify({ code: 'RATE_LIMITED' }) };
+  let rawBody;
+  try {
+    rawBody = event.request ? await readBoundedBody(event.request, MAX_BODY_BYTES, signal) : event.body;
+  } catch (error) {
+    if (error instanceof HttpBodyError) return errorResult(error.status, error.code, headers);
+    return errorResult(400, 'INVALID_EVENT', headers);
   }
 
-  const payload = parseTelemetryPayload(event.body);
+  const payload = parseTelemetryPayload(rawBody);
   if (!payload) {
     return { statusCode: 400, headers, body: JSON.stringify({ code: 'INVALID_EVENT' }) };
   }
 
-  await incrementDailyTelemetry({ counters: buildCounters(payload) });
-  return { statusCode: 204, headers, body: '' };
+  try {
+    const rl = await checkRateLimit({
+      ...guardOptions,
+      scope: 'telemetry-post',
+      identifier: clientIpFromHeaders(event.headers, event.platformIp),
+      limit: POST_RATE_LIMIT,
+      windowMs: POST_RATE_WINDOW_MS,
+    });
+    if (!rl.allowed) return errorResult(429, 'RATE_LIMITED', { ...headers, ...retryAfter(rl.resetAt) });
+    await incrementDailyTelemetry({ ...guardOptions, counters: buildCounters(payload) });
+    return { statusCode: 204, headers, body: '' };
+  } catch {
+    return errorResult(503, 'GUARD_STORE_UNAVAILABLE', headers);
+  }
 };
 
-const v2Handler = async (req) => {
-  const headers = {};
-  req.headers.forEach((value, key) => { headers[key.toLowerCase()] = value; });
-  const method = String(req.method || 'GET').toUpperCase();
-  const body = method === 'GET' || method === 'HEAD' || method === 'OPTIONS' ? '' : await req.text();
-  let queryStringParameters = {};
-  try {
-    const url = new URL(req.url);
-    queryStringParameters = Object.fromEntries(url.searchParams.entries());
-  } catch {
-    queryStringParameters = {};
-  }
-  const result = await handleEvent({ httpMethod: method, headers, body, queryStringParameters });
+const v2Handler = async (req, context) => {
+  const url = new URL(req.url);
+  const result = await handleEvent({
+    httpMethod: req.method, headers: requestHeaders(req), request: req, signal: req.signal,
+    targetOrigin: url.origin, platformIp: context?.ip,
+    queryStringParameters: Object.fromEntries(url.searchParams.entries()),
+  });
   const hasBody = result.statusCode !== 204 && result.body !== '';
   return new Response(hasBody ? result.body : null, { status: result.statusCode, headers: result.headers });
 };

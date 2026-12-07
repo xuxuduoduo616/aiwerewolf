@@ -27,7 +27,7 @@ import { selectAction } from './actionSelector';
 import type { ActionDecision, ActionType, DecisionTrace, SelectActionOptions } from './actionSelector';
 export type { ActionDecision, ActionType, DecisionTrace, SelectActionOptions };
 import { DEFAULT_EXPRESSION_MODEL, type AIExpressionModelId } from './modelCatalog';
-import { getMixedRouteCandidates, isSoftTierDowngradeSource, isVerifiedRemoteSource, LOCAL_DIALOGUE_SOURCE, resolveSingleRoute, type DialogueSource, type RoutedModelId } from './modelRouting';
+import { getMixedRouteCandidates, isSoftTierDowngradeSource, isVerifiedRemoteSource, LOCAL_DIALOGUE_SOURCE, resolveRequestRoute, type DialogueSource, type ExpressionRequestRoute, type RoutedModelId } from './modelRouting';
 import { conciseWolfText, humanWolfInstructions, wolfDayFallback, wolfNightFallback } from './wolfStrategy';
 
 // ─── helpers ───────────────────────────────────────────────────────────────
@@ -360,7 +360,7 @@ export async function generateAIDialogue(
   if (globalBeliefTracker.snapshot(player.id).length === 0) {
     globalBeliefTracker.init(players);
   }
-  const route = player.aiAssignedModel ?? resolveSingleRoute(currentExpressionModel, currentExpressionDifficulty);
+  const route = resolveRequestRoute(currentExpressionModel, currentExpressionDifficulty, player.aiAssignedModel);
   const mixedModels = lifecycle?.mixedModels;
   const commitSpeech = (text: string, meta: SpeechDiagnosticMeta, source = LOCAL_DIALOGUE_SOURCE) => commitExpression(lifecycle, () => {
     if (lifecycle?.signal?.aborted) return;
@@ -456,7 +456,7 @@ ${fmtLogs(logs, language, privatePlan ? 1200 : Infinity)}
 返回JSON：{"en":"short English summary","zh":"Chinese speech"}`}`;
 
   const attemptSpeech = async (
-    candidate: RoutedModelId,
+    candidate: ExpressionRequestRoute,
     timeoutMs?: number,
     attempted?: Set<RoutedModelId>,
   ): Promise<{ speech: DaySpeech | null; stopMixed: boolean }> => {
@@ -741,11 +741,11 @@ export const generateWolfChat = async (
   const mixedModels = lifecycle?.mixedModels;
   if (speakers.length === 0 || lifecycle?.signal?.aborted || mixedModels?.length === 0) return [];
 
-  const groups = new Map<RoutedModelId, Player[]>();
+  const groups = new Map<ExpressionRequestRoute, Player[]>();
   for (const speaker of speakers) {
     const route = mixedModels
       ? getMixedRouteCandidates(speaker.aiAssignedModel, mixedModels)[0]
-      : speaker.aiAssignedModel ?? resolveSingleRoute(currentExpressionModel, currentExpressionDifficulty);
+      : resolveRequestRoute(currentExpressionModel, currentExpressionDifficulty, speaker.aiAssignedModel);
     groups.set(route, [...(groups.get(route) ?? []), speaker]);
   }
   if (groups.size > 1) {
@@ -815,7 +815,7 @@ JSON：{"messages":[{"speakerId":number,"message":"中文","strategyTag":"刀口
     return messages;
   };
   const generated = new Map<number, WolfChatMessage>();
-  const attemptChat = async (candidate: RoutedModelId, timeoutMs?: number, attempted?: Set<RoutedModelId>) => {
+  const attemptChat = async (candidate: ExpressionRequestRoute, timeoutMs?: number, attempted?: Set<RoutedModelId>) => {
     const requested = speakers.filter(wolf => !generated.has(wolf.id));
     let source: DialogueSource = { model: 'unknown', fallback: false };
     const raw = await generateNightMessagesWithLLM(systemPrompt, userPrompt(requested), lifecycle, candidate, actual => { source = actual; }, timeoutMs);
@@ -853,7 +853,8 @@ JSON：{"messages":[{"speakerId":number,"message":"中文","strategyTag":"刀口
     return generated.size === speakers.length || softDowngraded;
   };
   if (mixedModels) {
-    await runMixedAttempts(getMixedRouteCandidates(route, mixedModels), lifecycle, attemptChat);
+    const assignedRoute = route === 'deepseek-auto' ? undefined : route;
+    await runMixedAttempts(getMixedRouteCandidates(assignedRoute, mixedModels), lifecycle, attemptChat);
     if (lifecycle?.signal?.aborted) return [];
     return finishChat(speakers.flatMap(wolf => {
       const message = generated.get(wolf.id);

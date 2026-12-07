@@ -123,6 +123,7 @@ describe('guardStore atomic accounting, CAS retries, and failure policy', () => 
   });
 
   afterEach(() => {
+    guardStore.setGuardMemoryStoreForTest?.(false);
     guardStore.setBlobsStoreForTest(null);
     guardStore.resetGuardMemory();
     vi.unstubAllEnvs();
@@ -130,8 +131,80 @@ describe('guardStore atomic accounting, CAS retries, and failure policy', () => 
     vi.restoreAllMocks();
   });
 
+  it('requires a shared store under strict policy unless the test explicitly injects memory', async () => {
+    const params = { scope: 'llm', day: DAY, costUsd: 0.01, limitUsd: 1 };
+    await expect(guardStore.reserveDailySpend({ ...params, onStoreError: 'fail-closed' })).resolves.toMatchObject({
+      allowed: false, reservationId: null, degraded: true, storeError: 'blobs-unavailable',
+    });
+    await expect(guardStore.reserveDailySpend({ ...params, onStoreError: 'throw' })).rejects.toMatchObject({
+      name: 'GuardStoreError', code: 'blobs-unavailable',
+    });
+    guardStore.setGuardMemoryStoreForTest();
+    await expect(guardStore.reserveDailySpend({ ...params, onStoreError: 'fail-closed' })).resolves.toMatchObject({
+      allowed: true, storage: 'memory', spent: 0.01,
+    });
+  });
+
+  it('treats an actual SDK conditional HTTP 403 as a write failure and does not retry it as a conflict', async () => {
+    const mockFetch = vi.fn(async (_url, options) => {
+      if (String(options.method).toUpperCase() === 'GET') {
+        return Response.json({ day: DAY, spent: 0.01 }, { headers: { etag: '"version-1"' } });
+      }
+      expect(new Headers(options.headers).get('if-match')).toBe('"version-1"');
+      return new Response(null, { status: 403 });
+    });
+    guardStore.setBlobsStoreForTest(netlifyBlobs.getStore({
+      name: 'aiwerewolf-guards', siteID: 'fixture', token: 'synthetic-fixture',
+      edgeURL: 'https://cached.audit.invalid', uncachedEdgeURL: 'https://strong.audit.invalid', fetch: mockFetch,
+    }));
+    await expect(guardStore.reserveDailySpend({
+      scope: 'llm', day: DAY, costUsd: 0.01, limitUsd: 1, onStoreError: 'fail-closed',
+    })).resolves.toMatchObject({ allowed: false, reservationId: null, storeError: 'blobs-write-error' });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(await guardStore.getDailySpend({ scope: 'llm', day: DAY })).toBe(0.01);
+  });
+
+  it('never overwrites an existing budget record without an ETag', async () => {
+    const set = vi.fn(async () => ({ modified: true }));
+    guardStore.setBlobsStoreForTest({ getWithMetadata: async () => ({ data: { spent: 0.01 } }), set });
+    await expect(guardStore.reserveDailySpend({
+      scope: 'llm', day: DAY, costUsd: 0.01, limitUsd: 1, onStoreError: 'fail-closed',
+    })).resolves.toMatchObject({ allowed: false, storeError: 'blobs-missing-etag' });
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('never applies a memory settlement to a restored shared ledger and makes shared settlement idempotent', async () => {
+    const mock = createCasBlobsMock({ delayMs: 0 });
+    guardStore.setGuardMemoryStoreForTest();
+    const params = { scope: 'llm', day: DAY, limitUsd: 1, onStoreError: 'fail-closed' };
+    const memory = await guardStore.reserveDailySpend({ ...params, costUsd: 0.02 });
+    guardStore.setBlobsStoreForTest(mock.store);
+    await guardStore.adjustDailySpend({ ...params, deltaUsd: 0.1 });
+    const shared = await guardStore.reserveDailySpend({ ...params, costUsd: 0.02 });
+    await guardStore.settleDailySpend({ ...params, reservationId: memory.reservationId, storage: memory.storage, actualCostUsd: 0.01 });
+    expect(mock.readRaw(`budget:llm:${DAY}`).spent).toBe(0.12);
+    const settle = { ...params, reservationId: shared.reservationId, storage: shared.storage, actualCostUsd: 0.01 };
+    await expect(guardStore.settleDailySpend({ ...settle, day: '2026-12-07' })).resolves.toMatchObject({ settled: false });
+    await Promise.all([guardStore.settleDailySpend(settle), guardStore.settleDailySpend(settle)]);
+    expect(mock.readRaw(`budget:llm:${DAY}`).spent).toBe(0.11);
+    expect(mock.readRaw('budget:llm:2026-12-07')).toBeNull();
+  });
+
+  it('evaluates the projected soft threshold atomically with concurrent reservations', async () => {
+    const mock = createCasBlobsMock({ delayMs: 2, readBarrierCount: 2 });
+    const a = loadIsolatedGuardStore();
+    const b = loadIsolatedGuardStore();
+    a.setBlobsStoreForTest(mock.store);
+    b.setBlobsStoreForTest(mock.store);
+    const params = { scope: 'llm', day: DAY, costUsd: 0.01, limitUsd: 1, softLimitUsd: 0.015, onStoreError: 'fail-closed' };
+    const outcomes = await Promise.all([a.reserveDailySpend(params), b.reserveDailySpend(params)]);
+    expect(outcomes.filter(r => r.allowed)).toHaveLength(1);
+    expect(outcomes.filter(r => !r.allowed).map(r => r.reason)).toEqual(['soft_limit']);
+    expect(mock.readRaw(`budget:llm:${DAY}`).spent).toBe(0.01);
+  });
+
   describe('parallel overlapping adjustDailySpend', () => {
-    it('serializes overlapping in-process updates even on a simple non-CAS store', async () => {
+    it('rejects non-CAS stores under strict policy and serializes fallback accounting safely', async () => {
       const backing = new Map();
       guardStore.setBlobsStoreForTest({
         get: async (key) => {
@@ -144,14 +217,19 @@ describe('guardStore atomic accounting, CAS retries, and failure policy', () => 
         },
       });
 
-      await Promise.all([
+      await expect(
+        guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY, onStoreError: 'throw' }),
+      ).rejects.toMatchObject({ name: 'GuardStoreError', code: 'blobs-cas-unavailable' });
+
+      // Under default fallback policy, overlapping in-process updates serialize cleanly in memory
+      // without issuing unsafe unguarded writes to the non-CAS store.
+      const results = await Promise.all([
         guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY }),
         guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY }),
       ]);
 
-      const finalSpend = await guardStore.getDailySpend({ scope: 'llm', day: DAY });
-      expect(finalSpend).toBe(0.02);
-      expect(backing.get(`budget:llm:${DAY}`).spent).toBe(0.02);
+      expect(results.sort((a, b) => a - b)).toEqual([0.01, 0.02]);
+      expect(backing.size).toBe(0);
     });
 
     it('recovers from CAS conflicts across independent instances on initial creation (onlyIfNew)', async () => {
@@ -173,8 +251,15 @@ describe('guardStore atomic accounting, CAS retries, and failure policy', () => 
       expect(await instanceB.getDailySpend({ scope: 'llm', day: DAY })).toBe(0.02);
     });
 
-    it('recovers from CAS conflicts across independent instances on updates (onlyIfMatch) and setJSON-only mocks', async () => {
-      const mock = createCasBlobsMock({ delayMs: 2, setJsonOnly: true });
+    it('recovers from CAS conflicts across independent instances on updates (onlyIfMatch) and rejects setJSON-only mocks', async () => {
+      const setJsonOnlyMock = createCasBlobsMock({ delayMs: 0, setJsonOnly: true });
+      guardStore.setBlobsStoreForTest(setJsonOnlyMock.store);
+      await expect(
+        guardStore.adjustDailySpend({ scope: 'llm', deltaUsd: 0.01, day: DAY, onStoreError: 'throw' }),
+      ).rejects.toMatchObject({ name: 'GuardStoreError', code: 'blobs-cas-unavailable' });
+      guardStore.setBlobsStoreForTest(null);
+
+      const mock = createCasBlobsMock({ delayMs: 2 });
       const instanceA = loadIsolatedGuardStore();
       const instanceB = loadIsolatedGuardStore();
       instanceA.setBlobsStoreForTest(mock.store);

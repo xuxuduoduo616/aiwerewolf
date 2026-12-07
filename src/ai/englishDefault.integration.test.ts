@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateAIDialogue, generateWolfChat, setAIExpressionModel } from './aiOrchestrator';
-import { resolveSingleRoute } from './modelRouting';
+import { resolveRequestRoute } from './modelRouting';
 import { AI_EXPRESSION_MODEL_IDS, DEFAULT_EXPRESSION_MODEL } from './modelCatalog';
 import { makeAuditRoster } from '../diagnostics/fixtures';
 import { GamePhase, Role } from '../types';
@@ -40,7 +40,7 @@ describe('English default across the real expression pipeline', () => {
     const [endpoint, request] = fetchMock.mock.calls[0];
     expect(endpoint).toBe('/.netlify/functions/provider-adapter');
     const body = JSON.parse(request.body);
-    expect(body.model).toBe(resolveSingleRoute(model, 'normal'));
+    expect(body.model).toBe(resolveRequestRoute(model, 'normal'));
     expect(body.prompt).toContain('OUTPUT LANGUAGE: English only');
     expect(body.prompt).not.toMatch(/[\p{Script=Han}]/u);
     expect(body.prompt).not.toContain('Chinese summary');
@@ -54,7 +54,7 @@ describe('English default across the real expression pipeline', () => {
     expect(result[0].message).toBe(nightEnglish);
     expectEnglish(result[0].message);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe(resolveSingleRoute(model, 'normal'));
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe(resolveRequestRoute(model, 'normal'));
   });
 
   it.each([
@@ -284,7 +284,7 @@ describe('verified remote-only mixed dialogue', () => {
       const result = speak(life([primary, alternate]));
       await vi.advanceTimersByTimeAsync(0);
       expect(bodies().map(body => body.model)).toEqual([primary]);
-      await vi.advanceTimersByTimeAsync(12_000);
+      await vi.advanceTimersByTimeAsync(25_000);
       expect(await result).toEqual({ en: english, zh: '' });
       expect(bodies().map(body => body.model)).toEqual([primary, alternate]);
     } finally {

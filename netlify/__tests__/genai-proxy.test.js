@@ -77,4 +77,16 @@ describe('genai proxy compatibility alias', () => {
     expect(get.status).toBe(200);
     expect(await get.json()).toMatchObject({ default_model: 'gemini-2.5-flash' });
   });
+
+  it('returns a configuration error for production generation without a signing secret', async () => {
+    vi.stubEnv('CONTEXT', 'production');
+    vi.stubEnv('SESSION_TOKEN_SECRET', '');
+    const response = await genaiProxy.default(new Request(`${ORIGIN}/.netlify/functions/genai-proxy`, {
+      method: 'POST',
+      headers: { Origin: ORIGIN },
+      body: JSON.stringify({ model: 'gemini-2.5-flash', prompt: 'hello' }),
+    }));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: 'SESSION_NOT_CONFIGURED' });
+  });
 });

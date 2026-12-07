@@ -2,17 +2,22 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { PGlite } from '@electric-sql/pglite';
+import { parseAccountEconomyEnvelope } from '../../src/economy/accountEconomy';
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const functionPath = join(testDir, '../functions/economy.cjs');
+const requireForFunction = createRequire(functionPath);
 const sqlPath = join(testDir, '../../docs/economy-schema.sql');
 const migrationPath = join(testDir, '../../supabase/migrations/20261128142121_economy_unequip_skin.sql');
+const hardeningMigrationPath = join(testDir, '../../supabase/migrations/20261207134500_economy_hardening.sql');
 const paymentPath = join(testDir, '../functions/payment-escrow.cjs');
 const functionSource = readFileSync(functionPath, 'utf8');
 const sqlSource = readFileSync(sqlPath, 'utf8');
 const migrationSource = readFileSync(migrationPath, 'utf8');
+const hardeningMigrationSource = readFileSync(hardeningMigrationPath, 'utf8');
 const paymentSource = readFileSync(paymentPath, 'utf8');
 
 const sqlPrerequisites = `
@@ -82,8 +87,9 @@ let getUser;
 let rpc;
 let requireMock;
 
-const loadHandler = ({ env = configuredEnv, authResult, rpcImplementation } = {}) => {
-  getUser = vi.fn().mockResolvedValue(authResult || {
+const loadHandler = ({ env = configuredEnv, authResult, authImplementation, rpcImplementation } = {}) => {
+  getUser = vi.fn(authImplementation).mockName('getUser');
+  if (!authImplementation) getUser.mockResolvedValue(authResult || {
     data: { user: { id: USER_ID } },
     error: null,
   });
@@ -94,6 +100,7 @@ const loadHandler = ({ env = configuredEnv, authResult, rpcImplementation } = {}
   createClient = vi.fn(() => ({ auth: { getUser }, rpc }));
   requireMock = vi.fn((id) => {
     if (id === '@supabase/supabase-js') return { createClient };
+    if (id === './_shared/http.cjs' || id === './_shared/guardStore.cjs') return requireForFunction(id);
     throw new Error(`Unexpected require: ${id}`);
   });
 
@@ -101,12 +108,14 @@ const loadHandler = ({ env = configuredEnv, authResult, rpcImplementation } = {}
   const context = vm.createContext({
     Buffer,
     URL,
+    fetch: globalThis.fetch,
     process: { env: { ...env } },
     require: requireMock,
     exports: module.exports,
     module,
   });
   new vm.Script(functionSource, { filename: functionPath }).runInContext(context);
+  requireMock.mockClear();
   return module.exports.handler;
 };
 
@@ -295,13 +304,77 @@ describe('economy HTTP fail-closed boundary', () => {
     expect(getUser).toHaveBeenCalledWith(TOKEN);
     expect(createClient).toHaveBeenCalledWith(SUPABASE_URL, ANON_KEY, {
       auth: { autoRefreshToken: false, persistSession: false },
-      global: { headers: { Authorization: `Bearer ${TOKEN}` } },
+      global: { headers: { Authorization: `Bearer ${TOKEN}` }, fetch: expect.any(Function) },
     });
     expect(rpc).toHaveBeenCalledWith('economy_get_state', {
       p_ledger_limit: 25,
       p_ledger_cursor: null,
     });
     expect(JSON.stringify(rpc.mock.calls)).not.toMatch(/user_?id|11111111/i);
+  });
+
+  it('accepts a same-origin browser GET with a verified bearer and no Origin header', async () => {
+    const handler = loadHandler();
+    const result = await handler(createEvent({
+      rawUrl: `${ORIGIN}/.netlify/functions/economy?ledgerLimit=25`,
+      headers: { host: new URL(ORIGIN).host, 'sec-fetch-site': 'same-origin', authorization: `Bearer ${TOKEN}` },
+    }));
+
+    expect(result.statusCode).toBe(200);
+    expect(getUser).toHaveBeenCalledWith(TOKEN);
+    expect(rpc).toHaveBeenCalledWith('economy_get_state', { p_ledger_limit: 25, p_ledger_cursor: null });
+  });
+
+  it('requires the bearer on the same-origin GET fallback', async () => {
+    const handler = loadHandler();
+    const result = await handler(createEvent({
+      rawUrl: `${ORIGIN}/.netlify/functions/economy`,
+      headers: { host: new URL(ORIGIN).host, referer: `${ORIGIN}/lobby` },
+    }));
+    expect(result.statusCode).toBe(401);
+    expect(getUser).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { 'sec-fetch-site': 'cross-site' },
+    { 'sec-fetch-site': 'same-site' },
+    { 'sec-fetch-site': 'same-origin', host: 'other.example' },
+    { 'sec-fetch-site': 'same-origin', referer: 'https://other.example/' },
+    { 'sec-fetch-site': 'same-origin', origin: 'https://other.example' },
+  ])('rejects conflicting browser-origin evidence without querying Supabase (%j)', async evidence => {
+    const handler = loadHandler();
+    const result = await handler(createEvent({
+      rawUrl: `${ORIGIN}/.netlify/functions/economy`,
+      headers: { host: new URL(ORIGIN).host, authorization: `Bearer ${TOKEN}`, ...evidence },
+    }));
+    expect(result.statusCode).toBe(403);
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it('maps auth transport failures to an upstream error instead of requiring reauthentication', async () => {
+    const handler = loadHandler({
+      authResult: { data: { user: null }, error: { name: 'AuthRetryableFetchError', status: 0 } },
+    });
+    const result = await handler(createEvent());
+    expect(result.statusCode).toBe(502);
+    expect(parse(result)).toEqual({ code: 'ECONOMY_UPSTREAM_ERROR' });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('shares one request deadline between authentication and the RPC', async () => {
+    vi.useFakeTimers();
+    try {
+      const handler = loadHandler({
+        authImplementation: () => new Promise(resolve => setTimeout(() => resolve({ data: { user: { id: USER_ID } }, error: null }), 15_000)),
+        rpcImplementation: () => new Promise(resolve => setTimeout(() => resolve({ data: defaultState, error: null }), 15_000)),
+      });
+      const pending = handler(createEvent());
+      await vi.advanceTimersByTimeAsync(23_000);
+      expect(rpc).toHaveBeenCalledOnce();
+      await expect(pending).resolves.toMatchObject({ statusCode: 504 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('returns claimed milestone days unchanged in the existing GET success envelope', async () => {
@@ -920,6 +993,107 @@ describe('economy SQL behavior in PGlite', () => {
     }
   }, 15_000);
 
+  it.each([[7, 250], [14, 250], [30, 40], [60, 60], [90, 100]])(
+    'awards only the base check-in reward after the account has already reached day %i',
+    async (streakDay, coins) => {
+      const { identity, userId } = await addSqlUser();
+      await insertHistoricalCheckInClaim({ userId, identity, offset: 1, streakDay, serverDate: '2000-01-01' });
+      await sqlDb.query(`
+        insert into public.economy_player_state (user_id, check_in_streak, last_check_in_date)
+        values ($1, $2, (clock_timestamp() at time zone 'UTC')::date - 1)
+      `, [userId, streakDay - 1]);
+      const result = await callSqlJson(userId, 'public.economy_claim_check_in($1)', [sqlKey('milestone-repeat', identity)]);
+      expect(result).toMatchObject({ streak: streakDay, awardedCoins: coins, awardedCrystals: 0, unlockedItemIds: [] });
+      expect(await walletBalance(userId)).toBe(coins);
+      expect(await walletBalance(userId, 'crystals')).toBe(0);
+    },
+  );
+
+  it('reports only a newly inserted milestone item as unlocked', async () => {
+    const { identity, userId } = await addSqlUser();
+    await sqlDb.query("insert into public.economy_wallets (user_id, currency, balance) values ($1, 'coins', 800)", [userId]);
+    await callSqlJson(userId, 'public.economy_unlock_skin($1,$2)', [sqlKey('prior-purchase', identity), 'mist-wanderer']);
+    await sqlDb.query(`
+      update public.economy_player_state set check_in_streak = 59,
+        last_check_in_date = (clock_timestamp() at time zone 'UTC')::date - 1 where user_id = $1
+    `, [userId]);
+    const result = await callSqlJson(userId, 'public.economy_claim_check_in($1)', [sqlKey('milestone-owned', identity)]);
+    expect(result).toMatchObject({ streak: 60, awardedCoins: 60, unlockedItemIds: [] });
+    expect(await countRows('economy_inventory', userId)).toBe(1);
+  });
+
+  it('rejects a UTC day regression for check-in and trusted gameplay without changing state', async () => {
+    const { identity, userId } = await addSqlUser();
+    const recordId = sqlRecordId(identity);
+    await createClientGameRecord(userId, recordId);
+    await insertTrustedEligibility(userId, recordId);
+    await sqlDb.query(`
+      insert into public.economy_player_state
+        (user_id, check_in_streak, last_check_in_date, gameplay_server_date, gameplay_claims_today, gameplay_coins_today)
+      values ($1, 13, (clock_timestamp() at time zone 'UTC')::date + 1,
+        (clock_timestamp() at time zone 'UTC')::date + 1, 1, 80)
+    `, [userId]);
+    for (const [statement, args] of [
+      ['public.economy_claim_check_in($1)', [sqlKey('future-check-in', identity)]],
+      ['public.economy_claim_gameplay_reward($1,$2)', [sqlKey('future-gameplay', identity), recordId]],
+    ]) {
+      await expect(callSqlJson(userId, statement, args)).rejects.toThrow(/ECONOMY_INVALID_STATE/);
+    }
+    const state = await sqlDb.query(`
+      select check_in_streak, gameplay_claims_today, gameplay_coins_today
+      from public.economy_player_state where user_id = $1
+    `, [userId]);
+    expect(state.rows).toEqual([{ check_in_streak: 13, gameplay_claims_today: 1, gameplay_coins_today: 80 }]);
+    expect(await countRows('economy_mutation_receipts', userId)).toBe(0);
+  });
+
+  it('cascades an authorized account deletion while direct ledger mutations remain forbidden', async () => {
+    const { identity, userId } = await addSqlUser();
+    const other = await addSqlUser();
+    await sqlDb.query("insert into public.economy_wallets (user_id, currency, balance) values ($1, 'coins', 800)", [userId]);
+    await callSqlJson(userId, 'public.economy_unlock_skin($1,$2)', [sqlKey('delete-unlock', identity), 'mist-wanderer']);
+    await callSqlJson(userId, 'public.economy_equip_skin($1,$2)', [sqlKey('delete-equip', identity), 'mist-wanderer']);
+    await callSqlJson(userId, 'public.economy_claim_check_in($1)', [sqlKey('delete-claim', identity)]);
+    await callSqlJson(other.userId, 'public.economy_claim_check_in($1)', [sqlKey('keep-claim', other.identity)]);
+    await expect(sqlDb.query('delete from public.economy_ledger where user_id = $1', [userId]))
+      .rejects.toThrow(/ECONOMY_LEDGER_APPEND_ONLY/);
+    await expect(sqlDb.query('update public.economy_ledger set amount = 1 where user_id = $1', [userId]))
+      .rejects.toThrow(/ECONOMY_LEDGER_APPEND_ONLY/);
+    await sqlDb.query('delete from auth.users where id = $1', [userId]);
+    for (const table of ['economy_wallets', 'economy_inventory', 'economy_player_state', 'economy_ledger', 'economy_check_in_claims', 'economy_mutation_receipts']) {
+      expect(await countRows(table, userId)).toBe(0);
+    }
+    expect(await countRows('economy_ledger', other.userId)).toBe(1);
+  });
+
+  it('returns retired owned catalog details with purchasing disabled, and preserves exact ledger order', async () => {
+    const { identity, userId } = await addSqlUser();
+    await callSqlJson(userId, 'public.economy_finish_onboarding($1)', [sqlKey('snapshot-onboard', identity)]);
+    await callSqlJson(userId, 'public.economy_claim_check_in($1)', [sqlKey('snapshot-check-in', identity)]);
+    const receipt = await sqlDb.query('select id from public.economy_mutation_receipts where user_id = $1 limit 1', [userId]);
+    await sqlDb.query(`
+      insert into public.economy_skin_catalog (id, name, item_kind, tier, acquisition, currency, price, asset_key, active)
+      values ('old-fixture-skin', 'Archived Skin', 'skin', 'basic', 'purchase', 'coins', 800, 'skins/archived', false)
+    `);
+    await sqlDb.query(`
+      insert into public.economy_inventory (user_id, item_id, source, receipt_id)
+      values ($1, 'old-fixture-skin', 'purchase', $2)
+    `, [userId, receipt.rows[0].id]);
+    await sqlDb.query(`
+      insert into public.economy_ledger (id, user_id, currency, amount, balance_after, event_type, reference_id, receipt_id, created_at)
+      values ($3,$1,'coins',1,1,'check_in','earlier',$2,'2000-01-01 00:00:00.0101+00'),
+        ($4,$1,'coins',1,2,'check_in','later',$2,'2000-01-01 00:00:00.0109+00')
+    `, [userId, receipt.rows[0].id, sqlUuid(24, 1), sqlUuid(23, 1)]);
+    const data = await callSqlJson(userId, 'public.economy_get_state(25, null)');
+    const parsed = parseAccountEconomyEnvelope({ data });
+    expect(parsed?.catalog.find(item => item.id === 'old-fixture-skin')).toMatchObject({ retired: true, purchaseEnabled: false });
+    expect(parsed?.inventory).toContainEqual(expect.objectContaining({ id: 'old-fixture-skin', name: 'Archived Skin' }));
+    expect(parsed?.ledger.slice(-2).map(row => row.referenceId)).toEqual(['later', 'earlier']);
+    const outsider = await addSqlUser();
+    const other = await callSqlJson(outsider.userId, 'public.economy_get_state(25, null)');
+    expect(other.catalog.some(({ id }) => id === 'old-fixture-skin')).toBe(false);
+  });
+
   it('awards onboarding once and rolls back a second-key attempt', async () => {
     const { identity, userId } = await addSqlUser();
     const first = await callSqlJson(
@@ -1090,6 +1264,48 @@ describe('economy SQL behavior in PGlite', () => {
       );
     });
     expect(result.rows[0].result).toEqual({ action: 'unequip_skin', equippedSkinId: null });
+    await migrationDb.close();
+  });
+
+  it('applies the economy hardening migration idempotently in PGlite with cascade delete and ACL checks', async () => {
+    const migrationDb = new PGlite();
+    await migrationDb.exec(sqlPrerequisites);
+    await migrationDb.exec(sqlSource);
+    await migrationDb.exec(migrationSource);
+    await migrationDb.exec(hardeningMigrationSource);
+    await migrationDb.exec(hardeningMigrationSource);
+
+    const migrationUser = sqlUuid(9, 2);
+    await migrationDb.query('insert into auth.users (id) values ($1)', [migrationUser]);
+    const checkIn = await migrationDb.transaction(async (tx) => {
+      await tx.query('set local role authenticated');
+      await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [migrationUser]);
+      return tx.query(
+        'select public.economy_claim_check_in($1) as result',
+        [sqlKey('migration-hardening-checkin', 2)],
+      );
+    });
+    expect(checkIn.rows[0].result).toMatchObject({ action: 'claim_check_in', streak: 1, awardedCoins: 30 });
+
+    // Direct ledger deletion still fails, while auth user deletion cascades cleanly.
+    await expect(
+      migrationDb.query('delete from public.economy_ledger where user_id = $1', [migrationUser]),
+    ).rejects.toThrow(/ECONOMY_LEDGER_APPEND_ONLY/);
+    await migrationDb.query('delete from auth.users where id = $1', [migrationUser]);
+    const remaining = await migrationDb.query(
+      'select count(*)::int as c from public.economy_ledger where user_id = $1',
+      [migrationUser],
+    );
+    expect(remaining.rows[0].c).toBe(0);
+
+    // ACL check: trigger helper stays private; public RPCs stay authenticated-only.
+    const acl = await migrationDb.query(`
+      select
+        has_function_privilege('authenticated', 'public.economy_forbid_ledger_mutation()', 'execute') as trig_auth,
+        has_function_privilege('anon', 'public.economy_get_state(integer, uuid)', 'execute') as get_anon,
+        has_function_privilege('authenticated', 'public.economy_get_state(integer, uuid)', 'execute') as get_auth
+    `);
+    expect(acl.rows[0]).toEqual({ trig_auth: false, get_anon: false, get_auth: true });
     await migrationDb.close();
   });
 });

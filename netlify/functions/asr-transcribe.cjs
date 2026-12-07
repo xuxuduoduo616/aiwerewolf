@@ -18,11 +18,12 @@ const {
   isProductionRuntime,
   verifySessionToken,
   checkRateLimit,
-  getDailySpend,
-  adjustDailySpend,
+  dayKey,
+  reserveDailySpend,
   incrementDailyTelemetry,
   resetGuardMemory,
 } = require('./_shared/guardStore.cjs');
+const { createDeadline, waitWithin, methodHeaders, retryAfter } = require('./_shared/http.cjs');
 
 const MODEL = 'qwen3-asr-flash';
 // OpenAI-compatible Qwen ASR endpoint (single-shot request, `messages` input).
@@ -45,13 +46,13 @@ const asrDailyBudget = () => {
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_ASR_DAILY_BUDGET_USD;
 };
 
-const jsonResponse = (statusCode, payload) => ({
+const jsonResponse = (statusCode, payload, headers = {}) => ({
   statusCode,
-  headers: { ...HEADERS, 'Content-Type': 'application/json' },
+  headers: { ...HEADERS, 'Content-Type': 'application/json', ...headers },
   body: JSON.stringify(payload),
 });
 
-const errorResponse = (statusCode, code) => jsonResponse(statusCode, { code });
+const errorResponse = (statusCode, code, headers) => jsonResponse(statusCode, { code }, headers);
 
 const header = (event, name) =>
   Object.entries(event.headers || {}).find(([key]) => key.toLowerCase() === name)?.[1] || '';
@@ -59,16 +60,13 @@ const header = (event, name) =>
 // Only the site's own pages may call this function (same-origin browser POST).
 // When ALLOWED_ORIGIN is configured, the Origin must also be allowlisted.
 function isSameOrigin(event) {
-  const origin = header(event, 'origin');
-  if (!origin) return false;
-  if (process.env.ALLOWED_ORIGIN) {
-    const allowed = resolveAllowedOrigin(event.headers);
-    if (!allowed || allowed !== origin) return false;
-  }
+  if (!header(event, 'origin')) return false;
   try {
     const target = new URL(event.rawUrl);
     if (!['http:', 'https:'].includes(target.protocol)) return false;
-    return target.origin === origin;
+    const options = { targetOrigin: target.origin, requireSameOrigin: true };
+    if (!process.env.ALLOWED_ORIGIN && !isProductionRuntime()) options.allowedOrigins = [target.origin];
+    return Boolean(resolveAllowedOrigin(event.headers, [], options));
   } catch {
     return false;
   }
@@ -157,9 +155,10 @@ const isTimeout = (error) => {
     || message.includes('timeout') || message.includes('aborted');
 };
 
-async function transcribe(request, key) {
-  const signal = AbortSignal.timeout(ASR_TIMEOUT_MS);
-  const response = await fetch(ASR_ENDPOINT, {
+async function transcribe(request, key, deadline) {
+  const signal = AbortSignal.any([deadline.signal, AbortSignal.timeout(ASR_TIMEOUT_MS)]);
+  signal.throwIfAborted();
+  const response = await waitWithin(fetch(ASR_ENDPOINT, {
     method: 'POST',
     signal,
     redirect: 'error',
@@ -178,14 +177,14 @@ async function transcribe(request, key) {
         enable_itn: true,
       },
     }),
-  });
+  }), signal);
 
   if (!response.ok) {
     logAsrEvent(response.status === 429 ? 'asr_rate_limited' : 'asr_unavailable', request, response.status);
     return errorResponse(502, 'ASR_UNAVAILABLE');
   }
 
-  const payload = await response.json();
+  const payload = await waitWithin(response.json(), signal);
   const text = readTranscript(payload);
   if (typeof text !== 'string') {
     logAsrEvent('asr_unavailable', request, response.status);
@@ -194,8 +193,9 @@ async function transcribe(request, key) {
   return jsonResponse(200, { text: text.trim(), model: MODEL, durationMs: request.durationMs });
 }
 
-exports.handler = async (event = {}) => {
-  if (event.httpMethod !== 'POST') return errorResponse(405, 'METHOD_NOT_ALLOWED');
+exports.handler = async (event = {}, context) => {
+  const startedAt = Date.now();
+  if (event.httpMethod !== 'POST') return errorResponse(405, 'METHOD_NOT_ALLOWED', methodHeaders('POST'));
   if (!isSameOrigin(event)) return errorResponse(403, 'FORBIDDEN_ORIGIN');
 
   const key = process.env.QWEN_API_KEY;
@@ -219,49 +219,45 @@ exports.handler = async (event = {}) => {
     return errorResponse(request.statusCode, request.code);
   }
 
-  const ip = clientIpFromHeaders(event.headers);
+  const deadline = createDeadline(Math.max(0, 14_000 - (Date.now() - startedAt)));
+  const day = dayKey(new Date(startedAt));
+  const ip = clientIpFromHeaders(event.headers, context?.ip);
   const rateId = sessionId ? `${ip}:${sessionId}` : ip;
-  const burstLimit = await checkRateLimit({
-    scope: 'asr-burst',
-    identifier: rateId,
-    limit: ASR_BURST_LIMIT,
-    windowMs: ASR_BURST_WINDOW_MS,
-    lambdaEvent: event,
-  });
-  if (!burstLimit.allowed) {
-    void incrementDailyTelemetry({ counters: { asr_rate_limited: 1 }, lambdaEvent: event });
-    return errorResponse(429, 'ASR_RATE_LIMITED');
-  }
-  const dailyIp = await checkRateLimit({
-    scope: 'asr-daily-ip',
-    identifier: ip,
-    limit: ASR_DAILY_IP_LIMIT,
-    windowMs: ASR_DAY_WINDOW_MS,
-    lambdaEvent: event,
-  });
-  if (!dailyIp.allowed) {
-    void incrementDailyTelemetry({ counters: { asr_rate_limited: 1 }, lambdaEvent: event });
-    return errorResponse(429, 'ASR_RATE_LIMITED');
-  }
-
-  const spent = await getDailySpend({ scope: 'asr', lambdaEvent: event });
-  if (spent + ASR_COST_PER_CHUNK_USD > asrDailyBudget()) {
-    void incrementDailyTelemetry({ counters: { asr_budget_exceeded: 1 }, lambdaEvent: event });
-    return errorResponse(503, 'ASR_BUDGET_EXCEEDED');
-  }
-
+  const guardOptions = { day, lambdaEvent: event, deadlineMs: deadline.deadlineMs, signal: deadline.signal };
+  const record = (counters) => {
+    void incrementDailyTelemetry({ ...guardOptions, counters, onStoreError: 'fallback' }).catch(() => {});
+  };
+  const rateRules = [
+    { scope: 'asr-burst', identifier: rateId, limit: ASR_BURST_LIMIT, windowMs: ASR_BURST_WINDOW_MS },
+    { scope: 'asr-daily-ip', identifier: ip, limit: ASR_DAILY_IP_LIMIT, windowMs: ASR_DAY_WINDOW_MS },
+  ];
   try {
-    await adjustDailySpend({ scope: 'asr', deltaUsd: ASR_COST_PER_CHUNK_USD, lambdaEvent: event });
-    const result = await transcribe(request, key);
-    void incrementDailyTelemetry({
-      counters: result.statusCode === 200 ? { asr_calls: 1, asr_success: 1 } : { asr_calls: 1, asr_failures: 1 },
-      lambdaEvent: event,
+    for (const rule of rateRules) {
+      const rate = await checkRateLimit({ ...guardOptions, ...rule, onStoreError: 'fail-closed' });
+      if (rate.storeError) return errorResponse(503, 'GUARD_STORE_UNAVAILABLE');
+      if (!rate.allowed) {
+        record({ asr_rate_limited: 1 });
+        return errorResponse(429, 'ASR_RATE_LIMITED', retryAfter(rate.resetAt));
+      }
+    }
+    const reservation = await reserveDailySpend({
+      ...guardOptions, scope: 'asr', costUsd: ASR_COST_PER_CHUNK_USD, limitUsd: asrDailyBudget(), onStoreError: 'fail-closed',
     });
+    if (reservation.storeError) return errorResponse(503, 'GUARD_STORE_UNAVAILABLE');
+    if (!reservation.allowed) {
+      record({ asr_budget_exceeded: 1 });
+      return errorResponse(503, 'ASR_BUDGET_EXCEEDED');
+    }
+    const result = await transcribe(request, key, deadline);
+    record(result.statusCode === 200 ? { asr_calls: 1, asr_success: 1 } : { asr_calls: 1, asr_failures: 1 });
     return result;
   } catch (error) {
-    void incrementDailyTelemetry({ counters: { asr_calls: 1, asr_failures: 1 }, lambdaEvent: event });
+    if (error?.name === 'GuardStoreError') return errorResponse(503, 'GUARD_STORE_UNAVAILABLE');
+    record({ asr_calls: 1, asr_failures: 1 });
     logAsrEvent(isTimeout(error) ? 'asr_timeout' : 'asr_unavailable', request, null);
     return errorResponse(502, 'ASR_UNAVAILABLE');
+  } finally {
+    deadline.dispose();
   }
 };
 

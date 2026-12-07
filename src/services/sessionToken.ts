@@ -12,6 +12,7 @@ const REQUEST_TIMEOUT_MS = 4_000;
 
 let cachedToken: { token: string; expiresAtMs: number } | null = null;
 let inflight: Promise<string | null> | null = null;
+let cacheGeneration = 0;
 
 const isLocalViteOrNonBrowser = (): boolean => {
   if (typeof window === 'undefined' || typeof fetch === 'undefined') return true;
@@ -21,6 +22,22 @@ const isLocalViteOrNonBrowser = (): boolean => {
 
 export const isSessionTokenAvailableInRuntime = (): boolean => !isLocalViteOrNonBrowser();
 
+export const waitForRequest = async <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> => {
+  let abort: (() => void) | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        abort = () => reject(signal.reason);
+        if (signal.aborted) abort();
+        else signal.addEventListener('abort', abort, { once: true });
+      }),
+    ]);
+  } finally {
+    if (abort) signal.removeEventListener('abort', abort);
+  }
+};
+
 export const getSessionToken = async (forceRefresh = false): Promise<string | null> => {
   if (isLocalViteOrNonBrowser()) return null;
   if (!forceRefresh && cachedToken && cachedToken.expiresAtMs - Date.now() > REFRESH_MARGIN_MS) {
@@ -28,35 +45,67 @@ export const getSessionToken = async (forceRefresh = false): Promise<string | nu
   }
   if (inflight) return inflight;
 
+  const generation = cacheGeneration;
   inflight = (async () => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
-      const res = await fetch(SESSION_TOKEN_ENDPOINT, {
+      const res = await waitForRequest(fetch(SESSION_TOKEN_ENDPOINT, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: '{}',
         signal: controller.signal,
-      });
+      }), controller.signal);
       if (!res.ok) return null;
-      const data = await res.json() as { token?: unknown; expiresAt?: unknown };
+      const data = await waitForRequest(res.json(), controller.signal) as { token?: unknown; expiresAt?: unknown };
       if (typeof data?.token !== 'string' || !data.token) return null;
       const parsedExp = typeof data.expiresAt === 'string' ? Date.parse(data.expiresAt) : NaN;
       const expiresAtMs = Number.isFinite(parsedExp) ? parsedExp : Date.now() + 90 * 60 * 1000;
+      if (expiresAtMs <= Date.now() || generation !== cacheGeneration) return null;
       cachedToken = { token: data.token, expiresAtMs };
       return data.token;
     } catch {
       return null;
     } finally {
       clearTimeout(timer);
-      inflight = null;
+      if (generation === cacheGeneration) inflight = null;
     }
   })();
 
   return inflight;
 };
 
+const refreshRejectedToken = (rejected: string | null): Promise<string | null> => {
+  if (inflight) return inflight;
+  if (cachedToken && cachedToken.token !== rejected) return getSessionToken();
+  cachedToken = null;
+  return getSessionToken(true);
+};
+
+export const requestWithSessionToken = async (
+  send: (token: string | null) => Promise<Response>,
+  signal: AbortSignal,
+): Promise<Response> => {
+  if (!isSessionTokenAvailableInRuntime()) return send(null);
+  const token = await waitForRequest(getSessionToken(), signal);
+  signal.throwIfAborted();
+  const response = await waitForRequest(send(token), signal);
+  if (response.status !== 401) return response;
+
+  let code: unknown;
+  try {
+    code = (await waitForRequest(response.json(), signal))?.code;
+  } catch {
+    signal.throwIfAborted();
+  }
+  if (code !== 'SESSION_TOKEN_REQUIRED') return response;
+  const refreshed = await waitForRequest(refreshRejectedToken(token), signal);
+  signal.throwIfAborted();
+  return refreshed ? waitForRequest(send(refreshed), signal) : response;
+};
+
 export const clearSessionTokenCache = (): void => {
+  cacheGeneration += 1;
   cachedToken = null;
   inflight = null;
 };

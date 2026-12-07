@@ -1,9 +1,10 @@
 /** Browser adapter: one request for a specific model route. */
 import { DEFAULT_EXPRESSION_MODEL, type AIExpressionModelId } from './modelCatalog';
 import { recordProviderOutcome } from '../services/matchTelemetry';
-import { getSessionToken, isSessionTokenAvailableInRuntime } from '../services/sessionToken';
+import { requestWithSessionToken, waitForRequest } from '../services/sessionToken';
 import type { Difficulty } from '../types';
-import { resolveSingleRoute, validateDialogueSource, type DialogueSource } from './modelRouting';
+import { resolveRequestRoute, validateDialogueSource, type DialogueSource } from './modelRouting';
+import { parseProviderJsonObject } from '../../shared/providerJson.mjs';
 
 export { fetchAvailableExpressionModels } from './providerCapabilities';
 
@@ -17,7 +18,8 @@ export interface SpeechRequest {
 }
 
 const PROVIDER_ADAPTER_ENDPOINT = '/.netlify/functions/provider-adapter';
-const FETCH_TIMEOUT_MS = 12000;
+const FETCH_TIMEOUT_MS = 25_000;
+const SESSION_ALLOWANCE_MS = 4_000;
 
 const isLocalVite = () => typeof window !== 'undefined'
   && new Set(['5173', '4173', '4174', '4175']).has(window.location.port);
@@ -35,65 +37,67 @@ const isTimeoutError = (error: unknown): boolean => {
   return name === 'TimeoutError' || name === 'AbortError';
 };
 
-// Per-route client waits. Aligned inside Netlify's synchronous gateway budget
-// (DeepSeek Pro server cap is 20s, DeepSeek Flash 22s, Doubao 20s, Gemini 12s).
-const providerTimeoutMs = (route: string): number => {
-  if (route.startsWith('deepseek-')) return 25000;
-  if (route.startsWith('doubao-')) return 24000;
-  return FETCH_TIMEOUT_MS;
-};
+interface ProviderResponseBody {
+  text?: unknown;
+  cost_estimate?: unknown;
+  model_used?: unknown;
+  fallback_used?: unknown;
+  fallback_reason?: unknown;
+}
 
 export const generateWithGemini = async (
   req: SpeechRequest,
   expressionModel: AIExpressionModelId = DEFAULT_EXPRESSION_MODEL,
 ): Promise<string> => {
   if (isLocalVite() || req.signal?.aborted) return '';
-  // Resolve virtual modes locally; pool IDs never leave the browser.
-  const route = resolveSingleRoute(expressionModel, req.difficulty ?? 'normal');
-  const request = requestSignal(req.signal, Math.min(req.timeoutMs ?? Infinity, providerTimeoutMs(route)));
+  const difficulty = req.difficulty ?? 'normal';
+  const route = resolveRequestRoute(expressionModel, difficulty);
+  const request = requestSignal(req.signal, Math.min(req.timeoutMs ?? Infinity, FETCH_TIMEOUT_MS + SESSION_ALLOWANCE_MS));
+  let transport: ReturnType<typeof requestSignal> | undefined;
   try {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (isSessionTokenAvailableInRuntime()) {
-      const sessionToken = await getSessionToken();
-      if (sessionToken) headers['X-Session-Token'] = sessionToken;
-    }
-    const res = await fetch(PROVIDER_ADAPTER_ENDPOINT, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model: route,
-        prompt: `${req.systemPrompt}\n\n---\n${req.userPrompt}`,
-        responseMimeType: 'application/json',
-        ...(req.difficulty !== undefined ? { difficulty: req.difficulty } : {}),
-      }),
-      signal: request.signal,
+    const requestBody = JSON.stringify({
+      model: route,
+      prompt: `${req.systemPrompt}\n\n---\n${req.userPrompt}`,
+      responseMimeType: 'application/json',
+      ...(req.difficulty !== undefined ? { difficulty: req.difficulty } : {}),
     });
-    request.signal.throwIfAborted();
+    const res = await requestWithSessionToken((token) => {
+      // Start the transport clock when there is a paid request to send.
+      transport ??= requestSignal(request.signal);
+      const signal = transport.signal;
+      signal.throwIfAborted();
+      return waitForRequest(fetch(PROVIDER_ADAPTER_ENDPOINT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Session-Token': token } : {}) },
+        body: requestBody,
+        signal,
+      }), signal);
+    }, request.signal);
+    const signal = transport?.signal ?? request.signal;
+    signal.throwIfAborted();
     if (!res.ok) {
       recordProviderOutcome('provider_failed');
       return '';
     }
-    let body: { text?: unknown; cost_estimate?: unknown; model_used?: unknown; fallback_used?: unknown } | null;
+    let body: ProviderResponseBody | null;
     try {
-      body = await res.json() as { text?: unknown; cost_estimate?: unknown; model_used?: unknown; fallback_used?: unknown } | null;
+      body = await waitForRequest(res.json(), signal) as ProviderResponseBody | null;
     } catch {
-      request.signal.throwIfAborted();
+      signal.throwIfAborted();
       recordProviderOutcome('provider_unparsable');
       return '';
     }
     const text = typeof body?.text === 'string' ? body.text : null;
-    request.signal.throwIfAborted();
+    signal.throwIfAborted();
     if (text === null) {
       recordProviderOutcome('provider_unparsable');
       return '';
     }
-    // The server returns 200 with empty text for its local fallback; that is a
-    // provider failure for the expression layer, never a successful speech.
+    req.onSource?.(validateDialogueSource(route, body?.model_used, body?.fallback_used, body?.fallback_reason, difficulty));
     if (!text) {
-      recordProviderOutcome('provider_failed');
+      recordProviderOutcome('provider_failed', { costUSD: typeof body?.cost_estimate === 'number' ? body.cost_estimate : 0 });
       return '';
     }
-    req.onSource?.(validateDialogueSource(route, body?.model_used, body?.fallback_used));
     recordProviderOutcome('provider_success', {
       costUSD: typeof body?.cost_estimate === 'number' ? body.cost_estimate : 0,
     });
@@ -103,109 +107,21 @@ export const generateWithGemini = async (
     recordProviderOutcome(isTimeoutError(error) ? 'provider_timeout' : 'provider_failed');
     return '';
   } finally {
+    transport?.cleanup();
     request.cleanup();
   }
-};
-
-const isPlainJsonObject = (value: unknown): value is Record<string, unknown> =>
-  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-
-const findBalancedJsonEnd = (source: string, start: number): number => {
-  const open = source[start];
-  const close = open === '{' ? '}' : ']';
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  for (let i = start; i < source.length; i += 1) {
-    const ch = source[i];
-    if (inString) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === '"') {
-        inString = false;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inString = true;
-      continue;
-    }
-    if (ch === open) {
-      depth += 1;
-    } else if (ch === close) {
-      depth -= 1;
-      if (depth === 0) return i;
-    }
-  }
-  return -1;
-};
-
-const scanTopLevelJsonValues = (source: string): unknown[] => {
-  const values: unknown[] = [];
-  for (let i = 0; i < source.length; i += 1) {
-    const ch = source[i];
-    if (ch !== '{' && ch !== '[') continue;
-    const end = findBalancedJsonEnd(source, i);
-    if (end === -1) continue;
-    try {
-      values.push(JSON.parse(source.slice(i, end + 1)));
-      i = end;
-    } catch {
-      // Ignore non-JSON brace/bracket spans in surrounding prose.
-    }
-  }
-  return values;
-};
-
-const pickJsonObject = <T,>(
-  candidates: unknown[],
-  predicate?: (candidate: Record<string, unknown>) => boolean,
-): T | null => {
-  const objects = candidates.filter(isPlainJsonObject);
-  if (!objects.length) return null;
-  if (predicate) {
-    const matched = objects.find(predicate);
-    return (matched ?? null) as T | null;
-  }
-  return objects[0] as T;
 };
 
 export const extractJson = <T,>(
   raw: string,
   predicate?: (candidate: Record<string, unknown>) => boolean,
 ): T | null => {
-  const trimmed = String(raw ?? '').trim();
-  if (!trimmed) return null;
   try {
-    const direct = JSON.parse(trimmed);
-    if (!isPlainJsonObject(direct)) return null;
-    return !predicate || predicate(direct) ? (direct as T) : null;
+    const candidate = parseProviderJsonObject(raw);
+    return !predicate || predicate(candidate) ? candidate as T : null;
   } catch {
-    // Fall through to fenced and balanced object extraction.
+    return null;
   }
-
-  const fenceRe = /```[ \t]*(?:json(?=\s|[\[{]|$))?[ \t]*\r?\n?([\s\S]*?)```/gi;
-  const fencedValues: unknown[] = [];
-  let sawFence = false;
-  for (const match of trimmed.matchAll(fenceRe)) {
-    sawFence = true;
-    const inner = String(match[1] ?? '').trim();
-    if (!inner) continue;
-    try {
-      fencedValues.push(JSON.parse(inner));
-    } catch {
-      fencedValues.push(...scanTopLevelJsonValues(inner));
-    }
-  }
-  if (sawFence) {
-    const fromFence = pickJsonObject<T>(fencedValues, predicate);
-    if (fromFence !== null) return fromFence;
-    if (fencedValues.some(Array.isArray)) return null;
-  }
-
-  return pickJsonObject<T>(scanTopLevelJsonValues(trimmed), predicate);
 };
 
 const hasSpeechField = (candidate: Record<string, unknown>): boolean =>

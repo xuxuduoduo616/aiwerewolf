@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 
 const { handler, selectVoice, ENGLISH_VOICES, resetTtsGuardState } = createRequire(import.meta.url)('../../netlify/functions/bailian-tts.cjs');
-const { issueSessionToken } = createRequire(import.meta.url)('../../netlify/functions/_shared/guardStore.cjs');
+const { issueSessionToken, setGuardMemoryStoreForTest } = createRequire(import.meta.url)('../../netlify/functions/_shared/guardStore.cjs');
 const origin = 'https://deploy-preview-123--werewolf-example.netlify.app';
 const tester = '39fae582-93ac-42b3-813b-6abb49b6e09b';
 const jwt = 'test-placeholder-auth-token';
@@ -44,6 +44,7 @@ let upstream: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   resetTtsGuardState();
+  setGuardMemoryStoreForTest(true);
   vi.stubEnv('BAILIAN_TTS_ENABLED', 'true');
   vi.stubEnv('BAILIAN_TTS_TESTER_ONLY', 'true');
   vi.stubEnv('BAILIAN_TTS_PRODUCTION_PILOT', '');
@@ -59,6 +60,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setGuardMemoryStoreForTest(false);
+  resetTtsGuardState();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
@@ -173,18 +176,34 @@ describe('Bailian voice pilot', () => {
   });
 
   it('gives English a 20s synthesis budget while keeping Chinese at 5.5s', async () => {
-    const timeout = vi.spyOn(AbortSignal, 'timeout');
-    upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(output())
-      .mockResolvedValueOnce(new Response(wave));
-    expect((await handler(event)).statusCode).toBe(200);
-    expect(timeout).toHaveBeenLastCalledWith(20_000);
+    vi.useFakeTimers();
+    try {
+      const signals: AbortSignal[] = [];
+      const hangWithSignal = (_url: unknown, init?: RequestInit) => new Promise((_resolve, reject) => {
+        const sig = init?.signal as AbortSignal | undefined;
+        if (sig) signals.push(sig);
+        sig?.addEventListener('abort', () => reject(sig.reason), { once: true });
+      });
 
-    timeout.mockClear();
-    upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(output())
-      .mockResolvedValueOnce(new Response(wave));
-    const chinese = JSON.stringify({ text: '  你为什么投三号？  ', lang: 'zh-CN', seat: 2 });
-    expect((await handler({ ...event, body: chinese })).statusCode).toBe(200);
-    expect(timeout).toHaveBeenLastCalledWith(5_500);
+      upstream.mockResolvedValueOnce(auth()).mockImplementationOnce(hangWithSignal);
+      const enPending = handler(event);
+      await vi.advanceTimersByTimeAsync(19_999);
+      expect(signals[0]?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(signals[0]?.aborted).toBe(true);
+      expect((await enPending).statusCode).toBe(502);
+
+      upstream.mockResolvedValueOnce(auth()).mockImplementationOnce(hangWithSignal);
+      const chinese = JSON.stringify({ text: '  你为什么投三号？  ', lang: 'zh-CN', seat: 2 });
+      const zhPending = handler({ ...event, body: chinese });
+      await vi.advanceTimersByTimeAsync(5_499);
+      expect(signals[1]?.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(signals[1]?.aborted).toBe(true);
+      expect((await zhPending).statusCode).toBe(502);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('refuses an unexpected audio host before downloading it', async () => {
@@ -244,8 +263,8 @@ describe('structured failure logs', () => {
   });
 
   it('logs tts_timeout for an aborted synthesis deadline', async () => {
-    upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(
-      Promise.reject(new DOMException('The operation was aborted due to timeout', 'TimeoutError')),
+    upstream.mockResolvedValueOnce(auth()).mockRejectedValueOnce(
+      new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
     );
     expect((await handler(event)).statusCode).toBe(502);
     expect(lines()).toEqual([{ event: 'tts_timeout', lang: 'en-US', seat: 2 }]);
@@ -266,6 +285,37 @@ describe('structured failure logs', () => {
 });
 
 describe('Public Cloud TTS mode (guests + daily fuse)', () => {
+  it('admits only one simultaneous public synthesis for the last daily reservation', async () => {
+    vi.stubEnv('BAILIAN_TTS_TESTER_ONLY', 'false');
+    vi.stubEnv('BAILIAN_TTS_DAILY_BUDGET_USD', '0.001');
+    upstream.mockImplementation(async (url: unknown) => {
+      const target = String(url);
+      if (target.includes('/auth/v1/user')) return auth();
+      if (target.includes('.wav')) return new Response(wave);
+      return output();
+    });
+
+    const results = await Promise.all([handler(event), handler(event)]);
+
+    expect(results.map(result => result.statusCode).sort()).toEqual([200, 503]);
+    expect(results.find(result => result.statusCode === 503)?.body).toContain('TTS_BUDGET_EXCEEDED');
+    expect(upstream.mock.calls.filter(([url]) => String(url).includes('SpeechSynthesizer'))).toHaveLength(1);
+  });
+
+  it('fails closed with 503 GUARD_STORE_UNAVAILABLE when no shared guard store is configured', async () => {
+    setGuardMemoryStoreForTest(false);
+    const issued = issueSessionToken();
+    const res = await handler({
+      httpMethod: 'POST',
+      rawUrl: `${prodOrigin}/.netlify/functions/bailian-tts`,
+      headers: { origin: prodOrigin, 'x-session-token': issued.token, 'x-nf-client-connection-ip': '203.0.113.15' },
+      body: JSON.stringify({ text, lang: 'en-US', seat: 2 }),
+    });
+    expect(res.statusCode).toBe(503);
+    expect(JSON.parse(res.body)).toEqual({ code: 'GUARD_STORE_UNAVAILABLE' });
+    expect(upstream).not.toHaveBeenCalled();
+  });
+
   const prodOrigin = 'https://ai-werewolf.net';
 
   beforeEach(() => {

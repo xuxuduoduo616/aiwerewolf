@@ -2,9 +2,11 @@ import { DEFAULT_EXPRESSION_MODEL, MIXED_POOL_MODEL_IDS, getExpressionModel, typ
 import type { Difficulty, Player } from '../types';
 
 export type RoutedModelId = Exclude<AIExpressionModelId, 'multi-ai-model' | 'deepseek-auto'>;
+export type ExpressionRequestRoute = RoutedModelId | 'deepseek-auto';
 export interface DialogueSource {
   model: RoutedModelId | 'local' | 'unknown' | 'unavailable';
   fallback: boolean;
+  fallbackReason?: 'soft-tier' | 'verified-backup' | 'deepseek-auto';
 }
 export const LOCAL_DIALOGUE_SOURCE: DialogueSource = { model: 'local', fallback: true };
 export const UNAVAILABLE_DIALOGUE_SOURCE: DialogueSource = { model: 'unavailable', fallback: false };
@@ -12,6 +14,16 @@ export const UNAVAILABLE_DIALOGUE_SOURCE: DialogueSource = { model: 'unavailable
 export const resolveSingleRoute = (model: AIExpressionModelId, difficulty: Difficulty): RoutedModelId => {
   if (model === 'deepseek-auto') return difficulty === 'hard' ? 'deepseek-v4-pro' : 'deepseek-flash';
   return model === 'multi-ai-model' ? DEFAULT_EXPRESSION_MODEL : model;
+};
+
+export const resolveRequestRoute = (
+  selection: AIExpressionModelId,
+  difficulty: Difficulty,
+  assigned?: RoutedModelId,
+): ExpressionRequestRoute => {
+  const preferred = resolveSingleRoute(selection, difficulty);
+  if (selection === 'deepseek-auto' && (!assigned || assigned === preferred)) return selection;
+  return assigned ?? preferred;
 };
 
 /** The backup can take over, but it only gets initial seats if it is the sole verified route. */
@@ -30,7 +42,7 @@ export const createSeatRoutes = (count: number, selection: AIExpressionModelId, 
 export const SOFT_TIER_DOWNGRADE_MODEL: RoutedModelId = 'doubao-seed-1.6-flash';
 
 export const isSoftTierDowngradeSource = (source: DialogueSource): boolean =>
-  source.model === SOFT_TIER_DOWNGRADE_MODEL && source.fallback === true;
+  source.fallback && (source.model === SOFT_TIER_DOWNGRADE_MODEL || source.fallbackReason === 'soft-tier');
 
 export const getMixedRouteCandidates = (assigned: RoutedModelId | undefined, verified: readonly RoutedModelId[]): RoutedModelId[] =>
   [...new Set(assigned && verified.includes(assigned) ? [assigned, ...verified] : verified)];
@@ -39,14 +51,30 @@ export const isVerifiedRemoteSource = (source: DialogueSource, verified: readonl
   source.model !== 'unknown'
   && source.model !== 'local'
   && source.model !== 'unavailable'
-  && (verified.includes(source.model) || (verified.length > 0 && isSoftTierDowngradeSource(source)));
+  && (verified.includes(source.model) || (verified.length > 0 &&
+    (isSoftTierDowngradeSource(source) || source.fallbackReason === 'verified-backup')));
 
 /** Accept the actual requested route, documented Gemini fallback, or soft-tier Doubao downgrade. */
-export const validateDialogueSource = (requested: RoutedModelId, used: unknown, fallback: unknown): DialogueSource => {
-  if (used === 'local-fallback' && fallback === true) return LOCAL_DIALOGUE_SOURCE;
-  if (used === requested && fallback === false) return { model: requested, fallback: false };
+export const validateDialogueSource = (
+  requested: ExpressionRequestRoute,
+  used: unknown,
+  fallback: unknown,
+  reason?: unknown,
+  difficulty: Difficulty = 'normal',
+): DialogueSource => {
+  if (used === 'local-fallback' && fallback === true) {
+    return reason === 'soft-tier' ? { ...LOCAL_DIALOGUE_SOURCE, fallbackReason: reason } : LOCAL_DIALOGUE_SOURCE;
+  }
+  const preferred = resolveSingleRoute(requested, difficulty);
+  if (used === preferred && fallback === false) return { model: preferred, fallback: false };
+  if (requested === 'deepseek-auto' && difficulty === 'hard' && used === 'deepseek-flash' &&
+      fallback === true && reason === 'deepseek-auto') {
+    return { model: 'deepseek-flash', fallback: true, fallbackReason: reason };
+  }
   if ((requested === 'gemini-3.6-flash' || requested === 'gemini-3.8-flash') && used === 'gemini-2.5-flash' && fallback === true) {
-    return { model: 'gemini-2.5-flash', fallback: true };
+    return reason === 'verified-backup'
+      ? { model: 'gemini-2.5-flash', fallback: true, fallbackReason: reason }
+      : { model: 'gemini-2.5-flash', fallback: true };
   }
   if (requested !== SOFT_TIER_DOWNGRADE_MODEL && used === SOFT_TIER_DOWNGRADE_MODEL && fallback === true) {
     return { model: SOFT_TIER_DOWNGRADE_MODEL, fallback: true };

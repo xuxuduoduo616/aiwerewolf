@@ -206,13 +206,19 @@ create index if not exists economy_ledger_receipt_idx
 create index if not exists economy_player_state_equipped_idx
   on public.economy_player_state (user_id, equipped_skin_id);
 
--- Append-only means even privileged accidental UPDATE/DELETE statements fail.
+-- Ordinary ledger changes are forbidden. Only the FK cascade from deletion
+-- of the owning auth account may remove its ledger rows.
 create or replace function public.economy_forbid_ledger_mutation()
 returns trigger
 language plpgsql
+security definer
 set search_path = pg_catalog, public
 as $$
 begin
+  if tg_op = 'DELETE' and pg_trigger_depth() > 1
+    and not exists (select 1 from auth.users where id = old.user_id) then
+    return old;
+  end if;
   raise exception 'ECONOMY_LEDGER_APPEND_ONLY' using errcode = 'P0001';
 end;
 $$;
@@ -450,11 +456,13 @@ declare
   v_user_id uuid := auth.uid();
   v_receipt record;
   v_state public.economy_player_state%rowtype;
-  v_server_date date := (current_timestamp at time zone 'UTC')::date;
+  v_server_date date;
   v_streak integer;
   v_cycle_day integer;
   v_coins integer;
   v_crystals integer := 0;
+  v_coin_event text := 'check_in';
+  v_item_id text;
   v_unlocked jsonb := '[]'::jsonb;
   v_result jsonb;
 begin
@@ -467,6 +475,10 @@ begin
   perform public.economy_ensure_user(v_user_id);
   select * into v_state from public.economy_player_state
   where user_id = v_user_id for update;
+  v_server_date := (clock_timestamp() at time zone 'UTC')::date;
+  if v_state.last_check_in_date > v_server_date then
+    raise exception 'ECONOMY_INVALID_STATE' using errcode = 'P0001';
+  end if;
   if v_state.last_check_in_date = v_server_date then
     raise exception 'ECONOMY_ALREADY_CLAIMED' using errcode = 'P0001';
   end if;
@@ -477,31 +489,34 @@ begin
   v_cycle_day := ((v_streak - 1) % 7) + 1;
   v_coins := (array[30, 40, 50, 60, 70, 100, 250])[v_cycle_day];
 
-  if v_streak = 7 then
-    insert into public.economy_inventory (user_id, item_id, source, receipt_id)
-    values (v_user_id, 'avatar-frame:ink-ring', 'check_in_milestone', v_receipt.receipt_id)
-    on conflict (user_id, item_id) do nothing;
-    v_unlocked := v_unlocked || jsonb_build_array('avatar-frame:ink-ring');
-  elsif v_streak = 14 then
-    v_coins := v_coins + 300;
-  elsif v_streak = 30 then
-    v_crystals := 3;
-  elsif v_streak = 60 then
-    insert into public.economy_inventory (user_id, item_id, source, receipt_id)
-    values (v_user_id, 'mist-wanderer', 'check_in_milestone', v_receipt.receipt_id)
-    on conflict (user_id, item_id) do nothing;
-    v_unlocked := v_unlocked || jsonb_build_array('mist-wanderer');
-  elsif v_streak = 90 then
-    v_crystals := 8;
-    insert into public.economy_inventory (user_id, item_id, source, receipt_id)
-    values (v_user_id, 'avatar-frame:crimson-moon', 'check_in_milestone', v_receipt.receipt_id)
-    on conflict (user_id, item_id) do nothing;
-    v_unlocked := v_unlocked || jsonb_build_array('avatar-frame:crimson-moon');
+  if v_streak in (7, 14, 30, 60, 90) and not exists (
+    select 1 from public.economy_check_in_claims claim
+    where claim.user_id = v_user_id and claim.streak_day = v_streak
+  ) then
+    if v_streak = 7 then
+      v_item_id := 'avatar-frame:ink-ring';
+    elsif v_streak = 14 then
+      v_coins := v_coins + 300;
+      v_coin_event := 'check_in_milestone';
+    elsif v_streak = 30 then
+      v_crystals := 3;
+    elsif v_streak = 60 then
+      v_item_id := 'mist-wanderer';
+    elsif v_streak = 90 then
+      v_crystals := 8;
+      v_item_id := 'avatar-frame:crimson-moon';
+    end if;
+
+    if v_item_id is not null then
+      insert into public.economy_inventory (user_id, item_id, source, receipt_id)
+      values (v_user_id, v_item_id, 'check_in_milestone', v_receipt.receipt_id)
+      on conflict (user_id, item_id) do nothing;
+      if found then v_unlocked := jsonb_build_array(v_item_id); end if;
+    end if;
   end if;
 
   perform public.economy_apply_wallet_delta(
-    v_user_id, 'coins', v_coins,
-    case when v_streak = 14 then 'check_in_milestone' else 'check_in' end,
+    v_user_id, 'coins', v_coins, v_coin_event,
     v_server_date::text, v_receipt.receipt_id
   );
   if v_crystals > 0 then
@@ -583,7 +598,7 @@ declare
   v_receipt record;
   v_eligibility public.economy_gameplay_eligibility%rowtype;
   v_state public.economy_player_state%rowtype;
-  v_server_date date := (current_timestamp at time zone 'UTC')::date;
+  v_server_date date;
   v_reward integer;
   v_result jsonb;
 begin
@@ -605,6 +620,10 @@ begin
 
   select * into v_state from public.economy_player_state
   where user_id = v_user_id for update;
+  v_server_date := (clock_timestamp() at time zone 'UTC')::date;
+  if v_state.gameplay_server_date > v_server_date then
+    raise exception 'ECONOMY_INVALID_STATE' using errcode = 'P0001';
+  end if;
   if v_state.gameplay_server_date is distinct from v_server_date then
     update public.economy_player_state
     set gameplay_server_date = v_server_date,
@@ -819,11 +838,16 @@ begin
   select jsonb_build_object(
     'catalog', coalesce((
       select jsonb_agg(jsonb_build_object(
-        'id', id, 'name', name, 'itemKind', item_kind, 'tier', tier,
-        'currency', currency, 'price', price, 'assetKey', asset_key,
-        'purchaseEnabled', acquisition = 'purchase'
-      ) order by tier, price, id)
-      from public.economy_skin_catalog where active is true
+        'id', catalog.id, 'name', catalog.name, 'itemKind', catalog.item_kind, 'tier', catalog.tier,
+        'currency', catalog.currency, 'price', catalog.price, 'assetKey', catalog.asset_key,
+        'purchaseEnabled', catalog.active and catalog.acquisition = 'purchase'
+      ) || case when catalog.active then '{}'::jsonb else '{"retired":true}'::jsonb end
+        order by catalog.tier, catalog.price, catalog.id)
+      from public.economy_skin_catalog catalog
+      where catalog.active or exists (
+        select 1 from public.economy_inventory owned
+        where owned.user_id = v_user_id and owned.item_id = catalog.id
+      )
     ), '[]'::jsonb),
     'wallet', public.economy_wallet_snapshot(v_user_id),
     'inventory', coalesce((

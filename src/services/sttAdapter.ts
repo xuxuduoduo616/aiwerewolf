@@ -6,7 +6,7 @@
  * provider key — the function reads it from the server environment.
  */
 import type { DisplayLanguage } from '../i18n';
-import { getSessionToken } from './sessionToken';
+import { getSessionToken, waitForRequest } from './sessionToken';
 
 export type SttLanguage = 'en-US' | 'zh-CN';
 
@@ -34,8 +34,8 @@ export interface SttAdapter {
 
 /** Same-origin endpoint; CSP `connect-src 'self'` already covers it. */
 export const STT_ENDPOINT = '/.netlify/functions/asr-transcribe';
-/** Client budget: the function itself aborts its provider call at 12s. */
-export const STT_TIMEOUT_MS = 15_000;
+/** Covers a session mint and the function's end-to-end request budget. */
+export const STT_TIMEOUT_MS = 19_000;
 /** Aligned with `SPEECH_DURATION = 60` in src/hooks/useGameState.ts (L289). */
 export const MAX_RECORDING_MS = 60_000;
 
@@ -95,6 +95,7 @@ export interface WavChunk {
 const WAV_CHUNK_MS = 3_200;
 const WAV_OVERLAP_MS = 200;
 const WAV_SAMPLE_RATE = 16_000;
+const MAX_CONCURRENT_CHUNKS = 3;
 
 const ascii = (bytes: Uint8Array, offset: number, length: number): string =>
   String.fromCharCode(...bytes.subarray(offset, offset + length));
@@ -262,18 +263,19 @@ export const createCloudTranscribe = ({
       durationMs: clampDurationMs(durationMs),
     });
 
-    const sessionToken = await getSessionToken();
+    const sessionToken = await waitForRequest(getSessionToken(), controller.signal);
+    controller.signal.throwIfAborted();
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (sessionToken) headers['X-Session-Token'] = sessionToken;
 
     let response: Response;
     try {
-      response = await fetchImpl(endpoint, {
+      response = await waitForRequest(fetchImpl(endpoint, {
         method: 'POST',
         headers,
         body,
         signal: controller.signal,
-      });
+      }), controller.signal);
     } catch {
       if (timedOut) throw new SttError('timeout');
       if (callerSignal?.aborted) throw new SttError('aborted');
@@ -284,7 +286,7 @@ export const createCloudTranscribe = ({
 
     let payload: unknown;
     try {
-      payload = await response.json();
+      payload = await waitForRequest(response.json(), controller.signal);
     } catch {
       throw new SttError('unavailable');
     }
@@ -298,7 +300,21 @@ export const createCloudTranscribe = ({
     const bytes = new Uint8Array(await audio.arrayBuffer());
     const chunks = splitWavIntoChunks(bytes);
     if (chunks && chunks.length > 1) {
-      const texts = await Promise.all(chunks.map(chunk => post(chunk.dataUrl, chunk.durationMs)));
+      const texts: string[] = [];
+      let next = 0;
+      const worker = async () => {
+        while (!controller.signal.aborted && next < chunks.length) {
+          const index = next++;
+          const chunk = chunks[index];
+          try {
+            texts[index] = await post(chunk.dataUrl, chunk.durationMs);
+          } catch (error) {
+            controller.abort(error);
+            throw error;
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(MAX_CONCURRENT_CHUNKS, chunks.length) }, worker));
       return { text: mergeTranscripts(texts) };
     }
     return { text: await post(await audioToDataUrl(audio), options.durationMs ?? 0) };
@@ -308,6 +324,7 @@ export const createCloudTranscribe = ({
     if (callerSignal?.aborted) throw new SttError('aborted');
     throw new SttError('unavailable');
   } finally {
+    controller.abort();
     clearTimeout(timer);
     callerSignal?.removeEventListener('abort', abortForCaller);
   }

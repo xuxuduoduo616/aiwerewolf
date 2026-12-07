@@ -119,13 +119,21 @@ describe('translateLogText', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('returns the original text when fetch fails, and caches the failure', async () => {
+  it('returns the original text when fetch fails, and allows a later retry to succeed', async () => {
     const fetchMock = stubFetch(async () => { throw new Error('network down'); });
     const first = await translateLogText('log-7', ja, 'zh');
-    const second = await translateLogText('log-7', ja, 'zh');
     expect(first).toBe(ja);
-    expect(second).toBe(ja);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => ({ text: '恢复后的翻译' }) });
+    const second = await translateLogText('log-7', ja, 'zh');
+    expect(second).toBe('恢复后的翻译');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Once a translation succeeds, subsequent reads hit the cache.
+    const third = await translateLogText('log-7', ja, 'zh');
+    expect(third).toBe('恢复后的翻译');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('returns the original text on a non-ok response', async () => {

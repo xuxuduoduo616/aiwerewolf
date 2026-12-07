@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_RECORDING_MS,
   STT_ENDPOINT,
+  STT_TIMEOUT_MS,
   createCloudTranscribe,
   createSttAdapter,
   type SttLanguage,
@@ -217,7 +218,7 @@ describe('speech input contract (real adapter seam, mocked same-origin fetch)', 
     expect(unsupportedHarness.writes).toEqual([]);
   });
 
-  it('5/7 aborts at the 15s client budget and shows the timeout line', async () => {
+  it('5/7 aborts at the client timeout budget and shows the timeout line', async () => {
     vi.useFakeTimers();
     const signals: AbortSignal[] = [];
     const harness = makeHarness({
@@ -236,7 +237,7 @@ describe('speech input contract (real adapter seam, mocked same-origin fetch)', 
     expect(harness.fetchMock).toHaveBeenCalledTimes(1);
     expect(signals[0]?.aborted).toBe(false);
 
-    await vi.advanceTimersByTimeAsync(15_000);
+    await vi.advanceTimersByTimeAsync(STT_TIMEOUT_MS);
     await settle();
 
     expect(signals[0]?.aborted).toBe(true);
