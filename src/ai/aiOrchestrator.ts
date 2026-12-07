@@ -27,7 +27,7 @@ import { selectAction } from './actionSelector';
 import type { ActionDecision, ActionType, DecisionTrace, SelectActionOptions } from './actionSelector';
 export type { ActionDecision, ActionType, DecisionTrace, SelectActionOptions };
 import { DEFAULT_EXPRESSION_MODEL, type AIExpressionModelId } from './modelCatalog';
-import { getMixedRouteCandidates, isVerifiedRemoteSource, LOCAL_DIALOGUE_SOURCE, resolveSingleRoute, type DialogueSource, type RoutedModelId } from './modelRouting';
+import { getMixedRouteCandidates, isSoftTierDowngradeSource, isVerifiedRemoteSource, LOCAL_DIALOGUE_SOURCE, resolveSingleRoute, type DialogueSource, type RoutedModelId } from './modelRouting';
 import { conciseWolfText, humanWolfInstructions, wolfDayFallback, wolfNightFallback } from './wolfStrategy';
 
 // ─── helpers ───────────────────────────────────────────────────────────────
@@ -72,15 +72,32 @@ const runMixedAttempts = async (
   }
 };
 
+const KANA_RE = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const ENGLISH_CLAUSE_RE = /\b[A-Za-z]{2,}(?:\s+[A-Za-z]{2,}){2,}\b/;
+const UNINTERPOLATED_TOKEN_RE = /\{(?:target|trust)\}/i;
+
+const ZH_ROLE_LABELS: Record<Role, string> = {
+  Werewolf: '狼人',
+  Villager: '平民',
+  Seer: '预言家',
+  Witch: '女巫',
+  Hunter: '猎人',
+  Idiot: '白痴',
+};
+
 const isChinese = (text: string): boolean => {
-  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return false;
-  // Count CJK characters; if >30% are Chinese (with zero Japanese kana), treat as Chinese
+  if (!text || KANA_RE.test(text) || ENGLISH_CLAUSE_RE.test(text) || UNINTERPOLATED_TOKEN_RE.test(text)) {
+    return false;
+  }
+  // Count CJK characters; if >30% are Chinese (with zero Japanese kana or English clauses), treat as Chinese
   const cjk = (text.match(/[\u3400-\u9fff]/g) || []).length;
   return cjk / Math.max(1, text.length) > 0.3;
 };
 
 const isEnglish = (text: string): boolean => {
-  return !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) && /[a-zA-Z]/.test(text);
+  return !UNINTERPOLATED_TOKEN_RE.test(text)
+    && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)
+    && /[a-zA-Z]/.test(text);
 };
 
 // EN-mode acceptance mirror of the isChinese check: a real English speech,
@@ -120,8 +137,11 @@ const formatWolfHistory = (history: WolfChatMessage[], players: Player[], langua
   const lines: string[] = [];
   let remaining = 2600;
   for (const entry of entries) {
-    const label = entry === latest ? 'LATEST HUMAN INSTRUCTION' : `Night ${entry.round}`;
-    const line = `${label} / Player ${entry.speakerId}: ${sanitizeForeignEntities(entry.message, language)}`;
+    const label = entry === latest
+      ? (language === 'en' ? 'LATEST HUMAN INSTRUCTION' : '最新真人指令')
+      : (language === 'en' ? `Night ${entry.round}` : `第${entry.round}夜`);
+    const speakerLabel = language === 'en' ? `Player ${entry.speakerId}` : `${entry.speakerId}号`;
+    const line = `${label} / ${speakerLabel}: ${sanitizeForeignEntities(entry.message, language)}`;
     if (line.length > remaining) continue;
     lines.push(line);
     remaining -= line.length;
@@ -134,7 +154,7 @@ const fmtPlayers = (viewer: Player, players: Player[], language: DisplayLanguage
     const id = language === 'en' ? `Player ${p.id}` : `${p.id}号`;
     const status = language === 'en' ? (p.isAlive ? 'alive' : 'dead') : (p.isAlive ? '活' : '死');
     const role = (viewer.id === p.id || p.isRevealed || viewer.role === 'Werewolf' && p.role === 'Werewolf')
-      ? (language === 'en' ? p.role : ROLE_LABELS[p.role]) : '?';
+      ? (language === 'en' ? (ROLE_LABELS[p.role] || p.role) : ZH_ROLE_LABELS[p.role]) : '?';
     return `${id}[${status}][${role}]`;
   }).join(' ');
 
@@ -405,7 +425,7 @@ Forbidden: revealing information you should not know, haiku/cryptic riddles, fil
 江湖人物口吻（与隐藏身份无关，绝不可凭语气泄密）：${archetype.label.zh}——${archetype.prompt.zh}
 ${personaPrompt ?? `性格参考：${style.label}。说话风格：${style.speakingStyle}。`}
 ${roleStrategies[player.role] || ''}
-你的真实身份：${ROLE_LABELS[player.role]}（${player.id}号 ${player.name}）
+你的真实身份：${ZH_ROLE_LABELS[player.role]}（${player.id}号 ${player.name}）
 自然使用的术语：${slang}
 禁止：透露不该知道的信息、晦涩文言谜语、讲废话、超过110字`;
 
@@ -435,41 +455,52 @@ ${fmtLogs(logs, language, privatePlan ? 1200 : Infinity)}
 请输出一段轻江湖风白天发言（2-3句，${brief ? '30-65' : '45-95'}中文字符，必须明确提到具体“X号”和清晰立场）。
 返回JSON：{"en":"short English summary","zh":"Chinese speech"}`}`;
 
-  const attemptSpeech = async (candidate: RoutedModelId, timeoutMs?: number, attempted?: Set<RoutedModelId>) => {
+  const attemptSpeech = async (
+    candidate: RoutedModelId,
+    timeoutMs?: number,
+    attempted?: Set<RoutedModelId>,
+  ): Promise<{ speech: DaySpeech | null; stopMixed: boolean }> => {
     let source: DialogueSource = { model: 'unknown', fallback: false };
     const response = await generateSpeechWithLLM(systemPrompt, userPrompt, lifecycle, candidate, actual => { source = actual; }, timeoutMs);
-    if (lifecycle?.signal?.aborted) return null;
+    if (lifecycle?.signal?.aborted) return { speech: null, stopMixed: true };
+    const softDowngraded = isSoftTierDowngradeSource(source);
     if (mixedModels) {
-      if (!isVerifiedRemoteSource(source, mixedModels)) return null;
+      if (!isVerifiedRemoteSource(source, mixedModels)) return { speech: null, stopMixed: softDowngraded };
       // Gemini can already have called its verified backup inside one request.
       attempted?.add(source.model);
     }
-    if (!response) return null;
+    if (!response) return { speech: null, stopMixed: softDowngraded };
+    const rawPrimary = typeof response[language] === 'string' ? response[language] : '';
+    if (!rawPrimary.trim()) return { speech: null, stopMixed: softDowngraded };
     const matchesLanguage = language === 'en' ? isSubstantiveEnglish : isChinese;
-    if (!matchesLanguage(response[language])) return null;
-    const guard = guardSpeechText(response[language], players, language);
-    if (!guard.ok || !matchesLanguage(guard.text)) return null;
+    const guard = guardSpeechText(rawPrimary, players, language);
+    if (!guard.ok || !matchesLanguage(guard.text)) return { speech: null, stopMixed: softDowngraded };
     const alternate = language === 'en' ? 'zh' : 'en';
-    const translation = guardSpeechText(response[alternate], players, alternate);
+    const rawAlternate = typeof response[alternate] === 'string' ? response[alternate] : '';
+    const translation = guardSpeechText(rawAlternate, players, alternate);
     if (candidate !== player.aiAssignedModel && mixedModels) source = { ...source, fallback: true };
     commitSpeech(guard.text, {
       context: 'day-speech', source: 'remote-model', model: source.model,
       speakerId: player.id, repaired: guard.repaired,
     }, source);
     return {
-      en: language === 'en' ? guard.text : (translation.ok ? translation.text : mixedModels ? '' : 'Speaks based on game situation.'),
-      zh: language === 'zh' ? guard.text : (translation.ok ? translation.text : ''),
+      speech: {
+        en: language === 'en' ? guard.text : (translation.ok ? translation.text : mixedModels ? '' : 'Speaks based on game situation.'),
+        zh: language === 'zh' ? guard.text : (translation.ok ? translation.text : ''),
+      },
+      stopMixed: true,
     };
   };
   if (mixedModels) {
-    let speech: Awaited<ReturnType<typeof attemptSpeech>> = null;
+    let speech: DaySpeech | null = null;
     await runMixedAttempts(getMixedRouteCandidates(player.aiAssignedModel, mixedModels), lifecycle, async (candidate, timeoutMs, attempted) => {
-      speech = await attemptSpeech(candidate, timeoutMs, attempted);
-      return speech !== null;
+      const outcome = await attemptSpeech(candidate, timeoutMs, attempted);
+      speech = outcome.speech;
+      return outcome.speech !== null || outcome.stopMixed;
     });
     return lifecycle?.signal?.aborted ? null : speech;
   }
-  const remoteSpeech = await attemptSpeech(route);
+  const { speech: remoteSpeech } = await attemptSpeech(route);
   if (remoteSpeech) return remoteSpeech;
 
   // The private plan also survives provider failure. Corpus lines cannot
@@ -477,7 +508,7 @@ ${fmtLogs(logs, language, privatePlan ? 1200 : Infinity)}
   const plannedFallback = player.role === 'Werewolf' ? wolfDayFallback(player, players, wolfHistory, language) : null;
   if (plannedFallback) {
     const guard = guardSpeechText(styleFallback(plannedFallback), players, language);
-    if (guard.ok) {
+    if (guard.ok && (language === 'en' ? isEnglish(guard.text) : isChinese(guard.text))) {
       commitSpeech(guard.text, { context: 'day-speech', source: 'hardcoded-fallback', speakerId: player.id, repaired: guard.repaired, fallbackReason: 'llm-rejected' });
       return language === 'en' ? { en: guard.text, zh: '' } : { en: '', zh: guard.text };
     }
@@ -518,7 +549,7 @@ ${fmtLogs(logs, language, privatePlan ? 1200 : Infinity)}
       const hasSeatMention = /\bPlayer\s+\d+\b/i.test(libText);
       const mention = !hasSeatMention && suspect ? ` (watching Player ${suspect.id})` : '';
       const guard = guardSpeechText(styleFallback(`${libText.slice(0, 220)}${mention}`), players, 'en');
-      if (guard.ok) {
+      if (guard.ok && isEnglish(guard.text)) {
         commitSpeech(guard.text, {
           context: 'day-speech', source: 'library', speakerId: player.id,
           repaired: guard.repaired, fallbackReason: 'llm-rejected',
@@ -526,11 +557,11 @@ ${fmtLogs(logs, language, privatePlan ? 1200 : Infinity)}
         return { en: guard.text, zh: '' };
       }
     }
-  } else if (libText && libText.length > 15 && isChinese(libText)) {
+  } else if (libText && libText.length > 15 && !UNINTERPOLATED_TOKEN_RE.test(libText)) {
     const hasSeatMention = /\d+\s*号/.test(libText);
     const mention = !hasSeatMention && suspect ? `（关注${suspect.id}号）` : '';
     const guard = guardSpeechText(styleFallback(`${libText.slice(0, 180)}${mention}`), players, 'zh');
-    if (guard.ok) {
+    if (guard.ok && isChinese(guard.text)) {
       commitSpeech(guard.text, {
         context: 'day-speech', source: 'library', speakerId: player.id,
         repaired: guard.repaired, fallbackReason: 'llm-rejected',
@@ -545,7 +576,8 @@ ${fmtLogs(logs, language, privatePlan ? 1200 : Infinity)}
   const fallbackGuard = guardSpeechText(styleFallback(fallback[language]), players, language);
   // An invalid seat in the contextual fallback should reach the nameless line
   // instead of reappearing in the alternate language field.
-  const useContextualFallback = fallbackGuard.ok && !fallbackGuard.repaired;
+  const useContextualFallback = fallbackGuard.ok && !fallbackGuard.repaired
+    && (language === 'en' ? isEnglish(fallbackGuard.text) : isChinese(fallbackGuard.text));
   const safe = useContextualFallback
     ? { ...fallback, [language]: fallbackGuard.text }
     : { en: namelessFallbackLine('en'), zh: namelessFallbackLine('zh') };
@@ -742,8 +774,12 @@ export const generateWolfChat = async (
   const personalities = (requested: Player[]) => requested.map(wolf => {
     const persona = ROLE_PERSONAS.find(candidate => candidate.id === wolf.aiSpeechPersonaId);
     const styleKey = Object.keys(CUSTOM_AI_STYLES).find(key => (wolf.aiStyleId ?? wolf.traits[0])?.includes(key));
-    return `Player ${wolf.id}: ${persona ? `${persona.purpose.prompt[language]} ${persona.tone.prompt[language]}`
-      : (styleKey ? CUSTOM_AI_STYLES[styleKey] : FALLBACK_STYLE).personalityPrompt}`;
+    const fallbackStyle = styleKey ? CUSTOM_AI_STYLES[styleKey] : FALLBACK_STYLE;
+    const seatLabel = language === 'en' ? `Player ${wolf.id}` : `${wolf.id}号`;
+    const styleDesc = persona
+      ? `${persona.purpose.prompt[language]} ${persona.tone.prompt[language]}`
+      : (language === 'en' ? fallbackStyle.personalityPrompt : `${fallbackStyle.label}：${fallbackStyle.speakingStyle}`);
+    return `${seatLabel}: ${styleDesc}`;
   }).join('\n');
 
   // Try the selected expression model for wolf chat
@@ -763,7 +799,7 @@ JSON: {"messages":[{"speakerId":number,"message":"English","strategyTag":"刀口
     : `${privateHistory ? `私密对话，最新真人指令在前：\n${privateHistory}\n` : ''}狼队：${pack.map(w => `${w.id}号${w.isHuman ? '（真人）' : ''}`).join('、')}
 只为以下AI队友输出：${requested.map(wolf => `${wolf.id}号`).join('、')}
 性格：${personalities(requested)}
-已确认击杀：${context.confirmedTargetId ?? '真人尚未选择'}
+已确认击杀：${context.confirmedTargetId ? `${context.confirmedTargetId}号` : '真人尚未选择'}
 存活好人：${aliveGood.map(p => `${p.id}号`).join('、')}
 近期发言：${fmtLogs(logs, language, 900)}
 票型：${fmtVotes(voteRecords, language)}
@@ -783,9 +819,10 @@ JSON：{"messages":[{"speakerId":number,"message":"中文","strategyTag":"刀口
     const requested = speakers.filter(wolf => !generated.has(wolf.id));
     let source: DialogueSource = { model: 'unknown', fallback: false };
     const raw = await generateNightMessagesWithLLM(systemPrompt, userPrompt(requested), lifecycle, candidate, actual => { source = actual; }, timeoutMs);
-    if (lifecycle?.signal?.aborted) return false;
+    if (lifecycle?.signal?.aborted) return true;
+    const softDowngraded = isSoftTierDowngradeSource(source);
     if (mixedModels) {
-      if (!isVerifiedRemoteSource(source, mixedModels)) return false;
+      if (!isVerifiedRemoteSource(source, mixedModels)) return softDowngraded;
       attempted?.add(source.model);
     }
     const entries = raw.filter(value => value && typeof value === 'object') as { speakerId?: unknown; message?: unknown; strategyTag?: unknown }[];
@@ -813,7 +850,7 @@ JSON：{"messages":[{"speakerId":number,"message":"中文","strategyTag":"刀口
         break;
       }
     }
-    return generated.size === speakers.length;
+    return generated.size === speakers.length || softDowngraded;
   };
   if (mixedModels) {
     await runMixedAttempts(getMixedRouteCandidates(route, mixedModels), lifecycle, attemptChat);
@@ -833,7 +870,7 @@ JSON：{"messages":[{"speakerId":number,"message":"中文","strategyTag":"刀口
     const wolf = speakers[i];
     const remote = generated.get(wolf.id);
     if (remote) { result.push(remote); continue; }
-    const libText = await runExpression(lifecycle, () => pickWolfNightSpeech(language));
+    const libText = await runExpression(lifecycle, () => pickWolfNightSpeech(language)).catch(() => '');
     if (libText === undefined || lifecycle?.signal?.aborted) return [];
     const tag = strategyTags[i % strategyTags.length];
     // In EN mode a mixed-language corpus pick must actually be English,
@@ -854,16 +891,17 @@ JSON：{"messages":[{"speakerId":number,"message":"中文","strategyTag":"刀口
       ? `${persona.tone.leadIn[language].replace(/[.!。]+$/, language === 'en' ? ':' : '：')}${language === 'en' ? ' ' : ''}${fallbackMsg}`
       : fallbackMsg;
     const safe = guardSpeechText(conciseWolfText(styled) || fallbackMsg, players, language);
+    const safeOk = safe.ok && (language === 'en' ? isEnglish(safe.text) : isChinese(safe.text));
 
     report({
-      context: 'wolf-chat', source: libOk ? 'library' : 'hardcoded-fallback',
+      context: 'wolf-chat', source: libOk ? 'library' : (safeOk ? 'hardcoded-fallback' : 'nameless-fallback'),
       speakerId: wolf.id, repaired: libGuard.repaired, fallbackReason: 'llm-rejected',
     });
     result.push({
       id: `wolf-${round}-${Date.now()}-${wolf.id}`,
       round,
       speakerId: wolf.id,
-      message: safe.ok ? safe.text : namelessFallbackLine(language),
+      message: safeOk ? safe.text : namelessFallbackLine(language),
       strategyTag: tag,
       dialogueSource: LOCAL_DIALOGUE_SOURCE,
     });

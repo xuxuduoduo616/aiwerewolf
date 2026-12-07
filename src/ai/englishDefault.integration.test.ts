@@ -100,6 +100,31 @@ describe('English default across the real expression pipeline', () => {
     respond({ messages: [{ speakerId: 2, message: '今晚先刀五号，明天我们保持一致的说法。', strategyTag: '刀口' }] });
     expect((await generateWolfChat(wolves, players, [], 1, [], 'zh'))[0].message).toContain('今晚');
   });
+
+  it('keeps all role fallbacks and night chat pure Simplified Chinese in offline zh mode', async () => {
+    const kanaRe = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+    const latinRe = /[A-Za-z]{2,}/;
+    fetchMock.mockRejectedValue(new Error('offline'));
+    for (const round of [1, 2]) {
+      for (const player of players) {
+        const seerInfo = player.role === Role.SEER ? { targetId: 3, isGood: false } : null;
+        const result = await generateAIDialogue(
+          player, players, [], GamePhase.DAY_DISCUSSION, [], round, seerInfo, [], undefined, 'zh',
+        );
+        expect(result.zh.length, `${player.role} r${round}`).toBeGreaterThan(10);
+        expect(kanaRe.test(result.zh), `${player.role} r${round}: ${result.zh}`).toBe(false);
+        expect(latinRe.test(result.zh), `${player.role} r${round}: ${result.zh}`).toBe(false);
+        expect(result.zh).not.toMatch(/\{(?:target|trust)\}/i);
+      }
+    }
+    const nightChat = await generateWolfChat(wolves, players, [], 1, [], 'zh');
+    expect(nightChat).toHaveLength(wolves.length);
+    for (const message of nightChat) {
+      expect(kanaRe.test(message.message), message.message).toBe(false);
+      expect(latinRe.test(message.message), message.message).toBe(false);
+      expect(message.message).not.toMatch(/\{(?:target|trust)\}/i);
+    }
+  });
 });
 
 // These tests exercise real orchestrator + browser adapter, mocking HTTP only.

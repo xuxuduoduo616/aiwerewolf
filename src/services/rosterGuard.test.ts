@@ -67,10 +67,65 @@ describe('guardSpeechText — structural repair (invariant 6)', () => {
     expect(detectNameViolations(result.text, roster)).toHaveLength(0);
   });
 
-  it('absorbs Japanese honorifics when repairing katakana names', () => {
-    const result = guardSpeechText('サクラさんはどう思う？', roster, 'zh');
+  it('absorbs Japanese honorifics when repairing katakana names in pure Chinese text', () => {
+    const result = guardSpeechText('サクラさん很可疑，今天重点看她。', roster, 'zh');
     expect(result.ok).toBe(true);
-    expect(result.text).toBe('那位玩家はどう思う？');
+    expect(result.repaired).toBe(true);
+    expect(result.text).toBe('那位玩家很可疑，今天重点看她。');
+  });
+
+  it('rejects mixed Japanese/Chinese or kana-heavy residual strings instead of leaking them', () => {
+    const mixed = guardSpeechText('サクラさんはどう思う？', roster, 'zh');
+    expect(mixed.ok).toBe(false);
+
+    const residual = guardSpeechText('那位玩家はどう思う？', roster, 'zh');
+    expect(residual.ok).toBe(false);
+
+    const kanaOnly = guardSpeechText('今日は3番が怪しいと思います。', roster, 'zh');
+    expect(kanaOnly.ok).toBe(false);
+
+    const halfWidthKana = guardSpeechText('Player 3 voted weirdly ｱｲｳｴｵ.', roster, 'en');
+    expect(halfWidthKana.ok).toBe(false);
+  });
+
+  it('collapses paired seat+foreign-name patterns to the verified seat without awkward placeholders or stray punctuation', () => {
+    const cases: Array<[string, 'en' | 'zh', string]> = [
+      ['Player 3 (Sakura) contradicted earlier votes.', 'en', 'Player 3 contradicted earlier votes.'],
+      ['Player 3 Sakura contradicted earlier votes.', 'en', 'Player 3 contradicted earlier votes.'],
+      ["Player 3 (Sakura)'s vote looks suspicious.", 'en', "Player 3's vote looks suspicious."],
+      ['Player 3 (Alice) should explain that claim.', 'en', 'Player 3 should explain that claim.'],
+      ['Player 3 (Freya) stayed too quiet.', 'en', 'Player 3 stayed too quiet.'],
+      ['3号サクラ的发言前后矛盾。', 'zh', '3号的发言前后矛盾。'],
+      ['3号サクラさん今天票型很虚。', 'zh', '3号今天票型很虚。'],
+      ['3号(Alice)的逻辑站不住脚。', 'zh', '3号的逻辑站不住脚。'],
+      ['3号（Alice）今天必须表水。', 'zh', '3号今天必须表水。'],
+      [`3号(${roster[0].name})的理由太牵强。`, 'zh', '3号的理由太牵强。'],
+      ['3号(Agent[03])的发言有漏洞。', 'zh', '3号的发言有漏洞。'],
+    ];
+    for (const [input, lang, expected] of cases) {
+      const result = guardSpeechText(input, roster, lang);
+      expect(result.ok, input).toBe(true);
+      expect(result.repaired, input).toBe(true);
+      expect(result.text, input).toBe(expected);
+      expect(result.text, input).not.toMatch(/那位玩家|that player|\(\)|（）/);
+      expect(detectNameViolations(result.text, roster), input).toHaveLength(0);
+    }
+  });
+
+  it('preserves valid role parentheticals, separate coordinated entities, and out-of-roster safety', () => {
+    const roleParen = guardSpeechText('Player 3 (Seer) checked Player 5 last night.', roster, 'en');
+    expect(roleParen.ok).toBe(true);
+    expect(roleParen.repaired).toBe(false);
+    expect(roleParen.text).toBe('Player 3 (Seer) checked Player 5 last night.');
+
+    const separate = guardSpeechText('3号和サクラ都很可疑。', roster, 'zh');
+    expect(separate.ok).toBe(true);
+    expect(separate.text).toBe('3号和那位玩家都很可疑。');
+
+    const outOfRosterPair = guardSpeechText('10号(Sakura)昨天的票型有问题。', roster, 'zh');
+    expect(outOfRosterPair.ok).toBe(true);
+    expect(outOfRosterPair.text).toBe('那位玩家昨天的票型有问题。');
+    expect(extractSeatRefs(outOfRosterPair.text)).toHaveLength(0);
   });
 
   it('repairs out-of-roster seat references without guessing a seat', () => {

@@ -55,6 +55,44 @@ describe('private plan continuity without changing actions', () => {
     }
     expect(wolfNightFallback(players[2], players, [say('Do not make a second Seer claim. I suggest we kill Player 5 tonight.')], 'en')).toContain('suggestion to target Player 5');
   });
+  it('substitutes the concrete proposed seat instead of generic "that player\'s" in night fallback', () => {
+    const history = [say('I suggest we kill Player 5 tonight.')];
+    const reply = wolfNightFallback(players[2], players, history, 'en');
+    expect(reply).toContain("removing Player 5's influence");
+    expect(reply).not.toMatch(/that player/i);
+  });
+  it('resolves Chinese seat instructions and keeps zh night/day fallbacks pure Simplified Chinese', () => {
+    const kanaRe = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+    const latinClauseRe = /\b[A-Za-z]{2,}(?:\s+[A-Za-z]{2,}){2,}\b/;
+
+    const nightSuggest = wolfNightFallback(players[2], players, [say('今晚建议刀5号。')], 'zh');
+    expect(nightSuggest).toContain('5号');
+    expect(kanaRe.test(nightSuggest)).toBe(false);
+    expect(latinClauseRe.test(nightSuggest)).toBe(false);
+
+    const nightDefault = wolfNightFallback(players[2], players, [], 'zh');
+    expect(nightDefault).toMatch(/\d+号/);
+    expect(kanaRe.test(nightDefault)).toBe(false);
+    expect(latinClauseRe.test(nightDefault)).toBe(false);
+
+    const zhHistory = [say('3号悍跳预言家，4号疏远3号。')];
+    expect(wolfPlanFor(players[2], players, zhHistory).role).toBe('seer');
+    expect(wolfPlanFor(players[3], players, zhHistory)).toMatchObject({ role: 'distance', targetId: 3 });
+
+    const nightDistance = wolfNightFallback(players[3], players, zhHistory, 'zh');
+    expect(nightDistance).toContain('3号');
+    expect(kanaRe.test(nightDistance)).toBe(false);
+    expect(latinClauseRe.test(nightDistance)).toBe(false);
+
+    for (const speaker of [players[2], players[3]]) {
+      const dayLine = wolfDayFallback(speaker, players, zhHistory, 'zh');
+      expect(dayLine).not.toBeNull();
+      expect(dayLine).toMatch(/\d+号/);
+      expect(dayLine).not.toContain('那位玩家');
+      expect(kanaRe.test(dayLine!)).toBe(false);
+      expect(latinClauseRe.test(dayLine!)).toBe(false);
+    }
+  });
   it('does not bus a non-wolf or reveal private instructions in public fallback', () => {
     const history = [say('Player 3, bus Player 5. Secret code pineapple.')];
     expect(wolfPlanFor(players[2], players, history).targetId).toBeUndefined();

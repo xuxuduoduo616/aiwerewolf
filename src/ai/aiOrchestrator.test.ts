@@ -361,10 +361,55 @@ describe('generateAIDialogue — roster guard on the LLM layer (H8, invariant 6)
 
     const result = await dialogue(players[7], players, 'zh');
 
+    expect(result.zh).toContain('那位玩家');
     expect(result.zh).not.toContain('Agent');
     expect(result.zh).not.toContain('サクラ');
     expect(detectNameViolations(result.zh, players)).toHaveLength(0);
     expect(hasCJK(result.zh)).toBe(true);
+  });
+
+  it('collapses paired seat+foreign-name in zh/en LLM responses without generic placeholder leakage', async () => {
+    const players = makeBoard();
+    mockLLM.mockResolvedValueOnce({
+      zh: '我认为3号(Alice)和5号サクラ的逻辑都有问题，今天建议先盘3号，再对照5号的票型。',
+      en: 'summary',
+    });
+    const zhResult = await dialogue(players[7], players, 'zh');
+    expect(zhResult.zh).toBe('我认为3号和5号的逻辑都有问题，今天建议先盘3号，再对照5号的票型。');
+    expect(zhResult.zh).not.toMatch(/Alice|サクラ|那位玩家|\(\)/);
+
+    mockLLM.mockResolvedValueOnce({
+      zh: '怀疑三号。',
+      en: 'I think Player 3 (Sakura) contradicted Player 5 (Alice) yesterday, so we should pressure Player 3 first today.',
+    });
+    const enResult = await dialogue(players[7], players, 'en');
+    expect(enResult.en).toBe('I think Player 3 contradicted Player 5 yesterday, so we should pressure Player 3 first today.');
+    expect(enResult.en).not.toMatch(/Sakura|Alice|that player|\(\)/);
+  });
+
+  it('rejects kana-polluted LLM and library outputs in zh mode and falls back to pure Simplified Chinese', async () => {
+    const players = makeBoard();
+    const kanaRe = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+    const latinClauseRe = /\b[A-Za-z]{2,}(?:\s+[A-Za-z]{2,}){2,}\b/;
+
+    mockLLM.mockResolvedValue({ zh: 'サクラさんはどう思う？', en: 'summary' });
+    mockPickSpeech.mockResolvedValue('那位玩家はどう思う？今天先听发言。');
+
+    const result = await dialogue(players[7], players, 'zh');
+    expect(kanaRe.test(result.zh)).toBe(false);
+    expect(latinClauseRe.test(result.zh)).toBe(false);
+    expect(result.zh).not.toContain('サクラ');
+    expect(result.zh).not.toContain('どう思う');
+    expect(detectNameViolations(result.zh, players)).toHaveLength(0);
+  });
+
+  it('rejects uninterpolated {target}/{trust} tokens in library picks and falls back cleanly in zh mode', async () => {
+    const players = makeBoard();
+    mockPickSpeech.mockResolvedValue('老夫观之，{target}号发言前后矛盾，今天建议先推{target}号。');
+
+    const result = await dialogue(players[7], players, 'zh');
+    expect(result.zh).not.toMatch(/\{(?:target|trust)\}/i);
+    expect(detectNameViolations(result.zh, players)).toHaveLength(0);
   });
 
   it('repairs a polluted en model response before display', async () => {
@@ -423,6 +468,51 @@ describe('generateAIDialogue — fallback layer stays roster-clean (invariant 1)
       expect(detectNameViolations(zh.zh, players)).toHaveLength(0);
       const en = await dialogue(speaker, players, 'en');
       expect(detectNameViolations(en.en, players)).toHaveLength(0);
+    }
+  });
+
+  it('keeps zh fallbacks 100% pure Simplified Chinese across all 6 roles, multiple rounds, and wolf night chat', async () => {
+    const kanaRe = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+    const latinRe = /[A-Za-z]{2,}/;
+    const board = [
+      ...makeBoard(),
+      mkPlayer(10, Role.IDIOT),
+    ];
+    mockLLM.mockRejectedValue(new Error('offline'));
+    mockWolfLLM.mockRejectedValue(new Error('offline'));
+    mockPickSpeech.mockRejectedValue(new Error('corpus unavailable'));
+    mockPickWolfNightSpeech.mockRejectedValue(new Error('corpus unavailable'));
+
+    const speakers = [
+      board[0], // Villager
+      board[1], // Werewolf
+      board[4], // Seer
+      board[5], // Witch
+      board[6], // Hunter
+      board[9], // Idiot
+    ];
+    for (const round of [1, 2, 3]) {
+      for (const speaker of speakers) {
+        const seerInfo = speaker.role === Role.SEER ? { targetId: 3, isGood: round % 2 === 0 } : null;
+        const result = await generateAIDialogue(
+          speaker, board, [], GamePhase.DAY_DISCUSSION, [], round, seerInfo, [], emptyNight, 'zh',
+        );
+        expect(result.zh.length, `${speaker.role} r${round}`).toBeGreaterThan(10);
+        expect(kanaRe.test(result.zh), `${speaker.role} r${round}: ${result.zh}`).toBe(false);
+        expect(latinRe.test(result.zh), `${speaker.role} r${round}: ${result.zh}`).toBe(false);
+        expect(result.zh, `${speaker.role} r${round}`).not.toMatch(/\{(?:target|trust)\}/i);
+        expect(detectNameViolations(result.zh, board), `${speaker.role} r${round}`).toHaveLength(0);
+      }
+    }
+
+    const wolves = board.filter(p => p.role === Role.WEREWOLF);
+    const wolfChat = await generateWolfChat(wolves, board, [], 1, [], 'zh');
+    expect(wolfChat).toHaveLength(wolves.length);
+    for (const entry of wolfChat) {
+      expect(kanaRe.test(entry.message), entry.message).toBe(false);
+      expect(latinRe.test(entry.message), entry.message).toBe(false);
+      expect(entry.message).not.toMatch(/\{(?:target|trust)\}/i);
+      expect(detectNameViolations(entry.message, board)).toHaveLength(0);
     }
   });
 });
@@ -605,5 +695,98 @@ describe('per-seat public speech persona', () => {
     const prompts = mockLLM.mock.calls.map(([prompt]) => prompt);
     expect(prompts[0]).toContain('Delivery tone: You are the calm, controlling leader');
     expect(prompts).toEqual([prompts[0], prompts[0], prompts[0]]);
+  });
+});
+
+describe('Multi-AI soft-tier Doubao downgrade alignment (TODO-05)', () => {
+  const validEn = 'Player 3 contradicted their earlier claim about Player 5, so I am voting for Player 3 today.';
+
+  it('accepts a valid soft-tier Doubao downgrade in day speech even when mixedModels snapshot omits doubao-seed-1.6-flash', async () => {
+    const players = makeBoard();
+    const speaker = { ...players[7], aiAssignedModel: 'gemini-3.6-flash' as const };
+    const sources: unknown[] = [];
+    const deferCommit = vi.fn((commit: () => void) => commit());
+    mockLLM.mockImplementationOnce(async (_sys, _user, _model, _diff, _sig, onSource) => {
+      onSource?.({ model: 'doubao-seed-1.6-flash', fallback: true });
+      return { en: validEn, zh: '' };
+    });
+
+    const result = await generateAIDialogue(
+      speaker, players, [], GamePhase.DAY_DISCUSSION, [], 1, null, [], emptyNight, 'en',
+      {
+        mixedModels: ['gemini-3.6-flash', 'gemini-3.8-flash', 'deepseek-flash'],
+        runWhenActive: async work => work(),
+        deferCommit,
+        onSource: source => sources.push(source),
+      },
+    );
+
+    expect(result).toEqual({ en: validEn, zh: '' });
+    expect(mockLLM).toHaveBeenCalledTimes(1);
+    expect(sources).toEqual([{ model: 'doubao-seed-1.6-flash', fallback: true }]);
+    expect(deferCommit).toHaveBeenCalledOnce();
+  });
+
+  it('stops wasted mixed-candidate re-entry loops when a soft-tier Doubao downgrade fails content validation', async () => {
+    const players = makeBoard();
+    const speaker = { ...players[7], aiAssignedModel: 'gemini-3.6-flash' as const };
+    mockLLM.mockImplementation(async (_sys, _user, _model, _diff, _sig, onSource) => {
+      onSource?.({ model: 'doubao-seed-1.6-flash', fallback: true });
+      return { en: 'Too short.', zh: '' };
+    });
+
+    const result = await generateAIDialogue(
+      speaker, players, [], GamePhase.DAY_DISCUSSION, [], 1, null, [], emptyNight, 'en',
+      {
+        mixedModels: ['gemini-3.6-flash', 'gemini-3.8-flash', 'deepseek-flash'],
+        runWhenActive: async work => work(),
+        deferCommit: commit => commit(),
+      },
+    );
+
+    expect(result).toBeNull();
+    expect(mockLLM).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts valid soft-tier Doubao downgrade in wolf chat and stops re-entry when incomplete', async () => {
+    const players = makeBoard();
+    const wolves = players
+      .filter(p => p.role === Role.WEREWOLF)
+      .map(w => ({ ...w, aiAssignedModel: 'gemini-3.6-flash' as const }));
+
+    mockWolfLLM.mockImplementationOnce(async (_sys, _user, _model, _sig, _diff, onSource) => {
+      onSource?.({ model: 'doubao-seed-1.6-flash', fallback: true });
+      return [
+        { speakerId: 2, message: 'Let us target Player 5 tonight and keep our daytime votes split cleanly.', strategyTag: '刀口' },
+        { speakerId: 3, message: 'I will back up Player 2 during discussion and question Player 8.', strategyTag: '补位' },
+        { speakerId: 4, message: 'I will stay quiet early and watch who defends Player 5 tomorrow.', strategyTag: '倒钩' },
+      ];
+    });
+
+    const okChat = await generateWolfChat(wolves, players, [], 1, [], 'en', {
+      mixedModels: ['gemini-3.6-flash', 'deepseek-flash'],
+      runWhenActive: async work => work(),
+      deferCommit: commit => commit(),
+    });
+    expect(okChat).toHaveLength(3);
+    expect(mockWolfLLM).toHaveBeenCalledTimes(1);
+    expect(okChat[0].dialogueSource).toEqual({ model: 'doubao-seed-1.6-flash', fallback: true });
+
+    mockWolfLLM.mockClear();
+    mockWolfLLM.mockImplementation(async (_sys, _user, _model, _sig, _diff, onSource) => {
+      onSource?.({ model: 'doubao-seed-1.6-flash', fallback: true });
+      // Only 1 of 3 speakers returned — must NOT re-enter soft-tier downgrade for remaining candidates.
+      return [
+        { speakerId: 2, message: 'Let us target Player 5 tonight and keep our daytime votes split cleanly.', strategyTag: '刀口' },
+      ];
+    });
+
+    const partialChat = await generateWolfChat(wolves, players, [], 1, [], 'en', {
+      mixedModels: ['gemini-3.6-flash', 'gemini-3.8-flash', 'deepseek-flash'],
+      runWhenActive: async work => work(),
+      deferCommit: commit => commit(),
+    });
+    expect(partialChat).toHaveLength(1);
+    expect(mockWolfLLM).toHaveBeenCalledTimes(1);
   });
 });

@@ -225,9 +225,48 @@ describe('original bilingual Jianghu speech corpus — hygiene, language purity 
     }
   });
 
-  it('rejects Japanese kanji+kana text in isChineseText', () => {
+  it('rejects Japanese kanji+kana, half-width kana, and mixed English clauses in isChineseText', () => {
     expect(isChineseText('老夫昨夜夜观天象，查验3号乃是狼人。')).toBe(true);
     expect(isChineseText('あの人は私の占い師としての洞察を信じる。')).toBe(false);
+    expect(isChineseText('那位玩家はどう思う？')).toBe(false);
+    expect(isChineseText('老夫怀疑3号ｱｲｳｴｵ。')).toBe(false);
+    expect(isChineseText('老夫观之，三号发言有破绽。I think Player 3 is a wolf.')).toBe(false);
+  });
+
+  it('keeps zh picks 100% pure Simplified Chinese across all roles, rounds, and placeholder states', () => {
+    const rolePools: Array<[Role, SpeechEntry[]]> = [
+      [Role.VILLAGER, pools.villager],
+      [Role.WEREWOLF, pools.werewolf],
+      [Role.SEER, pools.seer],
+      [Role.WITCH, pools.witch],
+      [Role.HUNTER, pools.hunter],
+      [Role.IDIOT, pools.idiot],
+    ];
+    for (const [role, rolePool] of rolePools) {
+      for (const round of [1, 2, 3, 4]) {
+        for (const opts of [
+          { language: 'zh' as const, targetId: 3, trustedId: 5 },
+          { language: 'zh' as const, targetId: null, trustedId: null },
+        ]) {
+          const line = pickSpeechFromEntries(rolePool, role, [], round, opts);
+          expect(line.length, `${role} r${round}`).toBeGreaterThan(10);
+          expect(isChineseText(line), `${role} r${round}: ${line}`).toBe(true);
+          expect(kanaRe.test(line), `${role} r${round}: ${line}`).toBe(false);
+          expect(line, `${role} r${round}`).not.toMatch(/\{(?:target|trust)\}/i);
+          expect(line, `${role} r${round}`).not.toMatch(/[A-Za-z]{2,}/);
+        }
+      }
+    }
+
+    const nightZh = pickSpeechFromEntries(pools.werewolf, Role.WEREWOLF, ['wolf_night_chat'], 0, {
+      language: 'zh',
+      filterSelfReveal: false,
+      targetId: 5,
+    });
+    expect(isChineseText(nightZh)).toBe(true);
+    expect(kanaRe.test(nightZh)).toBe(false);
+    expect(nightZh).not.toMatch(/\{(?:target|trust)\}/i);
+    expect(nightZh).not.toMatch(/[A-Za-z]{2,}/);
   });
 
   it('interpolates real seat numbers cleanly and hits parseSpeechEvidence in both EN and ZH', () => {

@@ -11,9 +11,11 @@ import { DEFAULT_DISPLAY_LANGUAGE, type DisplayLanguage } from '../i18n';
 import type { JianghuArchetypeId } from './jianghuArchetypes';
 
 const KANA_RE = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+const ENGLISH_CLAUSE_RE = /\b[A-Za-z]{2,}(?:\s+[A-Za-z]{2,}){2,}\b/;
+const UNINTERPOLATED_TOKEN_RE = /\{(?:target|trust)\}/i;
 
 export const isChineseText = (text: string): boolean => {
-  if (KANA_RE.test(text)) return false;
+  if (!text || KANA_RE.test(text) || ENGLISH_CLAUSE_RE.test(text)) return false;
   const cjk = (text.match(/[\u3400-\u9fff]/g) || []).length;
   return cjk / Math.max(1, text.length) > 0.3;
 };
@@ -186,7 +188,11 @@ export function pickSpeechFromEntries(
   }
 
   const chosen = pool[Math.floor(Math.random() * pool.length)];
-  return interpolateSeats(chosen.text, targetId, trustedId);
+  const interpolated = interpolateSeats(chosen.text, targetId, trustedId);
+  if (UNINTERPOLATED_TOKEN_RE.test(interpolated) || !matchesDisplayLanguage(interpolated, language)) {
+    return '';
+  }
+  return interpolated;
 }
 
 /**
@@ -236,12 +242,17 @@ export async function pickMultipleSpeches(
   role: Role,
   count: number,
   round = 1,
+  language?: DisplayLanguage,
 ): Promise<string[]> {
   const entries = await loadPool(role as string);
   if (entries.length === 0) return [];
 
   const shuffled = [...entries]
-    .filter(e => !e.text.includes('{target}') && !e.text.includes('{trust}'))
+    .filter(e =>
+      !UNINTERPOLATED_TOKEN_RE.test(e.text)
+      && !KANA_RE.test(e.text)
+      && (!language || matchesDisplayLanguage(e.text, language)),
+    )
     .sort(() => Math.random() - 0.5);
   return shuffled.slice(0, count).map(e => e.text);
 }

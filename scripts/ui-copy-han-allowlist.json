@@ -12,8 +12,8 @@
     },
     {
       "id": "AI_PRIVATE_WOLF_KNOWLEDGE",
-      "path": "src/hooks/useGameState.ts",
-      "symbol": "nextPlayers",
+      "path": "src/hooks/gameState/phaseHelpers.ts",
+      "symbol": "buildInitialPlayers",
       "property": "privateKnowledge",
       "category": "AI_OR_PLAYER_SPEECH_OR_CHAT",
       "provenance": "Private werewolf context supplied to AI players at game start.",

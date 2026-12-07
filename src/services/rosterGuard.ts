@@ -31,6 +31,64 @@ import entities from '../diagnostics/aiwolf-entities.json';
 // matcher additionally absorbs a trailing honorific so 「サクラさん」 repairs
 // to a bare placeholder) ─────────────────────────────────────────────────────
 
+const KANA_RE = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+const KNOWN_FOREIGN_LATIN = new Set<string>(entities.latinNames);
+const KNOWN_FOREIGN_KATAKANA = new Set<string>(entities.katakanaNames);
+const PRODUCT_AI_NAMES = new Set<string>(AI_NAMES);
+
+const SAFE_SEAT_PARENTHETICALS = new Set([
+  'seer', 'witch', 'hunter', 'villager', 'werewolf', 'wolf', 'idiot',
+  'good', 'evil', 'bad', 'human', 'ai', 'bot', 'npc', 'player',
+  'alive', 'dead', 'cleared', 'checked', 'confirmed', 'suspect',
+  'trusted', 'saved', 'poisoned', 'exiled', 'sheriff', 'host', 'ok',
+]);
+
+const sortedKatakanaAlternation = [...entities.katakanaNames]
+  .sort((a, b) => b.length - a.length)
+  .join('|');
+
+const PAIRED_ZH_PAREN_RE = /(\d{1,2})\s*号\s*[（(]\s*([^)）\n]{1,32}?)\s*[)）]/g;
+const PAIRED_EN_PAREN_RE = /\b(Player)\s*(\d{1,2})\s*[（(]\s*([^)）\n]{1,32}?)\s*[)）]/gi;
+const PAIRED_ZH_LATIN_RE = /(\d{1,2})\s*号\s*(Agent\s*\[\s*\d+\s*\]|[A-Z][A-Za-z]+)/g;
+const PAIRED_EN_LATIN_RE = /\b(Player)\s*(\d{1,2})[ \t]+(Agent\s*\[\s*\d+\s*\]|[A-Z][A-Za-z]+)/gi;
+const PAIRED_ZH_KATAKANA_RE = new RegExp(
+  `(\\d{1,2})\\s*\\u53f7\\s*((?:${sortedKatakanaAlternation})(?:さん|くん|ちゃん|\\u541b|\\u6c0f)?)(?![ァ-ヶー])`,
+  'g',
+);
+const PAIRED_EN_KATAKANA_RE = new RegExp(
+  `\\b(Player)\\s*(\\d{1,2})\\s*((?:${sortedKatakanaAlternation})(?:さん|くん|ちゃん|\\u541b|\\u6c0f)?)(?![ァ-ヶー])`,
+  'gi',
+);
+
+const shouldDropPairedName = (
+  seatNum: number,
+  rawName: string,
+  parenthesized: boolean,
+  roster: Player[],
+  rosterNames: Set<string>,
+): boolean => {
+  const name = rawName.trim();
+  if (!name) return false;
+  if (/^Agent\s*\[\s*\d+\s*\]$/.test(name)) return true;
+
+  const baseKatakana = name.replace(/(?:さん|くん|ちゃん|君|氏)$/, '');
+  if (KNOWN_FOREIGN_KATAKANA.has(baseKatakana) && !rosterNames.has(baseKatakana)) return true;
+  if (KNOWN_FOREIGN_LATIN.has(name) && !rosterNames.has(name)) return true;
+
+  const player = roster.find(p => p.id === seatNum);
+  if (PRODUCT_AI_NAMES.has(name)) {
+    return !rosterNames.has(name) || !player || player.name !== name;
+  }
+  if (rosterNames.has(name)) {
+    return !player || player.name !== name;
+  }
+  if (parenthesized && /^[A-Z][a-z]{1,20}$/.test(name) && !SAFE_SEAT_PARENTHETICALS.has(name.toLowerCase())) {
+    return !player || player.name !== name;
+  }
+  return false;
+};
+
 const latinNamePatterns: ReadonlyArray<{ name: string; re: RegExp }> = entities.latinNames.map(
   name => ({ name, re: new RegExp(`(?<![A-Za-z])${name}(?![a-z])`, 'g') }),
 );
@@ -115,19 +173,24 @@ const repairText = (text: string, roster: Player[], language: DisplayLanguage): 
 
   let out = text;
 
-  // 1) "N号 Name" / "Player N Name" pairs contradicting the roster → keep the
-  //    seat (structural reference, unambiguous), drop the name.
+  // 1) Paired seat + foreign/off-roster/contradicting name (including parenthesized
+  //    forms such as "Player 3 (Sakura)", "3号サクラ", "3号(Alice)", "3号 Luna") →
+  //    collapse cleanly to the structural seat reference without leaving awkward
+  //    generic placeholders or stray parentheses. Never fabricates a seat for an
+  //    unpaired name; out-of-roster seats are still scrubbed in step 5 below.
   out = out
-    .replace(/(\d{1,2})\s*号\s+([A-Z][A-Za-z]+)/g, (m, seat: string, name: string) => {
-      if (!rosterNames.has(name)) return m; // foreign names handled below
-      const player = roster.find(p => p.id === Number(seat));
-      return player && player.name === name ? m : `${seat}号`;
-    })
-    .replace(/Player\s*(\d{1,2})\s+([A-Z][A-Za-z]+)/g, (m, seat: string, name: string) => {
-      if (!rosterNames.has(name)) return m;
-      const player = roster.find(p => p.id === Number(seat));
-      return player && player.name === name ? m : `Player ${seat}`;
-    });
+    .replace(PAIRED_ZH_PAREN_RE, (m, seat: string, inner: string) =>
+      shouldDropPairedName(Number(seat), inner, true, roster, rosterNames) ? `${seat}号` : m)
+    .replace(PAIRED_EN_PAREN_RE, (m, prefix: string, seat: string, inner: string) =>
+      shouldDropPairedName(Number(seat), inner, true, roster, rosterNames) ? `${prefix} ${seat}` : m)
+    .replace(PAIRED_ZH_KATAKANA_RE, (m, seat: string, name: string) =>
+      shouldDropPairedName(Number(seat), name, false, roster, rosterNames) ? `${seat}号` : m)
+    .replace(PAIRED_EN_KATAKANA_RE, (m, prefix: string, seat: string, name: string) =>
+      shouldDropPairedName(Number(seat), name, false, roster, rosterNames) ? `${prefix} ${seat}` : m)
+    .replace(PAIRED_ZH_LATIN_RE, (m, seat: string, name: string) =>
+      shouldDropPairedName(Number(seat), name, false, roster, rosterNames) ? `${seat}号` : m)
+    .replace(PAIRED_EN_LATIN_RE, (m, prefix: string, seat: string, name: string) =>
+      shouldDropPairedName(Number(seat), name, false, roster, rosterNames) ? `${prefix} ${seat}` : m);
 
   // 2) Raw AIWolf agent references → neutral placeholder (never a seat).
   out = out.replace(AGENT_REF_RE, m => placeholderFor(m.replace(/\s+/g, '')));
@@ -166,11 +229,22 @@ export const guardSpeechText = (
   language: DisplayLanguage = DEFAULT_DISPLAY_LANGUAGE,
 ): GuardResult => {
   const violations = detectNameViolations(text, roster);
-  if (violations.length === 0) return { ok: true, text, repaired: false, violations };
-
   const repaired = repairText(text, roster, language);
+  const changed = repaired !== text;
+
+  // Reject any text that still contains Japanese kana after structural repair
+  // (e.g., mixed Japanese/Chinese residuals like "那位玩家はどう思う？" or
+  // kana-only Japanese sentences), so mixed-script text never leaks into display.
+  if (KANA_RE.test(repaired)) {
+    return { ok: false, text, repaired: false, violations };
+  }
+
+  if (violations.length === 0 && !changed) {
+    return { ok: true, text, repaired: false, violations };
+  }
+
   if (detectNameViolations(repaired, roster).length === 0) {
-    return { ok: true, text: repaired, repaired: true, violations };
+    return { ok: true, text: repaired, repaired: changed, violations };
   }
   return { ok: false, text, repaired: false, violations };
 };

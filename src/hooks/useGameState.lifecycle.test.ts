@@ -956,3 +956,31 @@ describe('human Seer cumulative check persistence', () => {
     expect(game.humanSeerChecks).toEqual({});
   });
 });
+
+describe('speaking order reset across matches', () => {
+  it.each([false, true])('does not anchor match 2 day 1 speaking order on match 1 eliminated seat (viaLeave=%s)', async viaLeave => {
+    // Match 1: eliminate Seat 5 on Night 1 via Witch poison so lastEliminatedId becomes 5.
+    ai.generateAIAction.mockResolvedValueOnce({ targetId: 5 });
+    game.setPhase(GamePhase.NIGHT_WITCH); flush();
+    await advance(700); // NIGHT_WITCH -> DAY_ANNOUNCE
+    expect(game.phase).toBe(GamePhase.DAY_ANNOUNCE);
+    await advance(700); // DAY_ANNOUNCE -> DAY_HUNTER_CHECK (records Seat 5 death)
+    expect(game.deadThisRound).toEqual([5]);
+    await advance(700); // DAY_HUNTER_CHECK -> DAY_DISCUSSION (anchors clockwise order after Seat 5)
+    expect(game.phase).toBe(GamePhase.DAY_DISCUSSION);
+    expect(game.speakingQueue.map(player => player.id)).toEqual([5, 6, 7, 8, 9, 1, 2, 3, 4]);
+
+    // Match 2: start fresh and open Day 1 with a peaceful night.
+    if (viaLeave) leave();
+    start(fixture);
+    game.setPhase(GamePhase.DAY_ANNOUNCE); flush();
+    await advance(700); // DAY_ANNOUNCE -> DAY_HUNTER_CHECK (peaceful night)
+    expect(game.deadThisRound).toEqual([]);
+    expect(game.logs.some(log => log.message === 'Peaceful night.')).toBe(true);
+    await advance(700); // DAY_HUNTER_CHECK -> DAY_DISCUSSION
+    expect(game.phase).toBe(GamePhase.DAY_DISCUSSION);
+    expect(game.speakingQueue.map(player => player.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    await advance(700); // First speaker popped
+    expect(game.currentSpeaker?.id).toBe(1);
+  });
+});
