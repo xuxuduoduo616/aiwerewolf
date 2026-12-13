@@ -21,12 +21,12 @@ const emit = (fallbackAbsent, configuredKeyPresent) => {
 const main = async () => {
   const { loadEnv } = await import('vite');
   const configuredKey = loadEnv('production', process.cwd(), REQUIRED_ENV_NAME)[REQUIRED_ENV_NAME];
-  const appSource = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+  const loginSource = fs.readFileSync(path.join(process.cwd(), 'src/components/LoginView.tsx'), 'utf8');
   const bundleSource = readJavaScript(path.join(process.cwd(), 'dist')).join('\n');
 
   const sourceFallbackAbsent =
-    /const TURNSTILE_SITE_KEY\s*=\s*import\.meta\.env\.VITE_TURNSTILE_SITE_KEY\s*;/.test(appSource)
-    && !/VITE_TURNSTILE_SITE_KEY\s*(?:\|\||\?\?)/.test(appSource);
+    /siteKey=\{import\.meta\.env\.VITE_TURNSTILE_SITE_KEY\}/.test(loginSource)
+    && !/VITE_TURNSTILE_SITE_KEY\s*(?:\|\||\?\?)/.test(loginSource);
   const configuredKeyPresent = Boolean(configuredKey) && bundleSource.includes(configuredKey);
   let unexpectedSiteKeyPresent = false;
 

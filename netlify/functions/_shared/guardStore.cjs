@@ -7,6 +7,7 @@ const { isIP } = require('node:net');
 const STORE_NAME = 'aiwerewolf-guards';
 const SESSION_TOKEN_TTL_SECONDS = 2 * 60 * 60;
 const BLOBS_TIMEOUT_MS = 1_500;
+const PRIVATE_RECORD_TIMEOUT_MS = 8_000;
 const GUARD_TIMEOUT_MS = 5_000;
 const MAX_MEMORY_RATE_KEYS = 2_000;
 const MAX_MEMORY_DAY_KEYS = 128;
@@ -149,14 +150,14 @@ function hasSdkTransport(store) {
     && typeof store.client.fetch === 'function';
 }
 
-function getBlobsStore(lambdaEvent) {
+function getBlobsStore(lambdaEvent, name = STORE_NAME) {
   if (injectedBlobsStore) return injectedBlobsStore;
   if (isTestRuntime()) return null;
   const mod = loadBlobsModule();
   if (!mod || typeof mod.getStore !== 'function') return null;
   try {
     if (lambdaEvent?.blobs && typeof mod.connectLambda === 'function') mod.connectLambda(lambdaEvent);
-    const store = mod.getStore({ name: STORE_NAME });
+    const store = mod.getStore({ name });
     return hasSdkTransport(store) ? store : null;
   } catch {
     return null;
@@ -199,7 +200,7 @@ async function sdkRequest(store, key, { method, consistency, headers, body, sign
   });
 }
 
-async function readBlobWithEtag(store, key, budget) {
+async function readBlobWithEtag(store, key, budget, limitMs = BLOBS_TIMEOUT_MS) {
   return bounded(async signal => {
     const get = async consistency => {
       if (hasSdkTransport(store)) {
@@ -233,10 +234,10 @@ async function readBlobWithEtag(store, key, budget) {
       data: parseStoredObject(response.data),
       etag: typeof response.etag === 'string' && response.etag.trim() ? response.etag : null,
     };
-  }, budget, { key, limitMs: BLOBS_TIMEOUT_MS });
+  }, budget, { key, limitMs });
 }
 
-function writeBlobConditional(store, key, value, condition, budget) {
+function writeBlobConditional(store, key, value, condition, budget, limitMs = BLOBS_TIMEOUT_MS) {
   return bounded(async signal => {
     if (hasSdkTransport(store)) {
       const headers = condition.onlyIfNew ? { 'if-none-match': '*' } : { 'if-match': condition.onlyIfMatch };
@@ -256,7 +257,7 @@ function writeBlobConditional(store, key, value, condition, budget) {
       if (isPreconditionFailedError(error)) return false;
       throw error;
     }
-  }, budget, { key, limitMs: BLOBS_TIMEOUT_MS });
+  }, budget, { key, limitMs });
 }
 
 function failed(error, fallbackCode) {
@@ -728,6 +729,53 @@ async function readDailyTelemetry({ day = dayKey(), lambdaEvent = null, onStoreE
   };
 }
 
+function privateStore(storeName, operation, key) {
+  const store = getBlobsStore(null, storeName);
+  if (!store || !hasCompareAndSwap(store)) throw new GuardStoreError('blobs-unavailable', { operation, key });
+  return store;
+}
+
+// Private records have no memory fallback: callers may only report success
+// for a write the store confirmed. Returns false when the key already exists.
+async function createPrivateRecord({ storeName, key, value, deadlineMs, signal }) {
+  const store = privateStore(storeName, 'createPrivateRecord', key);
+  return writeBlobConditional(
+    store, key, value, { onlyIfNew: true }, operationBudget(deadlineMs, signal), PRIVATE_RECORD_TIMEOUT_MS,
+  );
+}
+
+async function readPrivateRecord({ storeName, key, deadlineMs, signal }) {
+  const store = privateStore(storeName, 'readPrivateRecord', key);
+  return (await readBlobWithEtag(store, key, operationBudget(deadlineMs, signal), PRIVATE_RECORD_TIMEOUT_MS)).data;
+}
+
+async function listPrivateKeys({ storeName, prefix, deadlineMs, signal }) {
+  const store = privateStore(storeName, 'listPrivateKeys', prefix);
+  const { blobs } = await bounded(
+    () => store.list({ prefix }), operationBudget(deadlineMs, signal),
+    { key: prefix, operation: 'listPrivateKeys', limitMs: PRIVATE_RECORD_TIMEOUT_MS },
+  );
+  return blobs.map(blob => blob.key);
+}
+
+// Compare-and-swap update. `compute(current)` gets null for a missing record
+// and returns { write, next }, as in the guard records above.
+async function updatePrivateRecord({ storeName, key, compute, deadlineMs, signal }) {
+  const operation = 'updatePrivateRecord';
+  const store = privateStore(storeName, operation, key);
+  const outcome = await mutateBlobJson(store, key, compute, operationBudget(deadlineMs, signal));
+  if (!outcome.ok) throwStoreError(outcome, operation, key);
+  return outcome;
+}
+
+async function deletePrivateRecord({ storeName, key, deadlineMs, signal }) {
+  const store = privateStore(storeName, 'deletePrivateRecord', key);
+  await bounded(
+    () => store.delete(key), operationBudget(deadlineMs, signal),
+    { key, operation: 'deletePrivateRecord', limitMs: PRIVATE_RECORD_TIMEOUT_MS },
+  );
+}
+
 function resetGuardMemory() {
   memoryRateBuckets.clear();
   memorySpendByKey.clear();
@@ -766,6 +814,11 @@ module.exports = {
   settleDailySpend,
   incrementDailyTelemetry,
   readDailyTelemetry,
+  createPrivateRecord,
+  readPrivateRecord,
+  listPrivateKeys,
+  updatePrivateRecord,
+  deletePrivateRecord,
   resetGuardMemory,
   setBlobsStoreForTest,
   setGuardMemoryStoreForTest,

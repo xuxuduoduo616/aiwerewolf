@@ -6,6 +6,7 @@ import type { InkSceneId } from '../scene/inkSceneConfig';
 import '../styles/mobile-shell.css';
 import '../styles/app-integration.css';
 import '../styles/lobby-refinement.css';
+import '../styles/utility.css';
 import { UI_PRESENTATION } from '../uiPresentation';
 
 export type ShellView = 'home' | 'friends' | 'wolfvillage' | 'shop' | 'profile';
@@ -24,6 +25,7 @@ interface Props {
   crystals?: number;
   onOpenUtilityMenu: () => void;
   utilityTriggerRef?: React.RefObject<HTMLButtonElement>;
+  hasUnreadMail?: boolean;
 }
 
 const GlobalShell: React.FC<Props> = ({
@@ -37,6 +39,7 @@ const GlobalShell: React.FC<Props> = ({
   crystals = 0,
   onOpenUtilityMenu,
   utilityTriggerRef,
+  hasUnreadMail,
 }) => {
   if (fullscreen) return <>{children}</>;
 
@@ -51,6 +54,7 @@ const GlobalShell: React.FC<Props> = ({
         onNavigateToShop={() => onNavigate('shop')}
         onOpenUtilityMenu={onOpenUtilityMenu}
         utilityTriggerRef={utilityTriggerRef}
+        hasUnreadMail={hasUnreadMail}
       />
       <main className="wol-shell-content" id="shell-content">
         {children}

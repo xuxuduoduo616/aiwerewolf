@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   INK_FOREGROUND_LAYERS,
-  INK_SCENES,
+  resolveInkScene,
   type InkSceneId,
 } from './inkSceneConfig';
 import { InkWebGLRenderer } from './inkSceneShader';
 import InkParticlesCanvas from './InkParticlesCanvas';
+import { useDisplaySettings } from '../settings/displaySettings';
 import '../styles/ink-world.css';
 
 interface Props {
@@ -48,7 +49,9 @@ const prefetchUrl = (url: string) => {
  * independent foreground botanical layers, and living ambient ink/petal particles.
  */
 const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
-  const spec = INK_SCENES[sceneId];
+  const { time } = useDisplaySettings();
+  const spec = resolveInkScene(sceneId, time);
+  const onPaper = time === 'day' && sceneId !== 'game-night';
   const reducedMotion = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<InkWebGLRenderer | null>(null);
@@ -63,7 +66,7 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
 
-    const renderer = InkWebGLRenderer.create(canvas, INK_SCENES[sceneId]);
+    const renderer = InkWebGLRenderer.create(canvas, spec);
     if (!renderer) {
       setWebglReady(false);
       return undefined;
@@ -71,7 +74,7 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
 
     rendererRef.current = renderer;
     renderer.resize();
-    renderer.setScene(INK_SCENES[sceneId], () => setWebglReady(true));
+    renderer.setScene(spec, () => setWebglReady(true));
     renderer.start();
 
     const onResize = () => renderer.resize();
@@ -122,7 +125,7 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
     if (targets.length === 0) return undefined;
 
     const warm = () => {
-      for (const id of targets) prefetchUrl(INK_SCENES[id].imageSrc);
+      for (const id of targets) prefetchUrl(resolveInkScene(id, time).imageSrc);
     };
     const win = window as Window & {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -134,7 +137,7 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
     }
     const timer = window.setTimeout(warm, 900);
     return () => window.clearTimeout(timer);
-  }, [sceneId]);
+  }, [sceneId, time]);
 
   const objectPositionDesktop = `${Math.round(spec.desktopFocal[0] * 100)}% ${Math.round(spec.desktopFocal[1] * 100)}%`;
   const objectPositionMobile = `${Math.round(spec.mobileFocal[0] * 100)}% ${Math.round(spec.mobileFocal[1] * 100)}%`;
@@ -207,7 +210,7 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
       )}
 
       {/* Living ambient ink motes, bamboo leaves, plum petals, and lantern embers */}
-      <InkParticlesCanvas profile={spec.particles} disabled={reducedMotion} />
+      <InkParticlesCanvas profile={spec.particles} onPaper={onPaper} disabled={reducedMotion} />
 
       {/* Atmospheric Xuan-paper vignette & readability scrim */}
       <div className="ink-world-scrim" />

@@ -17,8 +17,8 @@
   align-items: center;
   justify-content: center;
   gap: 12px;
-  background: #050505;
-  color: #a1a1aa;
+  background: var(--day-page, #050505);
+  color: var(--day-muted, #a1a1aa);
   font-size: 0.875rem;
   letter-spacing: 0.04em;
 }

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { ActionDecision } from '../../ai/actionSelector';
 import { generateAIAction, generateWolfChat } from '../../ai/aiOrchestrator';
 import { globalBeliefTracker } from '../../ai/beliefTracker';
+import { wolfNightFallback } from '../../ai/wolfStrategy';
 import {
   isVerifiedRemoteSource,
   LOCAL_DIALOGUE_SOURCE,
@@ -136,8 +137,10 @@ export function useWolfNight({
 
   wolfLifecycleRef.current = { cancelWolfReply, clearWolfUi };
 
+  // Local lines stand in when no model could voice a teammate.
   const acceptedWolfEntry = (entry: WolfChatMessage) => !mixedModels || Boolean(
-    entry.message.trim() && entry.dialogueSource && isVerifiedRemoteSource(entry.dialogueSource, mixedModels),
+    entry.message.trim() && entry.dialogueSource
+      && (entry.dialogueSource.model === 'local' || isVerifiedRemoteSource(entry.dialogueSource, mixedModels)),
   );
 
   const appendWolfChat = (entry: WolfChatMessage): string | undefined => {
@@ -213,15 +216,16 @@ export function useWolfNight({
             { history: wolfHistoryRef.current, confirmedTargetId: wolfKillRef.current },
           );
         } catch {
-          chat = mixedModels
-            ? []
-            : [{
-                id: `wolf-fallback-${revision}-${teammate.id}`,
-                round: Math.max(1, roundCount),
-                speakerId: teammate.id,
-                message: 'I heard your plan and will coordinate with the team. Let us check the risks before committing to our next move.',
-                strategyTag: '补位',
-              }];
+          // Even on an unexpected error the teammate answers with a plan line
+          // in the game language, filled with this game's seats.
+          chat = [{
+            id: `wolf-fallback-${revision}-${teammate.id}`,
+            round: Math.max(1, roundCount),
+            speakerId: teammate.id,
+            message: wolfNightFallback(teammate, players, wolfHistoryRef.current, gameLanguage, wolfKillRef.current),
+            strategyTag: '补位',
+            dialogueSource: LOCAL_DIALOGUE_SOURCE,
+          }];
         }
         await runForReply(async () => {
           commitChat?.();

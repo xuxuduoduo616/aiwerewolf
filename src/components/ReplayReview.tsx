@@ -136,10 +136,10 @@ const SuspicionChart: React.FC<{ series: ReplaySuspicionSeries }> = ({ series })
                 x2={CHART_WIDTH - CHART_RIGHT}
                 y1={y}
                 y2={y}
-                stroke="rgba(244,244,245,0.14)"
+                stroke="rgb(var(--veil, 244 244 245) / 0.14)"
                 strokeWidth={1}
               />
-              <text x={CHART_LEFT - 8} y={y + 4} textAnchor="end" fontSize={11} fill="#a1a1aa">
+              <text x={CHART_LEFT - 8} y={y + 4} textAnchor="end" fontSize={11} fill="var(--day-muted, #a1a1aa)">
                 {level === 0 ? '0' : level === 1 ? '1' : level.toFixed(2).replace(/^0/, '')}
               </text>
             </g>
@@ -153,7 +153,7 @@ const SuspicionChart: React.FC<{ series: ReplaySuspicionSeries }> = ({ series })
             y={CHART_HEIGHT - 10}
             textAnchor="middle"
             fontSize={11}
-            fill="#a1a1aa"
+            fill="var(--day-muted, #a1a1aa)"
           >
             R{round}
           </text>

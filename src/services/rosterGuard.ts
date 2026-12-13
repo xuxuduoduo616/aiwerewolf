@@ -9,8 +9,10 @@
  *
  * Guarantees:
  *   - a foreign name is NEVER mapped onto a real playerId/seat — repair only
- *     substitutes seat-neutral placeholders or drops a contradicting name
- *     while keeping its structural seat reference;
+ *     drops a contradicting name glued to a real seat, keeping that seat;
+ *   - a reference to someone not in this game (unknown seat, unpaired foreign
+ *     name) is never softened into a vague placeholder: the text is rejected
+ *     and the caller retries the model once or substitutes another speech;
  *   - detected-bad text never reaches the display path: callers either use
  *     the repaired text (`ok === true`) or fall through to the next layer /
  *     the nameless fallback line, which contains no player reference at all.
@@ -28,8 +30,8 @@ import {
 import entities from '../diagnostics/aiwolf-entities.json';
 
 // ─── entity patterns (same boundary rules as the detector; the katakana
-// matcher additionally absorbs a trailing honorific so 「サクラさん」 repairs
-// to a bare placeholder) ─────────────────────────────────────────────────────
+// matcher additionally absorbs a trailing honorific so prompt hygiene turns
+// 「サクラさん」 into a bare placeholder) ──────────────────────────────────────
 
 const KANA_RE = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
 
@@ -48,12 +50,12 @@ const sortedKatakanaAlternation = [...entities.katakanaNames]
   .sort((a, b) => b.length - a.length)
   .join('|');
 
-const PAIRED_ZH_PAREN_RE = /(\d{1,2})\s*号\s*[（(]\s*([^)）\n]{1,32}?)\s*[)）]/g;
+const PAIRED_ZH_PAREN_RE = /(?<!\d)(\d{1,2})\s*号\s*[（(]\s*([^)）\n]{1,32}?)\s*[)）]/g;
 const PAIRED_EN_PAREN_RE = /\b(Player)\s*(\d{1,2})\s*[（(]\s*([^)）\n]{1,32}?)\s*[)）]/gi;
-const PAIRED_ZH_LATIN_RE = /(\d{1,2})\s*号\s*(Agent\s*\[\s*\d+\s*\]|[A-Z][A-Za-z]+)/g;
+const PAIRED_ZH_LATIN_RE = /(?<!\d)(\d{1,2})\s*号\s*(Agent\s*\[\s*\d+\s*\]|[A-Z][A-Za-z]+)/g;
 const PAIRED_EN_LATIN_RE = /\b(Player)\s*(\d{1,2})[ \t]+(Agent\s*\[\s*\d+\s*\]|[A-Z][A-Za-z]+)/gi;
 const PAIRED_ZH_KATAKANA_RE = new RegExp(
-  `(\\d{1,2})\\s*\\u53f7\\s*((?:${sortedKatakanaAlternation})(?:さん|くん|ちゃん|\\u541b|\\u6c0f)?)(?![ァ-ヶー])`,
+  `(?<!\\d)(\\d{1,2})\\s*\\u53f7\\s*((?:${sortedKatakanaAlternation})(?:さん|くん|ちゃん|\\u541b|\\u6c0f)?)(?![ァ-ヶー])`,
   'g',
 );
 const PAIRED_EN_KATAKANA_RE = new RegExp(
@@ -96,15 +98,6 @@ const latinNamePatterns: ReadonlyArray<{ name: string; re: RegExp }> = entities.
 const katakanaNamePatterns: ReadonlyArray<{ name: string; re: RegExp }> = entities.katakanaNames.map(
   name => ({ name, re: new RegExp(`(?<![ァ-ヶー])${name}(?:さん|くん|ちゃん|君|氏)?(?![ァ-ヶー])`, 'g') }),
 );
-
-const productNamePatterns: ReadonlyArray<{ name: string; re: RegExp }> = AI_NAMES.map(
-  name => ({ name, re: new RegExp(`(?<![A-Za-z])${name}(?![a-z])`, 'g') }),
-);
-
-const PLACEHOLDERS: Record<DisplayLanguage, [string, string]> = {
-  zh: ['那位玩家', '另一位玩家'],
-  en: ['that player', 'the other player'],
-};
 
 const PROMPT_PLACEHOLDER: Record<DisplayLanguage, string> = {
   zh: '某玩家',
@@ -152,33 +145,37 @@ export interface GuardResult {
   repaired: boolean;
   /** Violations found in the original text (empty when it was clean). */
   violations: NameViolation[];
+  /** Why the text was rejected (only when `ok` is false). */
+  rejection?: GuardRejection;
+  /** The offending seat numbers or names (only when `ok` is false). */
+  offending?: string[];
 }
 
-/**
- * Structural repair: replace every out-of-roster reference with a
- * seat-neutral placeholder (first/second distinct entity get distinct
- * placeholders so short sentences stay coherent), and resolve
- * roster-contradicting "N号 Name" pairs by keeping the structural seat
- * reference and dropping the name. Never guesses a playerId.
- */
-const repairText = (text: string, roster: Player[], language: DisplayLanguage): string => {
+export type GuardRejection = 'out-of-roster-seat' | 'foreign-name' | 'kana-residual' | 'unrepairable';
+
+/** Seat numbers the text names that are not in this game's roster. */
+export const outOfRosterSeats = (text: string, roster: Player[]): number[] => {
   const rosterIds = new Set(roster.map(p => p.id));
+  // Raw Agent[N] refs are foreign entities, reported as foreign names.
+  return [...new Set(extractSeatRefs(text.replace(AGENT_REF_RE, ' ')).filter(seat => !rosterIds.has(seat)))];
+};
+
+/**
+ * Structural repair: only a roster-contradicting or foreign name glued to a
+ * real seat ("3号(Sakura)", "Player 3 Luna") is dropped, keeping the seat.
+ * Anything else that points at a player who is not in this game (unknown
+ * seat, unpaired foreign name) is rejected by guardSpeechText instead of
+ * being softened into a vague "那位玩家" / "that player". Never guesses a
+ * playerId.
+ */
+const repairText = (text: string, roster: Player[]): string => {
   const rosterNames = new Set(roster.map(p => p.name));
-  const placeholders = PLACEHOLDERS[language];
-  const placeholderIndex = new Map<string, number>();
-  const placeholderFor = (key: string): string => {
-    if (!placeholderIndex.has(key)) placeholderIndex.set(key, placeholderIndex.size);
-    return placeholders[Math.min(placeholderIndex.get(key)!, placeholders.length - 1)];
-  };
 
-  let out = text;
-
-  // 1) Paired seat + foreign/off-roster/contradicting name (including parenthesized
-  //    forms such as "Player 3 (Sakura)", "3号サクラ", "3号(Alice)", "3号 Luna") →
-  //    collapse cleanly to the structural seat reference without leaving awkward
-  //    generic placeholders or stray parentheses. Never fabricates a seat for an
-  //    unpaired name; out-of-roster seats are still scrubbed in step 5 below.
-  out = out
+  // Paired seat + foreign/off-roster/contradicting name (including parenthesized
+  // forms such as "Player 3 (Sakura)", "3号サクラ", "3号(Alice)", "3号 Luna") →
+  // collapse cleanly to the structural seat reference without stray
+  // parentheses. The speech keeps its meaning because the real seat stays.
+  return text
     .replace(PAIRED_ZH_PAREN_RE, (m, seat: string, inner: string) =>
       shouldDropPairedName(Number(seat), inner, true, roster, rosterNames) ? `${seat}号` : m)
     .replace(PAIRED_EN_PAREN_RE, (m, prefix: string, seat: string, inner: string) =>
@@ -191,31 +188,9 @@ const repairText = (text: string, roster: Player[], language: DisplayLanguage): 
       shouldDropPairedName(Number(seat), name, false, roster, rosterNames) ? `${seat}号` : m)
     .replace(PAIRED_EN_LATIN_RE, (m, prefix: string, seat: string, name: string) =>
       shouldDropPairedName(Number(seat), name, false, roster, rosterNames) ? `${prefix} ${seat}` : m);
-
-  // 2) Raw AIWolf agent references → neutral placeholder (never a seat).
-  out = out.replace(AGENT_REF_RE, m => placeholderFor(m.replace(/\s+/g, '')));
-
-  // 3) Known AIWolf corpus names → neutral placeholder.
-  for (const { name, re } of [...latinNamePatterns, ...katakanaNamePatterns]) {
-    if (rosterNames.has(name)) continue;
-    out = out.replace(re, () => placeholderFor(name));
-  }
-
-  // 4) Product AI names not seated in this game → neutral placeholder.
-  for (const { name, re } of productNamePatterns) {
-    if (rosterNames.has(name)) continue;
-    out = out.replace(re, () => placeholderFor(name));
-  }
-
-  // 5) Seat references outside the roster → neutral placeholder.
-  out = out
-    .replace(/(\d{1,2})\s*号/g, (m, seat: string) =>
-      rosterIds.has(Number(seat)) ? m : placeholderFor(`seat-${seat}`))
-    .replace(/Player\s*(\d{1,2})/gi, (m, seat: string) =>
-      rosterIds.has(Number(seat)) ? m : placeholderFor(`seat-${seat}`));
-
-  return out;
 };
+
+const FOREIGN_KINDS = new Set(['agent-ref', 'aiwolf-name', 'out-of-roster-name']);
 
 /**
  * Final-boundary check for a displayed speech text. Clean text passes
@@ -226,27 +201,46 @@ const repairText = (text: string, roster: Player[], language: DisplayLanguage): 
 export const guardSpeechText = (
   text: string,
   roster: Player[],
-  language: DisplayLanguage = DEFAULT_DISPLAY_LANGUAGE,
+  // Kept for call-site compatibility; repair no longer inserts language text.
+  _language: DisplayLanguage = DEFAULT_DISPLAY_LANGUAGE,
 ): GuardResult => {
   const violations = detectNameViolations(text, roster);
-  const repaired = repairText(text, roster, language);
+
+  // A seat that does not exist in this game ("10号" in a 9p game, "112号",
+  // "Player 12") cannot be repaired without changing the speech's meaning, so
+  // the whole text is rejected and the caller substitutes another speech.
+  const missingSeats = outOfRosterSeats(text, roster);
+  if (missingSeats.length > 0) {
+    return {
+      ok: false, text, repaired: false, violations,
+      rejection: 'out-of-roster-seat', offending: missingSeats.map(String),
+    };
+  }
+
+  const repaired = repairText(text, roster);
   const changed = repaired !== text;
+  const remaining = detectNameViolations(repaired, roster);
 
-  // Reject any text that still contains Japanese kana after structural repair
-  // (e.g., mixed Japanese/Chinese residuals like "那位玩家はどう思う？" or
-  // kana-only Japanese sentences), so mixed-script text never leaks into display.
+  // A name of someone who is not seated here (AIWolf corpus name, raw
+  // Agent[N], unseated product AI name) is rejected the same way.
+  const foreign = remaining.filter(v => FOREIGN_KINDS.has(v.kind));
+  if (foreign.length > 0) {
+    return {
+      ok: false, text, repaired: false, violations,
+      rejection: 'foreign-name', offending: [...new Set(foreign.map(v => v.match))],
+    };
+  }
+
+  // Reject any text that still contains Japanese kana (kana-only Japanese
+  // sentences or mixed residuals), so mixed-script text never reaches display.
   if (KANA_RE.test(repaired)) {
-    return { ok: false, text, repaired: false, violations };
+    return { ok: false, text, repaired: false, violations, rejection: 'kana-residual', offending: [] };
   }
 
-  if (violations.length === 0 && !changed) {
-    return { ok: true, text, repaired: false, violations };
+  if (remaining.length > 0) {
+    return { ok: false, text, repaired: false, violations, rejection: 'unrepairable', offending: [] };
   }
-
-  if (detectNameViolations(repaired, roster).length === 0) {
-    return { ok: true, text: repaired, repaired: changed, violations };
-  }
-  return { ok: false, text, repaired: false, violations };
+  return { ok: true, text: changed ? repaired : text, repaired: changed, violations };
 };
 
 // ─── translation referent protection (H5) ────────────────────────────────────

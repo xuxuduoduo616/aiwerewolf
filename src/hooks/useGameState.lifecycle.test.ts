@@ -6,6 +6,7 @@ import * as aiStyles from '../services/aiStyles';
 import * as replay from '../replay';
 import { globalBeliefTracker } from '../ai/beliefTracker';
 import { selectAction } from '../ai/actionSelector';
+import { getPlayerModelBadge } from '../ai/modelRouting';
 
 // A dependency-aware hook runner: executes the real hook, effects, timer
 // callbacks and async continuations without requiring an installed DOM library.
@@ -810,6 +811,22 @@ describe('stable model routes and provenance lifecycle', () => {
     held.resolve({ en: 'Old source must not appear.', zh: '' }); await settle();
     expect(snapshot()).toBe(expected);
     expect(game.players.every(player => player.aiDialogueSource === undefined)).toBe(true);
+  });
+  it('speaks a local template line in a mixed game instead of skipping, with a neutral badge and an honest source', async () => {
+    game.startGame(fixture, 'en', { selection: 'multi-ai-model', models }); flush();
+    const line = 'Player 3 keeps dodging the question, so my vote goes there today unless they explain.';
+    ai.generateAIDialogue.mockImplementationOnce(async (...args) => {
+      args[10].deferCommit(() => args[10].onSource({ model: 'local', fallback: true }));
+      return { en: line, zh: '' };
+    });
+    await enterAIStatement(); await settle();
+    const speaker = ai.generateAIDialogue.mock.calls[0][0];
+    expect(game.logs.find(log => log.message === line)?.dialogueSource).toEqual({ model: 'local', fallback: true });
+    expect(game.logs.some(log => log.isSystem && log.message.includes('speech was skipped'))).toBe(false);
+    const seat = game.players.find(player => player.id === speaker.id)!;
+    expect(seat.aiDialogueSource).toEqual({ model: 'local', fallback: true });
+    expect(getPlayerModelBadge(seat)).toBe('AI player');
+    expect(audio.enqueue).toHaveBeenCalled();
   });
   it('advances an empty mixed pool without adding AI dialogue to logs, replay or audio', async () => {
     const realCreate = replay.createReplayRecorder;

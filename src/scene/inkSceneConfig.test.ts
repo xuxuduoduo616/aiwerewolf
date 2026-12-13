@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { INK_SCENES, resolveShellSceneId, type InkSceneId } from './inkSceneConfig';
+import { existsSync } from 'node:fs';
+import { INK_SCENES, resolveInkScene, resolveShellSceneId, type InkSceneId } from './inkSceneConfig';
 
 describe('ink-wash scene registry and routing', () => {
   it('defines distinct WebP artwork and balanced motion parameters for every scene', () => {
@@ -40,5 +41,19 @@ describe('ink-wash scene registry and routing', () => {
     expect(resolveShellSceneId(null, 'wolfvillage', 'home')).toBe('village');
     expect(resolveShellSceneId(null, 'friends', 'home')).toBe('village');
     expect(resolveShellSceneId('menu', 'home', 'home')).toBe('profile');
+  });
+
+  it('gives every scene but game-night a Village Day painting, and leaves Village Night alone', () => {
+    for (const id of Object.keys(INK_SCENES) as InkSceneId[]) {
+      expect(resolveInkScene(id, 'night')).toBe(INK_SCENES[id]);
+      const day = resolveInkScene(id, 'day');
+      expect(resolveInkScene(id, 'day')).toBe(day);
+      if (id === 'game-night') {
+        expect(day).toBe(INK_SCENES[id]);
+        continue;
+      }
+      expect(day.imageSrc).toContain('/scenes/day/');
+      expect(existsSync(`public${day.imageSrc.split('?')[0]}`)).toBe(true);
+    }
   });
 });

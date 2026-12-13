@@ -56,23 +56,8 @@ describe('guardSpeechText — clean text passes through', () => {
   });
 });
 
-describe('guardSpeechText — structural repair (invariant 6)', () => {
-  it('repairs Agent refs and AIWolf names to seat-neutral placeholders', () => {
-    const result = guardSpeechText('我觉得Agent[05]和サクラ都很可疑。', roster, 'zh');
-    expect(result.ok).toBe(true);
-    expect(result.repaired).toBe(true);
-    expect(result.text).not.toContain('Agent');
-    expect(result.text).not.toContain('サクラ');
-    expect(result.text).toContain('那位玩家');
-    expect(detectNameViolations(result.text, roster)).toHaveLength(0);
-  });
+describe('guardSpeechText — structural repair or rejection (invariant 6)', () => {
 
-  it('absorbs Japanese honorifics when repairing katakana names in pure Chinese text', () => {
-    const result = guardSpeechText('サクラさん很可疑，今天重点看她。', roster, 'zh');
-    expect(result.ok).toBe(true);
-    expect(result.repaired).toBe(true);
-    expect(result.text).toBe('那位玩家很可疑，今天重点看她。');
-  });
 
   it('rejects mixed Japanese/Chinese or kana-heavy residual strings instead of leaking them', () => {
     const mixed = guardSpeechText('サクラさんはどう思う？', roster, 'zh');
@@ -118,43 +103,62 @@ describe('guardSpeechText — structural repair (invariant 6)', () => {
     expect(roleParen.repaired).toBe(false);
     expect(roleParen.text).toBe('Player 3 (Seer) checked Player 5 last night.');
 
+    // An unpaired foreign name next to a real seat is not glued onto it.
     const separate = guardSpeechText('3号和サクラ都很可疑。', roster, 'zh');
-    expect(separate.ok).toBe(true);
-    expect(separate.text).toBe('3号和那位玩家都很可疑。');
+    expect(separate.ok).toBe(false);
+    expect(separate.rejection).toBe('foreign-name');
 
+    // An out-of-roster seat is never softened into a placeholder.
     const outOfRosterPair = guardSpeechText('10号(Sakura)昨天的票型有问题。', roster, 'zh');
-    expect(outOfRosterPair.ok).toBe(true);
-    expect(outOfRosterPair.text).toBe('那位玩家昨天的票型有问题。');
-    expect(extractSeatRefs(outOfRosterPair.text)).toHaveLength(0);
+    expect(outOfRosterPair.ok).toBe(false);
+    expect(outOfRosterPair.rejection).toBe('out-of-roster-seat');
   });
 
-  it('repairs out-of-roster seat references without guessing a seat', () => {
-    const zh = guardSpeechText('10号昨天的票型有问题。', roster, 'zh');
-    expect(zh.ok).toBe(true);
-    expect(zh.text).not.toContain('10号');
-    expect(extractSeatRefs(zh.text)).toHaveLength(0);
-
-    const en = guardSpeechText('Player 12 voted strangely yesterday.', roster, 'en');
-    expect(en.ok).toBe(true);
-    expect(en.text).toBe('that player voted strangely yesterday.');
+  it('rejects out-of-roster seat references instead of replacing them with a vague placeholder', () => {
+    const cases: Array<[string, 'en' | 'zh']> = [
+      ['10号昨天的票型有问题。', 'zh'],
+      ['10号玩家太安静了，重点看他。', 'zh'],
+      ['我怀疑10号位，不怀疑3号玩家。', 'zh'],
+      ['我觉得112号可疑。', 'zh'], // never "1那位玩家"
+      ['Player 12 voted strangely yesterday.', 'en'],
+      ['Player 123 voted late.', 'en'],
+      ['Player 0 lied about the check.', 'en'],
+    ];
+    for (const [input, lang] of cases) {
+      const result = guardSpeechText(input, roster, lang);
+      expect(result.ok, input).toBe(false);
+      expect(result.rejection, input).toBe('out-of-roster-seat');
+      expect(result.repaired, input).toBe(false);
+    }
   });
 
-  it('repairs off-roster product AI names', () => {
-    const result = guardSpeechText('Freya太安静了，重点看她。', roster, 'zh');
-    expect(result.ok).toBe(true);
-    expect(result.text).not.toContain('Freya');
-    expect(detectNameViolations(result.text, roster)).toHaveLength(0);
+  it('rejects unpaired foreign names instead of replacing them with a vague placeholder', () => {
+    const cases: Array<[string, 'en' | 'zh', string[]]> = [
+      ['我觉得Agent[05]和サクラ都很可疑。', 'zh', ['Agent[05]', 'サクラ']],
+      ['サクラさん很可疑，今天重点看她。', 'zh', ['サクラ']],
+      ['Freya太安静了，重点看她。', 'zh', ['Freya']],
+      ['I think Sakura is the wolf, and Player 3 agrees.', 'en', ['Sakura']],
+      ['Agent[10] said Player 4 is a wolf.', 'en', ['Agent[10]']],
+    ];
+    for (const [input, lang, offending] of cases) {
+      const result = guardSpeechText(input, roster, lang);
+      expect(result.ok, input).toBe(false);
+      expect(result.rejection, input).toBe('foreign-name');
+      expect([...(result.offending ?? [])].sort(), input).toEqual([...offending].sort());
+    }
   });
 
-  it('keeps distinct placeholders for the first two distinct entities', () => {
-    // Placeholders are assigned in replacement-pass order (Agent refs first),
-    // deterministically; the two distinct entities must stay distinguishable.
-    const result = guardSpeechText('サクラ和Agent[02]的发言都指向5号。', roster, 'zh');
-    expect(result.ok).toBe(true);
-    expect(result.text).toBe('另一位玩家和那位玩家的发言都指向5号。');
-    expect(result.text).toContain('那位玩家');
-    expect(result.text).toContain('另一位玩家');
+  it('reports the missing seat numbers when rejecting out-of-roster seats', () => {
+    expect(guardSpeechText('10号和12号都可疑，3号也要解释。', roster, 'zh').offending).toEqual(['10', '12']);
   });
+
+  it('keeps in-roster seat phrasing such as 3号玩家 untouched', () => {
+    const result = guardSpeechText('我不怀疑3号玩家，9号位要解释。', roster, 'zh');
+    expect(result).toMatchObject({ ok: true, repaired: false, text: '我不怀疑3号玩家，9号位要解释。' });
+  });
+
+
+
 });
 
 describe('guardSpeechText — invariant 1: playerId is authoritative', () => {
@@ -167,14 +171,10 @@ describe('guardSpeechText — invariant 1: playerId is authoritative', () => {
   });
 
   it('never maps a foreign name onto a roster playerId', () => {
-    const original = '今晚刀サクラ，明天悍跳。';
-    const result = guardSpeechText(original, roster, 'zh');
-    expect(result.ok).toBe(true);
-    // Repair introduces no seat reference that the original did not contain.
-    expect(extractSeatRefs(result.text)).toEqual(extractSeatRefs(original));
-    for (const player of roster) {
-      expect(result.text).not.toContain(player.name);
-    }
+    const result = guardSpeechText('今晚刀サクラ，明天悍跳。', roster, 'zh');
+    expect(result.ok).toBe(false);
+    expect(result.rejection).toBe('foreign-name');
+    expect(result.text).toBe('今晚刀サクラ，明天悍跳。');
   });
 });
 

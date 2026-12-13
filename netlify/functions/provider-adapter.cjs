@@ -189,6 +189,8 @@ const reserveSpend = async (request, cost, enforceSoftTier) => {
   if (reservation.allowed) {
     request.reservedUsd += reservation.reservedUsd;
     request.costEstimate += reservation.reservedUsd;
+  } else if (reservation.reason === 'budget_exceeded') {
+    request.dailyBudgetExhausted = true;
   }
   return reservation;
 };
@@ -595,6 +597,16 @@ const attempt = async (model, request, profile, enforceSoftTier) => {
 
 const roundedCost = request => Math.max(0, Math.round(request.costEstimate * 1e6) / 1e6);
 
+// Reported only when a daily limit shaped the reply, never for an outage.
+// Every daily counter is keyed by UTC day, so all of them reset at midnight UTC.
+const dailyQuota = (request, succeeded, soft) => {
+  const kind = !succeeded && request.dailyBudgetExhausted ? 'site_daily_exhausted'
+    : soft ? (request.ipSoftLimitReached ? 'network_daily' : 'site_daily')
+      : null;
+  if (!kind) return null;
+  return { kind, resets_at: new Date(Date.parse(request.day + 'T00:00:00.000Z') + DAY_WINDOW_MS).toISOString() };
+};
+
 const finish = (request, { model, text, profile, fallbackReason, cause }) => {
   const succeeded = Boolean(text);
   const soft = fallbackReason === 'soft-tier';
@@ -604,6 +616,7 @@ const finish = (request, { model, text, profile, fallbackReason, cause }) => {
     ...(soft ? { llm_soft_downgrades: 1 } : {}),
     ...(succeeded ? { ['llm_model:' + model]: 1 } : {}),
   });
+  const quota = dailyQuota(request, succeeded, soft);
   if (!succeeded) logProviderEvent('provider_fallback', LOCAL_FALLBACK, cause || 'unavailable', true);
   return {
     text: text || '',
@@ -612,6 +625,7 @@ const finish = (request, { model, text, profile, fallbackReason, cause }) => {
     fallback_used: !succeeded || Boolean(fallbackReason),
     ...(fallbackReason ? { fallback_reason: fallbackReason } : {}),
     ...(profile && succeeded ? { reasoning_effort: profile.effort } : {}),
+    ...(quota ? { quota } : {}),
   };
 };
 
@@ -737,6 +751,7 @@ const generationResult = async (event, headers, deadline, startedAt, day) => {
       reservedUsd: 0,
       costEstimate: 0,
       ipSoftLimitReached: false,
+      dailyBudgetExhausted: false,
     };
     if (requested !== DOUBAO_MODEL && process.env.ARK_API_KEY) {
       const softRate = await checkIpSoftTier(ip, request);

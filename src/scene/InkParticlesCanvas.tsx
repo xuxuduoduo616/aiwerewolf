@@ -20,6 +20,8 @@ interface InkParticle {
 
 interface Props {
   profile: InkParticleProfile;
+  /** Draws motes in ink instead of moonlight, for the Village Day paintings. */
+  onPaper?: boolean;
   disabled?: boolean;
 }
 
@@ -93,7 +95,7 @@ const createParticle = (kind: ParticleKind, width: number, height: number, profi
   };
 };
 
-const InkParticlesCanvas: React.FC<Props> = ({ profile, disabled = false }) => {
+const InkParticlesCanvas: React.FC<Props> = ({ profile, onPaper = false, disabled = false }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -243,7 +245,9 @@ const InkParticlesCanvas: React.FC<Props> = ({ profile, disabled = false }) => {
             ctx.drawImage(emberSprite, p.x - radius, p.y - radius, radius * 2, radius * 2);
             ctx.restore();
           } else {
-            ctx.fillStyle = `rgba(206, 212, 220, ${p.alpha * pulse})`;
+            ctx.fillStyle = onPaper
+              ? `rgba(92, 82, 70, ${p.alpha * pulse * 0.6})`
+              : `rgba(206, 212, 220, ${p.alpha * pulse})`;
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
             ctx.fill();
@@ -260,7 +264,7 @@ const InkParticlesCanvas: React.FC<Props> = ({ profile, disabled = false }) => {
       window.removeEventListener('pointerleave', onPointerLeave);
       window.removeEventListener('resize', resize);
     };
-  }, [disabled, profile]);
+  }, [disabled, onPaper, profile]);
 
   if (disabled) return null;
 

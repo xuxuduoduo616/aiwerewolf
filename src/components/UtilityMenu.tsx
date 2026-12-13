@@ -15,9 +15,10 @@ export const isUtilityDestination = (value: string): value is UtilityDestination
 interface UtilityMenuProps {
   onSelect: (destination: UtilityDestination) => void;
   onBack: () => void;
+  unreadMail?: number;
 }
 
-const UtilityMenu: React.FC<UtilityMenuProps> = ({ onSelect, onBack }) => (
+const UtilityMenu: React.FC<UtilityMenuProps> = ({ onSelect, onBack, unreadMail = 0 }) => (
   <main className="utility-page" aria-labelledby="utility-menu-title">
     <header className="app-page-header">
       <button className="app-page-back" type="button" onClick={onBack} aria-label="Close utility menu">
@@ -35,6 +36,7 @@ const UtilityMenu: React.FC<UtilityMenuProps> = ({ onSelect, onBack }) => (
         <button type="button" key={id} onClick={() => onSelect(id)} autoFocus={index === 0}>
           <Icon aria-hidden="true" />
           <span>{label}</span>
+          {id === 'mail' && unreadMail > 0 && <small className="utility-unread">{unreadMail} unread</small>}
         </button>
       ))}
     </nav>

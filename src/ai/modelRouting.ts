@@ -86,7 +86,9 @@ export const getPlayerModelBadge = (player: Pick<Player, 'aiAssignedModel' | 'ai
   const assigned = player.aiAssignedModel && getExpressionModel(player.aiAssignedModel).label;
   const source = player.aiDialogueSource;
   if (!source) return assigned ?? 'AI player';
-  if (source.model === 'local') return 'Local dialogue';
+  // Template lines keep a neutral badge: no model is credited and no
+  // "local fallback" label is shown; the source record itself stays 'local'.
+  if (source.model === 'local') return 'AI player';
   if (source.model === 'unavailable') return 'Dialogue unavailable';
   if (source.model === 'unknown') return 'Unverified dialogue source';
   return getExpressionModel(source.model).label;

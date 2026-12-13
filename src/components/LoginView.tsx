@@ -76,7 +76,7 @@ const LoginView: React.FC<Props> = ({ auth, onReady, onGuest }) => {
             <p className="guest-intro">Step into a village of AI players. Read their stories, find the werewolves, and make your case.</p>
             <div className="guest-trial-card">
               <div className="guest-trial-label"><Play size={18} aria-hidden="true" /><h3>Guest Trial</h3><span>No account needed</span></div>
-              <p>Explore the full single-player game. Choose Beginner for a guided first match.</p>
+              <p>Explore the full single-player game. For a first match, choose Beginner: AI players make more mistakes.</p>
               <button type="button" className="guest-play-button" onClick={onGuest} disabled={auth.isAuthLoading}>
                 Play as Guest <ArrowRight size={18} aria-hidden="true" />
               </button>

@@ -32,6 +32,7 @@ const SMOKE_SPECS = [
   '**/multi-model.spec.ts',
   '**/role-showcase-and-skills.spec.ts',
   '**/skin-upgrade.spec.ts',
+  '**/utility-menu.spec.ts',
 ];
 const DEEP_SPECS = [
   '**/replay-review.spec.ts',
@@ -82,6 +83,8 @@ export default defineConfig({
   }, {
     // Isolated HTTP-mocked provider harness, outside the local-fallback ports.
     command: 'npm run dev -- --port 5176 --strictPort --host 127.0.0.1',
+    // Placeholder account service: specs on this port mock every request to it.
+    env: { VITE_SUPABASE_URL: 'http://account.test', VITE_SUPABASE_ANON_KEY: 'test-anon-key-not-a-secret' },
     url: 'http://127.0.0.1:5176',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

@@ -48,7 +48,7 @@ describe('English default across the real expression pipeline', () => {
 
   it.each(AI_EXPRESSION_MODEL_IDS)('accepts the actual night messages schema from %s', async model => {
     setAIExpressionModel(model);
-    respond({ messages: [{ speakerId: 2, message: nightEnglish, strategyTag: '刀口' }] });
+    respond({ messages: wolves.map(wolf => ({ speakerId: wolf.id, message: nightEnglish, strategyTag: '刀口' })) });
     const result = await generateWolfChat(wolves, players, [], 1);
     expect(result).toHaveLength(wolves.length);
     expect(result[0].message).toBe(nightEnglish);
@@ -57,30 +57,49 @@ describe('English default across the real expression pipeline', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).model).toBe(resolveRequestRoute(model, 'normal'));
   });
 
+  it('asks the same model once more, only for the teammates it left out', async () => {
+    respond({ messages: [{ speakerId: 2, message: nightEnglish, strategyTag: '刀口' }] });
+    const result = await generateWolfChat(wolves, players, [], 1);
+    expect(result).toHaveLength(wolves.length);
+    expect(result[0].message).toBe(nightEnglish);
+    result.forEach(message => expectEnglish(message.message));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const retryPrompt = JSON.parse(fetchMock.mock.calls[1][1].body).prompt as string;
+    expect(retryPrompt).toContain('CORRECTION');
+    expect(retryPrompt).toContain(`Requested AI speakers only: ${wolves.slice(1).map(wolf => `Player ${wolf.id}`).join(', ')}`);
+  });
+
   it.each([
     '三号今天的表现很可疑，我建议大家先听完发言再投票。',
     `${english} 我觉得他是狼。`,
     '今日は三番が怪しいと思います。',
     `${english} ｱｲｳｴｵ`,
     `${english} 𠀀`,
-  ])('rejects a non-English model response without a translation or repair request: %s', async bad => {
+  ])('rejects a non-English model response, retries once with a correction, never translates: %s', async bad => {
     respond({ en: bad, zh: bad });
     expectEnglish((await dialogue()).en);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).prompt).toContain('CORRECTION: your previous reply could not be used.');
     fetchMock.mockClear();
     respond({ messages: [{ speakerId: 2, message: bad, strategyTag: '刀口' }] });
     const messages = await generateWolfChat(wolves, players, [], 1);
     expect(messages.length).toBeGreaterThan(0);
     messages.forEach(message => expectEnglish(message.message));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it.each([null, { en: 123, zh: {} }, { messages: 'bad' }, { messages: [null, 5, { speakerId: 2, message: {} }] }])('falls back safely on malformed payload %j', async payload => {
+  it.each([
+    [null, 2],
+    [{ en: 123, zh: {} }, 2],
+    [{ messages: 'bad' }, 2],
+    // An object entry without usable teammates earns one corrected retry.
+    [{ messages: [null, 5, { speakerId: 2, message: {} }] }, 3],
+  ])('falls back safely on malformed payload %j', async (payload, requests) => {
     respond(payload);
     expectEnglish((await dialogue()).en);
     const messages = await generateWolfChat(wolves, players, [], 1);
     messages.forEach(message => expectEnglish(message.message));
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(requests);
   });
 
   it('keeps all role fallbacks and night chat English when the provider is offline', async () => {
@@ -239,7 +258,6 @@ describe('verified remote-only mixed dialogue', () => {
     ['fake source', response({ en: english }, alternate)],
     ['local source', response({ en: english }, 'local-fallback', true)],
     ['unverified proxy backup', response({ en: english }, backup, true)],
-    ['invalid content', response({ en: '中文不应通过英文发言' }, primary)],
   ])('uses a verified alternate after %s with the same speaker and difficulty', async (_label, failed) => {
     if (failed instanceof Error) fetchMock.mockRejectedValueOnce(failed);
     else fetchMock.mockResolvedValueOnce(failed);
@@ -252,26 +270,53 @@ describe('verified remote-only mixed dialogue', () => {
     expect(commit).toHaveBeenCalledOnce();
   });
 
+  it('retries invalid content once on the same model with a correction before using an alternate', async () => {
+    fetchMock.mockResolvedValueOnce(response({ en: '中文不应通过英文发言' }, primary))
+      .mockResolvedValueOnce(response({ en: english }, primary));
+    expect(await speak(life([primary, alternate]))).toEqual({ en: english, zh: '' });
+    expect(bodies().map(body => body.model)).toEqual([primary, primary]);
+    expect(bodies()[1].prompt).toContain('CORRECTION');
+    expect(sources).toEqual([{ model: primary, fallback: false }]);
+
+    fetchMock.mockClear().mockResolvedValueOnce(response({ en: '中文不应通过英文发言' }, primary))
+      .mockResolvedValueOnce(response({ en: '还是中文' }, primary))
+      .mockResolvedValueOnce(response({ en: english }, alternate));
+    sources.length = 0;
+    expect(await speak(life([primary, alternate]))).toEqual({ en: english, zh: '' });
+    expect(bodies().map(body => body.model)).toEqual([primary, primary, alternate]);
+    expect(bodies()[2].prompt).toBe(bodies()[0].prompt);
+    expect(sources).toEqual([{ model: alternate, fallback: true }]);
+  });
+
   it('accepts a verified proxy backup exactly once and does not repeat it after rejection', async () => {
     fetchMock.mockResolvedValueOnce(response({ en: english }, backup, true));
     expect(await speak(life([primary, alternate, backup]))).toEqual({ en: english, zh: '' });
     expect(bodies().map(body => body.model)).toEqual([primary]);
     expect(sources).toEqual([{ model: backup, fallback: true }]);
 
+    // The corrected retry stays on the requested route; the backup is not re-picked.
     fetchMock.mockClear().mockResolvedValueOnce(response({ en: 'Invalid' }, backup, true))
+      .mockResolvedValueOnce({ ok: false })
       .mockResolvedValueOnce({ ok: false });
-    expect(await speak(life([primary, alternate, backup]))).toBeNull();
-    expect(bodies().map(body => body.model)).toEqual([primary, alternate]);
-    expect(commit).toHaveBeenCalledOnce();
+    const local = await speak(life([primary, alternate, backup]));
+    expect(bodies().map(body => body.model)).toEqual([primary, primary, alternate]);
+    // Every model failed: a local line is spoken instead of skipping the turn.
+    expect(local?.en).toBeTruthy();
+    expect(local?.en).not.toBe('Invalid');
+    expectEnglish(local!.en);
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(sources[1]).toEqual({ model: 'local', fallback: true });
   });
 
-  it('returns no speech or commit after exhausting a single route or an empty pool', async () => {
+  it('speaks a local line after exhausting a single route or with an empty pool', async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ text: '', model_used: 'local-fallback', fallback_used: true }) });
-    expect(await speak(life([primary]))).toBeNull();
-    expect(await speak(life([]))).toBeNull();
+    const exhausted = await speak(life([primary]));
+    const emptyPool = await speak(life([]));
+    expectEnglish(exhausted!.en);
+    expectEnglish(emptyPool!.en);
     expect(bodies().map(body => body.model)).toEqual([primary]);
-    expect(commit).not.toHaveBeenCalled();
-    expect(sources).toEqual([]);
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(sources).toEqual([{ model: 'local', fallback: true }, { model: 'local', fallback: true }]);
   });
 
   it('interrupts a timed-out primary and leaves time for its alternate', async () => {
@@ -327,6 +372,8 @@ describe('verified remote-only mixed dialogue', () => {
     expect(result.map(message => [message.speakerId, message.dialogueSource])).toEqual([
       [first, { model: primary, fallback: false }],
       [second, { model: alternate, fallback: true }],
+      // No model voiced the third teammate: a local line instead of a skipped reply.
+      [third, { model: 'local', fallback: true }],
     ]);
   });
 });

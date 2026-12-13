@@ -5,6 +5,7 @@ import { requestWithSessionToken, waitForRequest } from '../services/sessionToke
 import type { Difficulty } from '../types';
 import { resolveRequestRoute, validateDialogueSource, type DialogueSource } from './modelRouting';
 import { parseProviderJsonObject } from '../../shared/providerJson.mjs';
+import { parseQuotaField, reportUsageSignal } from '../mail/usageSignal';
 
 export { fetchAvailableExpressionModels } from './providerCapabilities';
 
@@ -43,6 +44,7 @@ interface ProviderResponseBody {
   model_used?: unknown;
   fallback_used?: unknown;
   fallback_reason?: unknown;
+  quota?: unknown;
 }
 
 export const generateWithGemini = async (
@@ -76,6 +78,7 @@ export const generateWithGemini = async (
     const signal = transport?.signal ?? request.signal;
     signal.throwIfAborted();
     if (!res.ok) {
+      if (res.status === 429) reportUsageSignal({ kind: 'rate_limited', resetsAt: null });
       recordProviderOutcome('provider_failed');
       return '';
     }
@@ -89,6 +92,8 @@ export const generateWithGemini = async (
     }
     const text = typeof body?.text === 'string' ? body.text : null;
     signal.throwIfAborted();
+    const quota = parseQuotaField(body?.quota);
+    if (quota) reportUsageSignal(quota);
     if (text === null) {
       recordProviderOutcome('provider_unparsable');
       return '';

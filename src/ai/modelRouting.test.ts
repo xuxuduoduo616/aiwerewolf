@@ -69,12 +69,13 @@ describe('truthful source validation and badges', () => {
     const source = validateDialogueSource(id, id, false);
     expect(source).toEqual({ model: id, fallback: false });
     expect(getPlayerModelBadge({ aiAssignedModel: id, aiDialogueSource: source })).toBe(label);
-    expect(getPlayerModelBadge({ aiAssignedModel: id, aiDialogueSource: { model: 'local', fallback: true } })).toBe('Local dialogue');
+    // A template line credits no model and shows no "local" label.
+    expect(getPlayerModelBadge({ aiAssignedModel: id, aiDialogueSource: { model: 'local', fallback: true } })).toBe('AI player');
   });
   it('does not promote a legacy random style to a model badge', () => {
     expect(getPlayerModelBadge({})).toBe('AI player');
     expect(getPlayerModelBadge({ aiAssignedModel: 'deepseek-flash' })).toBe('DeepSeek V4.1 Flash');
-    expect(getPlayerModelBadge({ aiAssignedModel: 'deepseek-v4-pro', aiDialogueSource: { model: 'local', fallback: true } })).toBe('Local dialogue');
+    expect(getPlayerModelBadge({ aiAssignedModel: 'deepseek-v4-pro', aiDialogueSource: { model: 'local', fallback: true } })).toBe('AI player');
   });
 
   it('aligns soft-tier Doubao downgrade with verified remote source checks without widening non-downgrade routes', () => {

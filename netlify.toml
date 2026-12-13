@@ -8,6 +8,10 @@
   # Exit 0 skips a credit-consuming build; exit 1 authorizes the consolidated release.
   ignore = "node ./scripts/netlify-ignore-build.cjs"
 
+# Deletes Help tickets past their 90-day retention.
+[functions."ticket-cleanup"]
+  schedule = "@daily"
+
 [build.environment]
   NODE_VERSION = "20"
 

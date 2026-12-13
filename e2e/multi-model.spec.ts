@@ -160,7 +160,7 @@ test('offline capability list distinguishes backup from available participants',
   await prepare(page, false);
   await page.getByRole('button', { name: 'View participating AI models' }).click();
   await expect(page.getByRole('dialog').getByText('Unavailable', { exact: true })).toHaveCount(6);
-  await expect(page.getByRole('dialog')).toContainText('that turn is skipped');
+  await expect(page.getByRole('dialog')).toContainText('that player uses a built-in line');
 });
 
 test('late discovery preserves an explicitly selected safe model and expand/collapse keeps selection', async ({ page }) => {

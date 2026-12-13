@@ -1,5 +1,6 @@
 import type { ShellView } from '../components/GlobalShell';
 import type { LobbySubview } from '../lobbyFeatures';
+import type { VillageTime } from '../settings/displaySettings';
 
 export type InkSceneId =
   | 'sign-in'
@@ -282,6 +283,30 @@ export const INK_SCENES: Record<InkSceneId, InkSceneSpec> = {
     scrimOpacity: 0.48,
   },
 };
+
+/**
+ * Village Day paintings come from scripts/build-day-scenes.mjs. The moon is a
+ * sun there, so the moonlight, lantern glow, and embers rest until nightfall.
+ * The night phases of a match keep their own painting in both modes.
+ */
+const toDayScene = (scene: InkSceneSpec): InkSceneSpec => ({
+  ...scene,
+  imageSrc: scene.imageSrc.replace('/scenes/', '/scenes/day/').replace(/\?v=.*$/, '?v=day1'),
+  fallbackGradient:
+    'radial-gradient(circle at 70% 22%, rgba(249, 222, 168, 0.5), transparent 36%), linear-gradient(180deg, #e4dccd 0%, #f1e8d8 56%, #e6dccb 100%)',
+  moon: { ...scene.moon, crimsonRim: 0, pulse: 0 },
+  mist: { ...scene.mist, density: scene.mist.density * 1.6, tint: [0.97, 0.94, 0.88] },
+  lanterns: [],
+  particles: { ...scene.particles, embers: 0 },
+});
+
+const DAY_SCENES = Object.fromEntries(
+  Object.values(INK_SCENES).map(scene => [scene.id, scene.id === 'game-night' ? scene : toDayScene(scene)]),
+) as Record<InkSceneId, InkSceneSpec>;
+
+/** Returns a stable object per scene and mode, so effects can depend on it. */
+export const resolveInkScene = (id: InkSceneId, villageTime: VillageTime): InkSceneSpec =>
+  (villageTime === 'day' ? DAY_SCENES : INK_SCENES)[id];
 
 export const resolveShellSceneId = (
   utilityView: string | null,

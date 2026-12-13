@@ -1,6 +1,7 @@
 import React from 'react';
 import { CircleDollarSign, Gem, Moon, Plus, Settings as Gear } from 'lucide-react';
 import { UI_PRESENTATION } from '../uiPresentation';
+import VillageTimeToggle from '../settings/VillageTimeToggle';
 
 interface Props {
   coins: number;
@@ -10,6 +11,8 @@ interface Props {
   onOpenUtilityMenu: () => void;
   utilityTriggerRef?: React.RefObject<HTMLButtonElement>;
   quiet?: boolean;
+  /** Marks the gear when the player has unread mail. */
+  hasUnreadMail?: boolean;
 }
 
 const TopStatusBar: React.FC<Props> = ({
@@ -20,7 +23,10 @@ const TopStatusBar: React.FC<Props> = ({
   onOpenUtilityMenu,
   utilityTriggerRef,
   quiet = false,
+  hasUnreadMail = false,
 }) => {
+  const unreadMark = hasUnreadMail && <span className="wol-utility-unread" aria-hidden="true" />;
+  const gearTitle = hasUnreadMail ? 'Utility menu, unread mail' : 'Utility menu';
   const plusBtn = UI_PRESENTATION.showPaymentEntryPoints && (
     <button type="button" className="wol-currency-plus" aria-label="Go to shop" onClick={onNavigateToShop}>
       <Plus aria-hidden="true" />
@@ -31,8 +37,11 @@ const TopStatusBar: React.FC<Props> = ({
     <header className="wol-top-bar night-top-bar">
       <div className="night-brand"><Moon size={21} aria-hidden="true" /><span className="cinzel">AI WEREWOLF</span></div>
       <span className="night-top-caption">Shadows of the Village</span>
-      <button ref={utilityTriggerRef} type="button" className="wol-utility-trigger" onClick={onOpenUtilityMenu}
-        aria-label="Open utility menu" title="Utility menu" aria-haspopup="menu"><Gear aria-hidden="true" /></button>
+      <div className="night-top-actions">
+        <VillageTimeToggle />
+        <button ref={utilityTriggerRef} type="button" className="wol-utility-trigger" onClick={onOpenUtilityMenu}
+          aria-label="Open utility menu" title={gearTitle} aria-haspopup="menu"><Gear aria-hidden="true" />{unreadMark}</button>
+      </div>
     </header>
   );
 
@@ -58,10 +67,10 @@ const TopStatusBar: React.FC<Props> = ({
           className="wol-utility-trigger"
           onClick={onOpenUtilityMenu}
           aria-label="Open utility menu"
-          title="Utility menu"
+          title={gearTitle}
           aria-haspopup="menu"
         >
-          <Gear aria-hidden="true" />
+          <Gear aria-hidden="true" />{unreadMark}
         </button>
       </div>
 

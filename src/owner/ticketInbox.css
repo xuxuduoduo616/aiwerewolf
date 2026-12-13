@@ -1,0 +1,9 @@
+.ticket-inbox { min-height: 100vh; max-width: 52rem; padding: 32px 20px 64px; align-content: start; }
+.ticket-inbox-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.ticket-inbox-header h1 { margin: 0; font-size: 24px; }
+.ticket-inbox > button { justify-self: start; }
+.ticket-inbox .mail-heading { text-decoration: none; }
+.ticket-inbox .mail-heading small { color: var(--page-muted, #b9b3a9); font-size: 12px; }
+.ticket-detail > section { width: 100%; min-width: 0; }
+.ticket-text { white-space: pre-wrap; }
+.ticket-detail img { max-width: 100%; height: auto; margin-top: 6px; border: 1px solid var(--page-line, rgba(228, 220, 208, .14)); border-radius: 6px; }

@@ -53,6 +53,7 @@ const load = ({ guardStore = realGuardStore } = {}) => {
 };
 const event = (body = {}, overrides = {}) => ({ httpMethod: 'POST', headers: { origin: 'https://game.example', 'x-nf-client-connection-ip': '198.51.100.11' }, body: JSON.stringify(body), ...overrides });
 const json = (response) => JSON.parse(response.body);
+const nextUtcMidnight = () => new Date(Date.parse(new Date().toISOString().slice(0, 10)) + 86_400_000).toISOString();
 
 beforeEach(() => {
   realGuardStore.resetGuardMemory();
@@ -541,7 +542,9 @@ describe('DeepSeek expression routing', () => {
     const first = json(await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello', responseMimeType: 'application/json' })));
     expect(first.model_used).toBe('deepseek-flash');
     expect(first.fallback_used).toBe(false);
+    expect(first).not.toHaveProperty('quota');
     const second = json(await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello again', responseMimeType: 'application/json' })));
+    expect(second.quota).toEqual({ kind: 'site_daily', resets_at: nextUtcMidnight() });
     expect(second.model_used).toBe('doubao-seed-1.6-flash');
     expect(second.fallback_used).toBe(true);
     expect(second.fallback_reason).toBe('soft-tier');
@@ -550,6 +553,45 @@ describe('DeepSeek expression routing', () => {
     expect(mocks.fetch.mock.calls[2][0]).toBe('https://ark.cn-beijing.volces.com/api/v3/chat/completions');
     delete process.env.ADAPTER_SOFT_DAILY_BUDGET_USD;
     delete process.env.ARK_API_KEY;
+  });
+
+  it('reports the per-network daily limit when the IP soft tier is reached', async () => {
+    vi.stubEnv('ARK_API_KEY', 'test-ark-key');
+    vi.stubEnv('ADAPTER_IP_SOFT_CALLS_PER_DAY', '1');
+    mocks.fetch.mockImplementation(async url => httpResponse(String(url).endsWith('/models')
+      ? { data: [{ id: 'doubao-seed-1-6-flash-250615' }] }
+      : deepseekResponse()));
+    const adapter = load();
+    const request = () => adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello' }));
+    expect(json(await request())).not.toHaveProperty('quota');
+    expect(json(await request())).toMatchObject({
+      model_used: 'doubao-seed-1.6-flash', fallback_reason: 'soft-tier',
+      quota: { kind: 'network_daily', resets_at: nextUtcMidnight() },
+    });
+  });
+
+  it('reports an exhausted site budget, including when it also blocks the soft downgrade', async () => {
+    vi.stubEnv('ADAPTER_DAILY_BUDGET_USD', '0.000001');
+    const exhausted = { model_used: 'local-fallback', quota: { kind: 'site_daily_exhausted', resets_at: nextUtcMidnight() } };
+    const adapter = load();
+    expect(json(await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello' })))).toMatchObject(exhausted);
+
+    vi.stubEnv('ARK_API_KEY', 'test-ark-key');
+    vi.stubEnv('ADAPTER_IP_SOFT_CALLS_PER_DAY', '1');
+    mocks.fetch.mockResolvedValue(httpResponse({ data: [{ id: 'doubao-seed-1-6-flash-250615' }] }));
+    await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello' }));
+    expect(json(await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello' })))).toMatchObject(exhausted);
+  });
+
+  it('never labels a provider outage as a quota limit', async () => {
+    mocks.fetch.mockRejectedValue(new Error('offline'));
+    const adapter = load();
+    // The third call is skipped by the open circuit rather than attempted.
+    for (let call = 0; call < 3; call += 1) {
+      const result = json(await adapter.handleEvent(event({ model: 'deepseek-flash', prompt: 'hello' })));
+      expect(result.model_used).toBe('local-fallback');
+      expect(result).not.toHaveProperty('quota');
+    }
   });
 
   it('refuses unverified Doubao soft-downgrade and stays within soft daily budget (TODO-05)', async () => {

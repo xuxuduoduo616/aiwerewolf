@@ -71,19 +71,19 @@ const ProfileView: React.FC<Props> = ({
               aria-label="Local match replays"
               style={{
                 borderRadius: 10,
-                border: '1px solid rgba(255,255,255,0.1)',
-                background: 'rgba(12,12,16,0.65)',
+                border: '1px solid rgb(var(--veil, 255 255 255) / 0.1)',
+                background: 'var(--day-card, rgba(12,12,16,0.65))',
                 padding: 14,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                 <History size={15} aria-hidden="true" />
-                <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#f4f4f5' }}>
+                <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--day-ink, #f4f4f5)' }}>
                   Recent Replays (This Browser)
                 </h3>
               </div>
               {savedReplays.length === 0 ? (
-                <p style={{ margin: 0, fontSize: 12, color: 'rgba(255,255,255,0.45)' }}>
+                <p style={{ margin: 0, fontSize: 12, color: 'rgb(var(--veil, 255 255 255) / max(0.45, var(--veil-text-min, 0)))' }}>
                   Complete a match to inspect AI suspicion curves, vote reasons, and wolf night chat here.
                 </p>
               ) : (
@@ -93,16 +93,16 @@ const ProfileView: React.FC<Props> = ({
                       key={item.gameId}
                       style={{
                         borderRadius: 8,
-                        border: '1px solid rgba(255,255,255,0.08)',
-                        background: 'rgba(255,255,255,0.03)',
+                        border: '1px solid rgb(var(--veil, 255 255 255) / 0.08)',
+                        background: 'rgb(var(--veil, 255 255 255) / 0.03)',
                         padding: '10px 12px',
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                        <span style={{ fontWeight: 700, color: item.outcome.winner === 'VILLAGERS' ? '#6ee7b7' : '#fca5a5' }}>
+                        <span style={{ fontWeight: 700, color: item.outcome.winner === 'VILLAGERS' ? 'var(--day-jade, #6ee7b7)' : 'var(--day-red, #fca5a5)' }}>
                           {item.outcome.winner === 'VILLAGERS' ? 'Village Wins' : 'Werewolves Win'}
                         </span>
-                        <span style={{ color: 'rgba(255,255,255,0.45)', fontSize: 11 }}>
+                        <span style={{ color: 'rgb(var(--veil, 255 255 255) / max(0.45, var(--veil-text-min, 0)))', fontSize: 11 }}>
                           {item.boardId === '12-standard' ? '12P' : '9P'} · {item.outcome.rounds} rounds
                         </span>
                       </div>
@@ -136,15 +136,15 @@ const ProfileView: React.FC<Props> = ({
             />
           </div>
           <div style={{ minWidth: 0 }}>
-            <div className="wol-break-text" style={{ fontSize: 16, fontWeight: 700, color: '#fff' }}>{identityName}</div>
-            <div className="wol-break-text" style={{ fontSize: 11, color: 'rgba(255,255,255,0.48)', marginTop: 2 }}>
+            <div className="wol-break-text" style={{ fontSize: 16, fontWeight: 700, color: 'var(--day-ink, #fff)' }}>{identityName}</div>
+            <div className="wol-break-text" style={{ fontSize: 11, color: 'rgb(var(--veil, 255 255 255) / max(0.48, var(--veil-text-min, 0)))', marginTop: 2 }}>
               {identityHandle} · {isGuest ? 'Guest Trial' : 'Account'}
             </div>
             {isGuest && (
               <button
                 type="button"
                 onClick={onSignIn}
-                style={{ minHeight: 44, marginTop: 4, color: '#d4d4d8', fontSize: 11, textDecoration: 'underline' }}
+                style={{ minHeight: 44, marginTop: 4, color: 'var(--day-ink, #d4d4d8)', fontSize: 11, textDecoration: 'underline' }}
               >
                 Sign in or create account
               </button>
@@ -153,7 +153,7 @@ const ProfileView: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onSignOut}
-                style={{ minHeight: 44, marginTop: 4, color: '#d4d4d8', fontSize: 11, textDecoration: 'underline' }}
+                style={{ minHeight: 44, marginTop: 4, color: 'var(--day-ink, #d4d4d8)', fontSize: 11, textDecoration: 'underline' }}
               >
                 Sign out
               </button>
@@ -170,7 +170,7 @@ const ProfileView: React.FC<Props> = ({
               borderRadius: 999,
               border: '1px solid rgba(214,165,92,0.4)',
               background: 'rgba(214,165,92,0.1)',
-              color: '#f3d59b',
+              color: 'var(--day-gold, #f3d59b)',
               fontSize: 12,
               fontWeight: 600,
               display: 'inline-flex',

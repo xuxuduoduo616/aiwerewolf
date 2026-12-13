@@ -321,6 +321,9 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
                 </label>
               ))}
             </div>
+            <p className="start-model-status">
+              Difficulty affects checks, night kills, Hunter shots, and votes. The Witch’s potions and the rules stay the same. Dialogue changes only with DeepSeek models: they think longer at higher levels.
+            </p>
           </fieldset>
 
           <ExpressionModelSelector
@@ -335,9 +338,9 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
             View participating AI models
           </button>
           <p className="start-model-status" role="status">
-            Models affect dialogue only. DeepSeek reasoning: Beginner · low, Intermediate · high, Expert · max.
+            Models affect dialogue only.
             {' '}{setup.expressionModel === 'multi-ai-model'
-              ? 'If no verified model gives a usable reply, that turn is skipped.'
+              ? 'If no verified model gives a usable reply, that player uses a built-in line.'
               : 'This single-model option uses local dialogue if the model cannot respond.'}
           </p>
           <AccessibleDialog open={showModels} onClose={() => setShowModels(false)} title="Participating AI models"
@@ -349,7 +352,7 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
                 <span>{availableExpressionModels.some(model => model.id === id && model.available) ? 'Available' : 'Unavailable'}</span>
               </li>)}
             </ul>
-            <p>Gemini 2.5 Flash can take over when verified and is also the default single-model option. If no verified model gives a usable reply, that turn is skipped.</p>
+            <p>Gemini 2.5 Flash can take over when verified and is also the default single-model option. If no verified model gives a usable reply, that player uses a built-in line.</p>
           </AccessibleDialog>
 
           <section className="start-unavailable-routes" aria-label="Other matchmaking options">

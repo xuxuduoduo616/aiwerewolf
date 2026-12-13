@@ -264,7 +264,11 @@ export const runDiscussionTurn = async (ctx: DayResolutionContext): Promise<void
       const speechRound = Math.max(1, roundCount);
       globalBeliefTracker.setRound(speechRound);
       commitSpeech?.();
-      if (!response || (mixedModels && (!response[gameLanguage].trim() || !isVerifiedRemoteSource(dialogueSource, mixedModels)))) {
+      // A local template line stands in when no model could speak. Its source
+      // stays 'local' (no model is credited); the badge shows a neutral label.
+      const localLine = dialogueSource.model === 'local';
+      if (!response || (mixedModels && (!response[gameLanguage].trim()
+        || (!localLine && !isVerifiedRemoteSource(dialogueSource, mixedModels))))) {
         skipUnavailableSpeech();
         return;
       }

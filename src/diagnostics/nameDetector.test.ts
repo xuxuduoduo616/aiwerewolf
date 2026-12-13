@@ -43,6 +43,19 @@ describe('nameDetector — seat references', () => {
     expect(extractSeatRefs('3号和Player 5，还有Agent[07]。')).toEqual([3, 5, 7]);
   });
 
+  it('reads whole seat numbers instead of a trailing digit slice', () => {
+    expect(extractSeatRefs('112号和Player 123都不在座。')).toEqual([112, 123]);
+    // In a 12p roster, 112号 is not seat 12.
+    const roster12 = [
+      ...roster,
+      ...[10, 11, 12].map(id => ({ ...roster[0], id, name: `Seat${id}` })),
+    ];
+    expect(detectNameViolations('112号很可疑。', roster12)
+      .filter(x => x.kind === 'out-of-roster-seat').map(x => x.match)).toEqual(['112']);
+    expect(detectNameViolations('Player 123 voted late.', roster12)
+      .filter(x => x.kind === 'out-of-roster-seat').map(x => x.match)).toEqual(['123']);
+  });
+
   it('accepts in-roster seats and flags out-of-roster seats', () => {
     expect(detectNameViolations('我怀疑3号，今天投9号。', roster)).toEqual([]);
     const v = detectNameViolations('10号很可疑，投10号。', roster);

@@ -1,80 +1,87 @@
 import React from 'react';
-import { ArrowLeft, Languages } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import type { DisplayLanguage } from '../i18n';
+import type { MailAction } from '../mail/mailbox';
+import type { Mailbox } from '../mail/useMailbox';
 import { UTILITY_DESTINATIONS, type UtilityDestination } from './UtilityMenu';
+import AboutPanel from './utility/AboutPanel';
+import AnnouncementsPanel from './utility/AnnouncementsPanel';
+import HelpPanel from './utility/HelpPanel';
+import MailPanel from './utility/MailPanel';
+import RedeemPanel from './utility/RedeemPanel';
+import SettingsPanel from './utility/SettingsPanel';
+import SupportPanel from './utility/SupportPanel';
 
-interface UtilityContent {
-  title: string;
-  kicker: string;
-  description: string;
-  detail: string;
-}
+/** User Center has no panel of its own: it opens the Profile page. */
+export type UtilityPanelId = Exclude<UtilityDestination, 'user-center'>;
 
-export const UTILITY_CONTENT: Record<UtilityDestination, UtilityContent> = {
-  settings: {
-    title: 'Settings',
-    kicker: 'Device Preferences',
-    description: 'Choose which speech translation to display on this device. Game rules and account assets do not change here.',
-    detail: 'Audio and in-game options remain available in the game room.',
-  },
-  announcements: {
-    title: 'Announcements',
-    kicker: 'Local Notice Board',
-    description: 'The current version offers single-player AI matches and a preview of the social roadmap.',
-    detail: 'Live multiplayer rooms are not available yet.',
-  },
-  mail: {
-    title: 'Mail',
-    kicker: 'Message Preview',
-    description: 'There is no mail to claim. This page does not connect to messaging services or issue real rewards.',
-    detail: '0 unread messages',
-  },
-  support: {
-    title: 'Support',
-    kicker: 'Customer Service',
-    description: 'Support tickets are not connected. Do not submit personal or payment information in this local preview.',
-    detail: 'Service status: Preview',
-  },
-  help: {
-    title: 'Help',
-    kicker: 'Game Guide',
-    description: 'Standard single-player supports 9- and 12-player boards at Beginner, Intermediate, and Expert difficulty.',
-    detail: 'Choose Start Game and enter the match after final confirmation.',
-  },
-  'user-center': {
-    title: 'User Center',
-    kicker: 'Account Overview',
-    description: 'Account details and local lobby progress are isolated by the current user.',
-    detail: 'Profile editing and social management are not available yet.',
-  },
-  'redeem-code': {
-    title: 'Redeem Code',
-    kicker: 'Feature Preview',
-    description: 'Redemption is not connected. This page does not write to the wallet, inventory, or server.',
-    detail: 'Code redemption is unavailable.',
-  },
-  about: {
-    title: 'About',
-    kicker: 'AI Werewolf',
-    description: 'A social deduction game where one human completes a Werewolf match with AI players.',
-    detail: 'Current stage: Single-player AI matches and a social feature preview.',
-  },
+const KICKERS: Record<UtilityPanelId, string> = {
+  settings: 'Display and language',
+  announcements: 'Major news only',
+  mail: 'Account notices',
+  support: 'Star, join, or say hello',
+  help: 'Report a problem',
+  'redeem-code': 'Coming later',
+  about: 'How the AI works',
 };
 
 interface UtilityViewProps {
-  destination: UtilityDestination;
-  displayLanguage: 'zh' | 'en';
+  destination: UtilityPanelId;
+  displayLanguage: DisplayLanguage;
   onToggleLanguage: () => void;
+  isGuest: boolean;
+  accountEmail: string;
+  principalId: string;
+  lastMatch: string | null;
+  mailbox: Mailbox;
+  onSignIn: () => void;
+  onOpenDailyCheckIn: () => void;
+  onOpenPanel: (panel: UtilityPanelId) => void;
   onBack: () => void;
 }
 
 const UtilityView: React.FC<UtilityViewProps> = ({
-  destination,
-  displayLanguage,
-  onToggleLanguage,
-  onBack,
+  destination, displayLanguage, onToggleLanguage, isGuest, accountEmail, principalId, lastMatch, mailbox,
+  onSignIn, onOpenDailyCheckIn, onOpenPanel, onBack,
 }) => {
-  const content = UTILITY_CONTENT[destination];
-  const Icon = UTILITY_DESTINATIONS.find(item => item.id === destination)?.Icon;
+  const item = UTILITY_DESTINATIONS.find(({ id }) => id === destination);
+  const Icon = item?.Icon;
+
+  const renderPanel = () => {
+    switch (destination) {
+      case 'settings':
+        return <SettingsPanel displayLanguage={displayLanguage} onToggleLanguage={onToggleLanguage} />;
+      case 'announcements':
+        return <AnnouncementsPanel />;
+      case 'mail':
+        return (
+          <MailPanel
+            mailbox={mailbox}
+            isGuest={isGuest}
+            onSignIn={onSignIn}
+            onAction={(action: MailAction) => (action === 'daily-check-in' ? onOpenDailyCheckIn() : onOpenPanel(action))}
+          />
+        );
+      case 'support':
+        return <SupportPanel onOpenHelp={() => onOpenPanel('help')} />;
+      case 'help':
+        return (
+          <HelpPanel
+            isGuest={isGuest}
+            email={accountEmail}
+            owner={principalId}
+            lastMatch={lastMatch}
+            language={displayLanguage}
+            onOpenAbout={() => onOpenPanel('about')}
+          />
+        );
+      case 'redeem-code':
+        return <RedeemPanel onOpenAnnouncements={() => onOpenPanel('announcements')} />;
+      case 'about':
+        return <AboutPanel onOpenHelp={() => onOpenPanel('help')} />;
+    }
+  };
+
   return (
     <main className="utility-page utility-detail" aria-labelledby="utility-view-title">
       <header className="app-page-header">
@@ -83,31 +90,12 @@ const UtilityView: React.FC<UtilityViewProps> = ({
           <span>Back</span>
         </button>
         <div>
-          <p className="app-page-kicker">{content.kicker}</p>
-          <h1 id="utility-view-title">{content.title}</h1>
+          <p className="app-page-kicker">{KICKERS[destination]}</p>
+          <h1 id="utility-view-title">{item?.label}</h1>
         </div>
         {Icon && <Icon aria-hidden="true" />}
       </header>
-      <section className="utility-detail-content">
-        <p>{content.description}</p>
-        <strong>{content.detail}</strong>
-        {destination === 'settings' && (
-          <div>
-            <button className="app-secondary-button" type="button" onClick={onToggleLanguage}>
-              <Languages aria-hidden="true" />
-              AI speech language: {displayLanguage === 'zh' ? 'Chinese' : 'English'}
-            </button>
-            <p>English is the default. Switch between English and Chinese for AI speech in your next game. Your choice is saved on this browser.</p>
-          </div>
-        )}
-        {destination === 'redeem-code' && (
-          <div className="utility-redeem-preview">
-            <label htmlFor="utility-redeem-code">Redeem Code</label>
-            <input id="utility-redeem-code" value="" placeholder="Unavailable" disabled readOnly />
-            <button type="button" disabled>Redemption Unavailable</button>
-          </div>
-        )}
-      </section>
+      <div className="utility-panel">{renderPanel()}</div>
     </main>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { getDisplaySettings } from '../settings/displaySettings';
 
 export interface TurnstileWidgetProps {
   siteKey: string;
@@ -9,7 +10,7 @@ export interface TurnstileWidgetProps {
 
 export interface TurnstileRenderOptions {
   sitekey: string;
-  theme: 'dark';
+  theme: 'dark' | 'light';
   language: 'en';
   size?: 'normal' | 'compact';
   callback: (token: string) => void;
@@ -24,7 +25,7 @@ export const createTurnstileRenderOptions = ({
   onExpired,
 }: TurnstileWidgetProps): TurnstileRenderOptions => ({
   sitekey: siteKey,
-  theme: 'dark',
+  theme: getDisplaySettings().time === 'day' ? 'light' : 'dark',
   language: 'en',
   callback: onVerify,
   'error-callback': onError,

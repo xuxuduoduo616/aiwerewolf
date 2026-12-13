@@ -11,6 +11,8 @@ import LobbyHome from './components/LobbyHome';
 import type { ShopSection } from './components/ShopView';
 import StartGameFlow from './components/StartGameFlow';
 import type { UtilityDestination } from './components/UtilityMenu';
+import type { UtilityPanelId } from './components/UtilityView';
+import { useMailbox } from './mail/useMailbox';
 import UnavailableNotice from './components/UnavailableNotice';
 import LoginView from './components/LoginView';
 import ScreenFallback, { ScreenCurtain } from './components/ScreenFallback';
@@ -97,7 +99,7 @@ const App: React.FC = () => {
   const [displayLanguage, toggleDisplayLanguage] = useDisplayLanguage();
   const [activeView, setActiveView] = useState<ShellView>('home');
   const [lobbySubview, setLobbySubview] = useState<LobbySubview>('home');
-  const [utilityView, setUtilityView] = useState<'menu' | UtilityDestination | null>(null);
+  const [utilityView, setUtilityView] = useState<'menu' | UtilityPanelId | null>(null);
   const [startRequestRevision, setStartRequestRevision] = useState(0);
   const [shopSection, setShopSection] = useState<ShopSection>('skins');
   const [skinStoreFilter, setSkinStoreFilter] = useState<SkinStoreFilter>('all');
@@ -127,6 +129,10 @@ const App: React.FC = () => {
   const rec = useRecords(auth.session, guestPrincipalId);
   const economy = useEconomy(auth.session, auth.isGuest, {}, guestPrincipalId);
   const lobbyFeatures = useLobbyFeatures(principalId);
+  // Guests have no inbox. Kept mounted during matches, where quota notices arrive.
+  const mailbox = useMailbox(
+    auth.isGuest ? null : auth.profile?.id ?? null, auth.profile?.createdAt ?? '', auth.session?.accessToken ?? null,
+  );
   const game = useGameState({
     session: auth.session,
     isGuest: auth.isGuest,
@@ -363,6 +369,26 @@ const App: React.FC = () => {
     setActiveView(view);
   };
 
+  const openSignIn = () => {
+    auth.leaveGuestForAuth();
+    game.setPhase(GamePhase.LOGIN);
+  };
+
+  const selectUtility = (destination: UtilityDestination) => {
+    if (destination !== 'user-center') {
+      setUtilityView(destination);
+      return;
+    }
+    // A guest signs in first and then lands on the same Profile page.
+    navigateShell('profile');
+    if (auth.isGuest) openSignIn();
+  };
+
+  const lastRecord = rec.records[0];
+  const lastMatch = lastRecord
+    ? `${parseInt(lastRecord.boardId, 10)}-player match as ${lastRecord.role}, ${new Date(lastRecord.createdAt).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })}`
+    : null;
+
   const closeUtilityMenu = () => {
     setUtilityView(null);
     requestAnimationFrame(() => utilityTriggerRef.current?.focus());
@@ -481,7 +507,7 @@ const App: React.FC = () => {
     // Lobby/shop/profile views remain inside the application shell.
 
     if (utilityView === 'menu') {
-      return <UtilityMenu onSelect={setUtilityView} onBack={closeUtilityMenu} />;
+      return <UtilityMenu onSelect={selectUtility} onBack={closeUtilityMenu} unreadMail={mailbox.unreadCount} />;
     }
     if (utilityView) {
       return (
@@ -489,6 +515,14 @@ const App: React.FC = () => {
           destination={utilityView}
           displayLanguage={displayLanguage}
           onToggleLanguage={toggleDisplayLanguage}
+          isGuest={auth.isGuest}
+          accountEmail={auth.isGuest ? '' : auth.profile?.email ?? ''}
+          principalId={principalId ?? ''}
+          lastMatch={lastMatch}
+          mailbox={mailbox}
+          onSignIn={openSignIn}
+          onOpenDailyCheckIn={() => navigateEconomy({ page: 'daily-check-in' })}
+          onOpenPanel={setUtilityView}
           onBack={() => setUtilityView('menu')}
         />
       );
@@ -600,6 +634,7 @@ const App: React.FC = () => {
       onNavigate={navigateShell}
       onOpenUtilityMenu={() => setUtilityView('menu')}
       utilityTriggerRef={utilityTriggerRef}
+      hasUnreadMail={mailbox.unreadCount > 0}
       fullscreen={false}
       sceneId={resolveShellSceneId(utilityView, activeView, lobbySubview)}
       coins={displayedCoins}
@@ -633,7 +668,7 @@ const App: React.FC = () => {
         </Suspense>
       )}
       <ScreenCurtain />
-      {economy.feedback && activeView === 'home' && lobbySubview === 'home' && (
+      {economy.feedback && !utilityView && activeView === 'home' && lobbySubview === 'home' && (
         <p className="economy-global-feedback" role="status" aria-live="polite">
           {economy.feedback}
         </p>

@@ -68,8 +68,10 @@ export const KNOWN_AIWOLF_NAMES: ReadonlyArray<string> = [
  */
 export const extractSeatRefs = (text: string): number[] => {
   const refs: number[] = [];
-  for (const m of text.matchAll(/(\d{1,2})\s*号/g)) refs.push(Number(m[1]));
-  for (const m of text.matchAll(/player\s*(\d{1,2})/gi)) refs.push(Number(m[1]));
+  // Whole digit runs only: "112号" / "Player 123" are seats 112 / 123, never
+  // a trailing slice such as seat 12.
+  for (const m of text.matchAll(/(?<!\d)(\d+)\s*号/g)) refs.push(Number(m[1]));
+  for (const m of text.matchAll(/player\s*(\d+)/gi)) refs.push(Number(m[1]));
   for (const m of text.matchAll(/Agent\s*\[\s*(\d{1,2})\s*\]/g)) refs.push(Number(m[1]));
   return refs;
 };
@@ -131,7 +133,7 @@ export const detectNameViolations = (text: string, roster: Player[]): NameViolat
 
   // (b) "N号 Name" / "Player N Name" pairs must match the roster mapping
   const pairRes = [
-    /(\d{1,2})\s*号\s+([A-Z][A-Za-z]+)/g,
+    /(?<!\d)(\d{1,2})\s*号\s+([A-Z][A-Za-z]+)/g,
     /Player\s*(\d{1,2})\s+([A-Z][A-Za-z]+)/g,
   ];
   for (const re of pairRes) {

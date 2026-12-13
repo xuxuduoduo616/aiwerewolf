@@ -1,0 +1,314 @@
+/* ─── Village Day ──────────────────────────────────────────────────────────
+   The same ink-painting village in morning light: warm paper, ink text, and
+   cinnabar seals. Settings puts data-village-time="day" on <html>.
+
+   How it works: stylesheets write colours as var(--day-ink, #f4f4f5). The names
+   below exist only in Village Day, so Village Night always renders the literal
+   fallback. Surfaces that stay dark in both modes clear the names again. */
+
+:root[data-village-time='day'] {
+  color-scheme: light;
+
+  /* Text. It clears 4.5:1 on cards and on the page, at every brightness. */
+  --day-ink: #2b2520;
+  --day-muted: #4c4338;
+  --day-gold: #5f3d06;
+  --day-red: #7d2521;
+  --day-jade: #215a44;
+  --day-blue: #28506f;
+  --day-purple: #62397f;
+
+  /* Surfaces */
+  --day-page: #e9e0cf;
+  --day-panel: #f1e8d7;
+  --day-card: rgb(247 240 227 / .88);
+  --day-gold-wash: #f3e2bd;
+  --day-backdrop: rgb(58 46 32 / .56);
+  --day-button: #2f2821;
+  --day-on-button: #f8f1e4;
+  --day-line: #a8977d;
+
+  /* Channels: --veil tints, --paper covers, --shade casts shadows. */
+  --veil: 36 31 26;
+  --veil-text-min: .86;
+  --veil-line: 1.9;
+  --veil-glow: 120 92 52;
+  --paper: 244 236 221;
+  --shade: 84 64 38;
+  --shade-k: .42;
+
+  /* Headings drop the moonlit glow. */
+  --day-text-shadow: none;
+  --day-title-ink: linear-gradient(180deg, #3d342b 0%, #241f1a 62%, #4a3d30 100%);
+  --day-title-filter: url(#ink-brush-edge);
+
+  /* Utility pages */
+  --page-text: #2b2520;
+  --page-muted: #4c4338;
+  --page-accent: #7d2521;
+  --page-error: #7d2521;
+  --page-card: rgb(247 240 227 / .88);
+  --page-well: rgb(252 247 238 / .92);
+  --page-option: #f7f0e3;
+  --page-line: rgb(36 31 26 / .2);
+  --page-control-line: #8c7c66;
+
+  /* Shared token scales from index.css, mirrored onto paper */
+  --ink-950: 246, 239, 226;
+  --ink-900: 236, 226, 208;
+  --ink-800: 217, 204, 181;
+  --ink-500: 128, 112, 91;
+  --ink-300: 77, 68, 58;
+  --ink-200: 52, 45, 37;
+  --ink-100: 36, 31, 26;
+  --ink-bright: rgb(36, 31, 26);
+  --border-subtle: rgba(92, 78, 60, .42);
+  --border-strong: rgba(92, 78, 60, .72);
+  --shadow-panel: inset 0 1px 0 rgba(255, 252, 244, .6), 0 20px 48px rgba(84, 64, 38, .24);
+  --shadow-hover: 0 12px 32px rgba(84, 64, 38, .28), inset 0 1px 0 rgba(255, 252, 244, .6);
+
+  /* Tailwind shades (tailwind.config.js) */
+  --tw-black: 246 239 226;
+  --tw-zinc-100: 36 31 26;
+  --tw-zinc-200: 46 40 33;
+  --tw-zinc-300: 58 51 43;
+  --tw-zinc-400: 70 61 51;
+  --tw-zinc-500: 80 70 58;
+  --tw-zinc-600: 92 80 66;
+  --tw-zinc-700: 158 141 116;
+  --tw-zinc-800: 212 199 176;
+  --tw-zinc-900: 236 226 208;
+  --tw-zinc-950: 246 239 226;
+  --tw-red-100: 94 28 25;
+  --tw-red-200: 116 34 31;
+  --tw-red-300: 125 37 33;
+  --tw-red-400: 125 37 33;
+  --tw-red-500: 168 58 52;
+  --tw-red-700: 168 87 79;
+  --tw-red-900: 201 147 138;
+  --tw-red-950: 243 217 208;
+  --tw-amber-200: 95 61 6;
+  --tw-amber-400: 95 61 6;
+  --tw-amber-950: 245 227 189;
+  --tw-emerald-200: 33 90 68;
+  --tw-emerald-300: 33 90 68;
+  --tw-emerald-400: 33 90 68;
+  --tw-emerald-900: 206 224 207;
+  --tw-cyan-200: 40 80 111;
+  --tw-cyan-300: 40 80 111;
+  --tw-cyan-950: 211 226 230;
+  --tw-purple-300: 98 57 127;
+  --tw-fuchsia-300: 98 57 127;
+  --tw-orange-300: 122 66 12;
+}
+
+/* Declared on body, because their night values sit on :root in stylesheets that
+   load later. */
+:root[data-village-time='day'] body {
+  --night-background: #e9e0cf;
+  --night-text: #2b2520;
+  --night-muted: #4c4338;
+  --night-red: #7d2521;
+  --night-line: rgba(60, 48, 34, .24);
+  --wol-gold: #5f3d06;
+  --wol-coin: #5f3d06;
+  --wol-coupon: #28506f;
+  --wol-crystal: #62397f;
+  --wol-jade-bright: #215a44;
+  --wol-amber: #5f3d06;
+  --wol-surface: rgba(247, 240, 227, .94);
+  --wol-surface-light: rgba(239, 230, 213, .92);
+  --wol-card: rgba(247, 240, 227, .9);
+}
+:root[data-village-time='day'] .lobby-feature-page {
+  --lobby-feature-border: rgb(36 31 26 / .2);
+  --lobby-feature-muted: #4c4338;
+  --lobby-feature-surface: rgb(247 240 227 / .9);
+}
+
+/* ─── Night stays night ────────────────────────────────────────────────────
+   Night phases of a match, the role reveal, and skill scenes are dark in both
+   modes. Clearing a name brings its night fallback back. */
+:root[data-village-time='day'] :is(
+  .game-room[data-time='night'],
+  .game-room[data-time='night'] ~ .game-room-role-dock,
+  .role-showcase-dialog,
+  .match-intro,
+  .night-skill-card,
+  .night-village-card,
+  .phase-banner
+) {
+  color-scheme: dark;
+  --day-ink: initial;
+  --day-muted: initial;
+  --day-gold: initial;
+  --day-red: initial;
+  --day-jade: initial;
+  --day-blue: initial;
+  --day-purple: initial;
+  --day-page: initial;
+  --day-panel: initial;
+  --day-card: initial;
+  --day-gold-wash: initial;
+  --day-button: initial;
+  --day-on-button: initial;
+  --day-line: initial;
+  --day-text-shadow: initial;
+  --veil: initial;
+  --veil-text-min: initial;
+  --veil-line: initial;
+  --veil-glow: initial;
+  --paper: initial;
+  --shade: initial;
+  --shade-k: initial;
+  --night-text: #ebe5dc;
+  --night-muted: #b3aca4;
+  --wol-gold: #c9a44b;
+  --tw-black: initial;
+  --tw-zinc-100: initial;
+  --tw-zinc-200: initial;
+  --tw-zinc-300: initial;
+  --tw-zinc-400: initial;
+  --tw-zinc-500: initial;
+  --tw-zinc-600: initial;
+  --tw-zinc-700: initial;
+  --tw-zinc-800: initial;
+  --tw-zinc-900: initial;
+  --tw-zinc-950: initial;
+  --tw-red-100: initial;
+  --tw-red-200: initial;
+  --tw-red-300: initial;
+  --tw-red-400: initial;
+  --tw-red-500: initial;
+  --tw-red-700: initial;
+  --tw-red-900: initial;
+  --tw-red-950: initial;
+  --tw-amber-200: initial;
+  --tw-amber-400: initial;
+  --tw-amber-950: initial;
+  --tw-emerald-200: initial;
+  --tw-emerald-300: initial;
+  --tw-emerald-400: initial;
+  --tw-emerald-900: initial;
+  --tw-cyan-200: initial;
+  --tw-cyan-300: initial;
+  --tw-cyan-950: initial;
+  --tw-purple-300: initial;
+  --tw-fuchsia-300: initial;
+  --tw-orange-300: initial;
+}
+
+/* ─── Painting ───────────────────────────────────────────────────────────── */
+:root[data-village-time='day'] .ink-world:not([data-ink-scene='game-night']) .ink-world-mist { mix-blend-mode: normal; }
+:root[data-village-time='day'] .ink-world:not([data-ink-scene='game-night']) .ink-world-layer {
+  filter: drop-shadow(0 4px 12px rgb(84 64 38 / .2));
+}
+:root[data-village-time='day'] .ink-world:is([data-ink-scene='match-setup'], [data-ink-scene='shop'], [data-ink-scene='profile'], [data-ink-scene='village']) .ink-world-scrim {
+  background:
+    linear-gradient(180deg, rgb(244 236 221 / .5) 0%, transparent 30%),
+    radial-gradient(ellipse at 50% 45%, rgb(244 236 221 / .76) 0%, rgb(244 236 221 / .54) 64%, rgb(236 224 202 / .5) 100%);
+}
+:root[data-village-time='day'] .ink-world[data-ink-scene='game-day'] .ink-world-scrim {
+  background: radial-gradient(ellipse at 50% 50%, rgb(244 236 221 / .6) 0%, rgb(244 236 221 / .36) 68%, rgb(228 213 186 / .46) 100%);
+}
+:root[data-village-time='day'] .ink-world:is([data-ink-scene='sign-in'], [data-ink-scene='lobby']) .ink-world-scrim {
+  background:
+    linear-gradient(90deg, rgb(244 236 221 / .84) 0%, rgb(244 236 221 / .7) 40%, rgb(244 236 221 / .14) 66%, rgb(244 236 221 / .06) 100%),
+    linear-gradient(180deg, rgb(244 236 221 / .4) 0%, transparent 18%, transparent 74%, rgb(244 236 221 / .62) 100%);
+}
+@media (max-width: 768px) {
+  :root[data-village-time='day'] .ink-world:is([data-ink-scene='sign-in'], [data-ink-scene='lobby']) .ink-world-scrim {
+    background: linear-gradient(180deg, rgb(244 236 221 / .6) 0%, rgb(244 236 221 / .74) 46%, rgb(244 236 221 / .84) 100%);
+  }
+}
+:root[data-village-time='day'] .screen-curtain { background: var(--day-page); }
+
+/* ─── Shell ──────────────────────────────────────────────────────────────── */
+/* Seal-red is the one strong colour on paper; gold text is too pale for fills. */
+:root[data-village-time='day'] :is(.wol-btn--primary, .wol-filter-chip--active, .lobby-feature-action, .night-preview-btn--primary) {
+  background: #8f2f2b;
+  border-color: #742321;
+  color: #fff6f2;
+}
+:root[data-village-time='day'] .wol-btn--primary:hover { background: #a33a35; }
+:root[data-village-time='day'] .night-brand { color: #2b2520; }
+:root[data-village-time='day'] .wol-shell--refined .night-top-bar,
+:root[data-village-time='day'] .wol-shell--refined .wol-bottom-nav { background: rgb(245 238 224 / .86); }
+:root[data-village-time='day'] .wol-nav-tab--active { font-weight: 700; }
+:root[data-village-time='day'] .night-bgm-btn--toggle,
+:root[data-village-time='day'] .night-bgm-player[data-bgm-playing='false'] .night-bgm-btn--toggle {
+  background: linear-gradient(135deg, #98312e, #742121);
+  border-color: #742321;
+  box-shadow: 0 3px 8px rgb(84 64 38 / .25);
+}
+:root[data-village-time='day'] :is(.night-start, .guest-play-button) { box-shadow: 0 10px 24px rgb(84 64 38 / .28), inset 0 1px 0 rgb(255 232 224 / .22); }
+:root[data-village-time='day'] .login-page .auth-input { border-color: #8c7c66; background: rgb(252 247 238 / .92); }
+:root[data-village-time='day'] .login-page .auth-tabs button[aria-pressed='true'] { background: #fbf6ec; box-shadow: 0 1px 4px rgb(84 64 38 / .22); }
+
+/* Floating notice: opaque, because it covers text. */
+:root[data-village-time='day'] .economy-global-feedback { background: #eef0dd; }
+
+/* ─── Economy ────────────────────────────────────────────────────────────── */
+:root[data-village-time='day'] .ink-panel {
+  border-color: rgb(36 31 26 / .2);
+  background:
+    radial-gradient(circle at 84% 16%, rgb(201 164 75 / .2), transparent 26%),
+    linear-gradient(135deg, #faf4e8, #eaddc3);
+  box-shadow: inset 0 0 38px rgb(160 130 84 / .14), 0 12px 28px rgb(84 64 38 / .14);
+}
+:root[data-village-time='day'] .ink-panel::after { filter: invert(1); opacity: .06; }
+:root[data-village-time='day'] .wol-shell--refined :is(.start-board-grid label.is-selected, .start-difficulty-grid label.is-selected, .start-model-top-grid > label.is-selected, .start-single-models.is-selected > .start-single-models-summary, .start-model-grid label.is-selected) {
+  background: #f3dcd2;
+  border-color: #8f2f2b;
+}
+
+/* ─── First-run guide ────────────────────────────────────────────────────── */
+:root[data-village-time='day'] .onboarding-panel { background: #f7f0e3; }
+:root[data-village-time='day'] .onboarding-highlight { border-color: #c9953a; box-shadow: 0 0 0 9999px rgb(58 46 32 / .6), 0 0 28px rgb(240 210 138 / .7); }
+:root[data-village-time='day'] .onboarding-spotlight--unhighlighted { background: rgb(58 46 32 / .6); }
+
+/* ─── Game room, day phases ──────────────────────────────────────────────── */
+:root[data-village-time='day'] .game-room[data-time='day'] { background: transparent; }
+:root[data-village-time='day'] .game-room[data-time='day'] .game-player-seat > button {
+  background-color: rgb(247 240 227 / .74);
+  border-color: rgb(92 78 60 / .5);
+}
+:root[data-village-time='day'] .game-room[data-time='day'] .game-room-sidebar { background: rgb(247 240 227 / .8); }
+:root[data-village-time='day'] :is(.game-room[data-time='day'], .wol-shell, .accessible-dialog) ::placeholder { color: #675b4c; opacity: 1; }
+:root[data-village-time='day'] .hover\:text-white:hover { color: var(--day-ink, #fff); }
+
+/* Fallen seats fade like a drying wash. The night rule darkens them, which
+   would leave grey blocks on paper. */
+:root[data-village-time='day'] .game-room[data-time='day'] .game-player-seat > button.brightness-\[0\.65\] {
+  opacity: .88;
+  filter: grayscale(.6);
+  background-color: rgb(233 223 204 / .72);
+}
+/* Replay chart: the seat colours are picked for black, and seat 1 is white. */
+:root[data-village-time='day'] .accessible-dialog [data-human-seat='false'] :is(polyline, circle, [style*='background-color']) { filter: brightness(.66) saturate(1.25); }
+:root[data-village-time='day'] .accessible-dialog [data-human-seat='true'] :is(polyline, circle, [style*='background-color']) { filter: brightness(.14); }
+
+@media (max-width: 1023px) {
+  :root[data-village-time='day'] .game-room[data-time='day'] ~ .game-room-role-dock {
+    border-color: rgb(36 31 26 / .2);
+    background: rgb(245 238 224 / .96);
+  }
+}
+
+/* The role reveal opens in the browser's top layer, above the brightness
+   layer, so it takes the same setting directly. */
+html[data-brightness-adjusted] .role-showcase-dialog { filter: brightness(var(--display-brightness)); }
+
+/* Above 100%, paper would clip to pure white. This keeps the brightest tone a
+   warm cream; it changes nothing at 100% and below. */
+:root[data-village-time='day'][data-brightness-adjusted] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+  background: #fcf5e7;
+  mix-blend-mode: darken;
+}
+
+:root[data-village-time='day'] .skin-store a { color: var(--page-accent); }

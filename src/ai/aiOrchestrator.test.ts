@@ -251,20 +251,25 @@ describe('generateAIDialogue — library layer', () => {
   });
 });
 
-describe('generateAIDialogue — hardcoded fallback layer (buildFallback)', () => {
-  it('explicit zh returns canned en stubs with full Chinese speech (unchanged)', async () => {
+describe('generateAIDialogue — role template layer', () => {
+  it('explicit zh returns a full Chinese template with the matching full English line, never a canned stub', async () => {
     const players = makeBoard();
 
     const villager = await dialogue(players[7], players, 'zh');
-    expect(isCannedEnglishStub(villager.en)).toBe(true);
+    expect(isCannedEnglishStub(villager.en)).toBe(false);
     expect(hasCJK(villager.zh)).toBe(true);
+    const seat = villager.zh.match(/(\d+)号/)?.[1];
+    expect(seat).toBeTruthy();
+    expect(villager.en).toContain(`Player ${seat}`);
 
     const wolf = await dialogue(players[1], players, 'zh');
-    expect(wolf.en).toMatch(/^Frames Player (\d+|\?)\.$/);
+    expect(isCannedEnglishStub(wolf.en)).toBe(false);
+    const wolfTarget = Number(wolf.zh.match(/(\d+)号/)?.[1]);
+    expect(players.find(p => p.id === wolfTarget)?.role).not.toBe(Role.WEREWOLF);
 
     const seer = await dialogue(players[4], players, 'zh', { targetId: 3, isGood: false });
-    expect(seer.en).toBe('Seer reports: Player 3 is WOLF.');
     expect(seer.zh).toContain('我是预言家，昨晚验了3号');
+    expect(seer.en).toContain('I am the seer. Last night I checked Player 3');
   });
 
   it('EN mode returns real full-English lines, never the canned stubs', async () => {
@@ -352,7 +357,7 @@ describe('generateWolfChat — language threading', () => {
  * (invariants 1, 2, 6, 7, 8 of the fix card — H2/H8 CONFIRMED areas)
  */
 describe('generateAIDialogue — roster guard on the LLM layer (H8, invariant 6)', () => {
-  it('repairs a polluted zh model response before display', async () => {
+  it('replaces a zh model response that names people outside the game, never with a vague placeholder', async () => {
     const players = makeBoard();
     mockLLM.mockResolvedValue({
       zh: '我觉得Agent[05]和サクラ都很可疑，今天建议先集中投他们，票型也要跟上，他们的逻辑前后矛盾。',
@@ -361,7 +366,7 @@ describe('generateAIDialogue — roster guard on the LLM layer (H8, invariant 6)
 
     const result = await dialogue(players[7], players, 'zh');
 
-    expect(result.zh).toContain('那位玩家');
+    expect(result.zh).not.toMatch(/那位玩家|另一位玩家/);
     expect(result.zh).not.toContain('Agent');
     expect(result.zh).not.toContain('サクラ');
     expect(detectNameViolations(result.zh, players)).toHaveLength(0);
@@ -517,6 +522,36 @@ describe('generateAIDialogue — fallback layer stays roster-clean (invariant 1)
   });
 });
 
+describe('generateAIDialogue — non-existent seats replace the speech, never a vague placeholder', () => {
+  const seatRefs = (text: string) => [...text.matchAll(/(?<!\d)(\d+)\s*号|Player\s*(\d+)/gi)]
+    .map(m => Number(m[1] ?? m[2]));
+
+  it('tells the model which seats exist in both languages', async () => {
+    const players = makeBoard();
+    await dialogue(players[7], players, 'zh');
+    expect(mockLLM.mock.calls[0][1]).toContain('本局只有这些座位：1号、2号、3号、4号、5号、6号、7号、8号、9号。');
+    mockLLM.mockClear();
+    await dialogue(players[7], players, 'en');
+    expect(mockLLM.mock.calls[0][1]).toContain('Seats in this game: Player 1, Player 2, Player 3, Player 4, Player 5, Player 6, Player 7, Player 8, Player 9 only.');
+  });
+
+  it.each([
+    ['zh', '我觉得112号和10号玩家都很可疑，今天先集中投他们，票型也要跟上，他们的逻辑前后矛盾。'],
+    ['en', 'I think Player 10 and Player 12 have both been steering the vote all day, so the village should pressure those two seats before anyone else today.'],
+  ] as const)('discards a %s model speech that names a seat outside the roster', async (language, polluted) => {
+    const players = makeBoard();
+    mockLLM.mockResolvedValue(language === 'zh' ? { zh: polluted, en: 'summary' } : { en: polluted, zh: '' });
+
+    const result = await dialogue(players[7], players, language);
+    const text = result[language];
+
+    expect(text).not.toBe(polluted);
+    expect(text).not.toMatch(/那位玩家|另一位玩家|that player|the other player/i);
+    expect(seatRefs(text).every(seat => players.some(p => p.id === seat))).toBe(true);
+    expect(detectNameViolations(text, players)).toHaveLength(0);
+  });
+});
+
 describe('generateWolfChat — roster guard on model messages (H8, invariant 6)', () => {
   it('repairs polluted wolf-chat messages before display', async () => {
     const players = makeBoard();
@@ -535,6 +570,133 @@ describe('generateWolfChat — roster guard on model messages (H8, invariant 6)'
       expect(detectNameViolations(message.message, players)).toHaveLength(0);
       expect(wolves.some(w => w.id === message.speakerId)).toBe(true);
     }
+  });
+});
+
+describe('generateAIDialogue — corrected retry and grounded prompts', () => {
+  const cleanZh = '我更怀疑6号，他昨天的发言和今天的立场对不上，今天先听他解释，解释不清我就投他。';
+
+  it('retries the same model once with a correction naming the missing seat, then shows its rewrite', async () => {
+    const players = makeBoard();
+    mockLLM
+      .mockResolvedValueOnce({ zh: '我觉得10号玩家很可疑，他一直在带节奏，今天大家先集中看他的逻辑漏洞。', en: 'summary' })
+      .mockResolvedValueOnce({ zh: cleanZh, en: 'I suspect Player 6.' });
+
+    const result = await dialogue(players[7], players, 'zh');
+
+    expect(result.zh).toBe(cleanZh);
+    expect(mockLLM).toHaveBeenCalledTimes(2);
+    const [, firstPrompt] = mockLLM.mock.calls[0];
+    const [, retryPrompt] = mockLLM.mock.calls[1];
+    expect(retryPrompt.startsWith(firstPrompt)).toBe(true);
+    expect(retryPrompt).toContain('更正：你上一次的回复无法使用。提到了10号，本局没有这个座位。');
+  });
+
+  it('does not echo a foreign name back to the model in the correction', async () => {
+    const players = makeBoard();
+    mockLLM
+      .mockResolvedValueOnce({ en: 'I think Sakura has been steering the vote all day, so the village should pressure that seat before anyone else today.', zh: '' })
+      .mockResolvedValueOnce({ en: 'I think Player 6 has been steering the vote all day, so the village should pressure that seat before anyone else today.', zh: '' });
+
+    const result = await dialogue(players[7], players, 'en');
+
+    expect(result.en).toContain('Player 6');
+    const [, retryPrompt] = mockLLM.mock.calls[1];
+    expect(retryPrompt).toContain('It used names of people who are not in this game.');
+    expect(retryPrompt).not.toContain('Sakura');
+  });
+
+  it('never retries when no reply arrived (timeout or provider failure)', async () => {
+    const players = makeBoard();
+    mockLLM.mockResolvedValue(null);
+    await dialogue(players[7], players, 'zh');
+    expect(mockLLM).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries at most once even when the rewrite is also unusable', async () => {
+    const players = makeBoard();
+    mockLLM.mockResolvedValue({ zh: '我觉得10号玩家很可疑，他一直在带节奏，今天大家先集中看他的逻辑漏洞。', en: 'summary' });
+    const result = await dialogue(players[7], players, 'zh');
+    expect(mockLLM).toHaveBeenCalledTimes(2);
+    expect(result.zh).not.toContain('10号');
+  });
+
+  it.each(['zh', 'en'] as const)('spells out living targets and grounding rules in %s prompts', async language => {
+    const players = makeBoard();
+    players[1].isAlive = false; // seat 2 is out
+    await dialogue(players[7], players, language);
+    const [, userPrompt] = mockLLM.mock.calls[0];
+    if (language === 'zh') {
+      expect(userPrompt).toContain('你是8号。存活：1号、3号、4号、5号、6号、7号、8号、9号；已出局：2号。');
+      expect(userPrompt).toContain('只能怀疑、信任或准备投票给这些存活玩家：1号、3号、4号、5号、6号、7号、9号。');
+      expect(userPrompt).toContain('目前还没有人发言，不要引用或回应别人的发言。');
+      expect(userPrompt).toContain('目前还没有票型，不要拿票型说事。');
+      expect(userPrompt).toContain('只输出一个JSON对象，不要markdown代码块');
+    } else {
+      expect(userPrompt).toContain('You are Player 8. Alive: Player 1, Player 3, Player 4, Player 5, Player 6, Player 7, Player 8, Player 9. Out of the game: Player 2.');
+      expect(userPrompt).toContain('No one has spoken yet, so do not quote or react to other speeches.');
+      expect(userPrompt).toContain('There is no vote history yet, so do not cite votes.');
+      expect(userPrompt).toContain('OUTPUT: exactly one JSON object and nothing else');
+    }
+  });
+
+  it('drops the no-speech and no-vote warnings once there is history to cite', async () => {
+    const players = makeBoard();
+    const logs: GameLog[] = [{
+      id: 'l1', phase: GamePhase.DAY_DISCUSSION, message: 'Player 3 dodged my question.',
+      translation: '3号在回避我的问题。', isSystem: false, speakerId: 6,
+    }];
+    await generateAIDialogue(players[7], players, logs, GamePhase.DAY_DISCUSSION, [], 2, null,
+      [{ round: 1, voterId: 3, targetId: 6, phase: GamePhase.DAY_VOTING }], emptyNight, 'zh');
+    const [, userPrompt] = mockLLM.mock.calls[0];
+    expect(userPrompt).toContain('6号: 3号在回避我的问题。');
+    expect(userPrompt).not.toContain('目前还没有人发言');
+    expect(userPrompt).not.toContain('目前还没有票型');
+  });
+});
+
+describe('generateWolfChat — non-existent seats', () => {
+  it('replaces a wolf-chat message that names a seat outside the roster', async () => {
+    const players = makeBoard();
+    const wolves = players.filter(p => p.role === Role.WEREWOLF);
+    mockWolfLLM.mockResolvedValue([
+      { speakerId: 2, message: '今晚先刀10号玩家，明天我悍跳预言家。', strategyTag: '刀口' },
+      { speakerId: 3, message: '我明天跟着倒钩，先把票压在8号身上。', strategyTag: '倒钩' },
+      { speakerId: 4, message: '我补位，盯紧5号的发言。', strategyTag: '补位' },
+    ]);
+
+    const chat = await generateWolfChat(wolves, players, [], 1, [], 'zh');
+    const seat2 = chat.find(entry => entry.speakerId === 2);
+
+    expect(seat2?.message).toBeTruthy();
+    expect(seat2?.message).not.toContain('10号');
+    expect(seat2?.message).not.toMatch(/那位玩家|另一位玩家/);
+    expect(chat.find(entry => entry.speakerId === 3)?.message).toContain('8号');
+  });
+});
+
+describe('generateWolfChat — corrected retry', () => {
+  it('asks once more for a teammate whose message named a missing seat', async () => {
+    const players = makeBoard();
+    const wolves = players.filter(p => p.role === Role.WEREWOLF);
+    mockWolfLLM
+      .mockResolvedValueOnce([
+        { speakerId: 2, message: '今晚先刀10号玩家，明天我悍跳预言家。', strategyTag: '刀口' },
+        { speakerId: 3, message: '我明天跟着倒钩，先把票压在8号身上。', strategyTag: '倒钩' },
+        { speakerId: 4, message: '我补位，盯紧5号的发言。', strategyTag: '补位' },
+      ])
+      .mockResolvedValueOnce([
+        { speakerId: 2, message: '今晚先刀6号，明天我悍跳预言家。', strategyTag: '刀口' },
+      ]);
+
+    const chat = await generateWolfChat(wolves, players, [], 1, [], 'zh');
+
+    expect(mockWolfLLM).toHaveBeenCalledTimes(2);
+    const [, retryPrompt] = mockWolfLLM.mock.calls[1];
+    expect(retryPrompt).toContain('只为以下AI队友输出：2号');
+    expect(retryPrompt).toContain('提到了10号，本局没有这个座位。');
+    expect(chat.find(entry => entry.speakerId === 2)?.message).toBe('今晚先刀6号，明天我悍跳预言家。');
+    expect(chat.find(entry => entry.speakerId === 3)?.message).toContain('8号');
   });
 });
 
@@ -663,7 +825,8 @@ describe('per-seat public speech persona', () => {
       results.push(speech);
     }
     expect(results[0]).not.toBe(results[1]);
-    expect(mockLLM).toHaveBeenCalledTimes(2);
+    // Each rejected reply earns exactly one corrected retry, never more.
+    expect(mockLLM).toHaveBeenCalledTimes(4);
   });
 
   it.each(['en', 'zh'] as const)('keeps contextual and nameless %s fallbacks available offline', async language => {
@@ -744,8 +907,11 @@ describe('Multi-AI soft-tier Doubao downgrade alignment (TODO-05)', () => {
       },
     );
 
-    expect(result).toBeNull();
+    // No re-entry into other candidates; the seat speaks a local line instead of skipping.
     expect(mockLLM).toHaveBeenCalledTimes(1);
+    expect(result?.en).toBeTruthy();
+    expect(result?.en).not.toBe('Too short.');
+    expect(hasCJK(result?.en ?? '')).toBe(false);
   });
 
   it('accepts valid soft-tier Doubao downgrade in wolf chat and stops re-entry when incomplete', async () => {
@@ -786,7 +952,10 @@ describe('Multi-AI soft-tier Doubao downgrade alignment (TODO-05)', () => {
       runWhenActive: async work => work(),
       deferCommit: commit => commit(),
     });
-    expect(partialChat).toHaveLength(1);
     expect(mockWolfLLM).toHaveBeenCalledTimes(1);
+    // The two teammates no model voiced still speak, with local lines.
+    expect(partialChat.map(entry => entry.speakerId)).toEqual([2, 3, 4]);
+    expect(partialChat[0].dialogueSource).toEqual({ model: 'doubao-seed-1.6-flash', fallback: true });
+    expect(partialChat.slice(1).every(entry => entry.dialogueSource?.model === 'local' && entry.message.trim())).toBe(true);
   });
 });

@@ -10,18 +10,18 @@
   align-items: center;
   justify-content: center;
   justify-self: end;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgb(var(--veil, 255 255 255) / calc(0.12 * var(--veil-line, 1)));
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.76);
+  background: rgb(var(--veil, 255 255 255) / 0.05);
+  color: rgb(var(--veil, 255 255 255) / max(0.76, var(--veil-text-min, 0)));
   cursor: pointer;
 }
 
 .wol-utility-trigger:hover,
 .wol-utility-trigger:focus-visible {
-  border-color: rgba(255, 255, 255, 0.35);
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  border-color: rgb(var(--veil, 255 255 255) / calc(0.35 * var(--veil-line, 1)));
+  background: rgb(var(--veil, 255 255 255) / 0.1);
+  color: var(--day-ink, #fff);
 }
 
 .wol-utility-trigger svg {
@@ -47,18 +47,18 @@
   justify-content: center;
   gap: 12px;
   padding: 12px 18px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  border: 1px solid rgb(var(--veil, 255 255 255) / calc(0.28 * var(--veil-line, 1)));
   border-radius: 8px;
-  background: #ecebe7;
-  color: #101012;
+  background: var(--day-button, #ecebe7);
+  color: var(--day-on-button, #101012);
   cursor: pointer;
   text-align: left;
 }
 
 .wol-start-game:hover,
 .wol-start-game:focus-visible {
-  background: #fff;
-  border-color: #fff;
+  background: var(--day-button, #fff);
+  border-color: var(--day-ink, #fff);
 }
 
 .wol-start-game > svg {
@@ -79,7 +79,7 @@
 
 .wol-start-game small {
   font-size: 10px;
-  color: #55545a;
+  color: var(--day-muted, #55545a);
 }
 
 .wol-lobby-feature-links {
@@ -97,17 +97,17 @@
   justify-content: center;
   gap: 6px;
   padding: 6px 3px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  border: 1px solid rgb(var(--veil, 255 255 255) / calc(0.09 * var(--veil-line, 1)));
   border-radius: 8px;
-  background: rgba(20, 20, 24, 0.88);
-  color: rgba(255, 255, 255, 0.7);
+  background: var(--day-card, rgba(20, 20, 24, 0.88));
+  color: rgb(var(--veil, 255 255 255) / max(0.7, var(--veil-text-min, 0)));
   cursor: pointer;
 }
 
 .wol-lobby-feature-links button:hover,
 .wol-lobby-feature-links button:focus-visible {
-  border-color: rgba(255, 255, 255, 0.28);
-  color: #fff;
+  border-color: rgb(var(--veil, 255 255 255) / calc(0.28 * var(--veil-line, 1)));
+  color: var(--day-ink, #fff);
 }
 
 .wol-lobby-feature-links svg {
@@ -130,7 +130,7 @@
 
 .wol-room-action small {
   font-size: 8px;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgb(var(--veil, 255 255 255) / max(0.45, var(--veil-text-min, 0)));
 }
 
 .wol-room-actions-status {
@@ -140,7 +140,7 @@
   justify-content: center;
   gap: 6px;
   margin: 6px 0 0;
-  color: rgba(255, 255, 255, 0.5);
+  color: rgb(var(--veil, 255 255 255) / max(0.5, var(--veil-text-min, 0)));
   font-size: 10px;
   line-height: 1.4;
   text-align: center;
@@ -167,9 +167,9 @@
   align-self: flex-start;
   margin-top: 8px;
   padding: 2px 7px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgb(var(--veil, 255 255 255) / calc(0.12 * var(--veil-line, 1)));
   border-radius: 4px;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgb(var(--veil, 255 255 255) / max(0.55, var(--veil-text-min, 0)));
   font-size: 9px;
 }
 
@@ -179,7 +179,7 @@
   grid-template-columns: minmax(44px, auto) minmax(0, 1fr) 44px;
   align-items: center;
   gap: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  border-bottom: 1px solid rgb(var(--veil, 255 255 255) / calc(0.09 * var(--veil-line, 1)));
 }
 
 .app-page-header > div {
@@ -204,12 +204,12 @@
   width: 20px;
   height: 20px;
   justify-self: center;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgb(var(--veil, 255 255 255) / max(0.55, var(--veil-text-min, 0)));
 }
 
 .app-page-kicker {
   margin: 0 0 2px;
-  color: rgba(255, 255, 255, 0.48);
+  color: rgb(var(--veil, 255 255 255) / max(0.48, var(--veil-text-min, 0)));
   font-size: 10px;
   line-height: 1.4;
 }
@@ -225,14 +225,14 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.72);
+  color: rgb(var(--veil, 255 255 255) / max(0.72, var(--veil-text-min, 0)));
   cursor: pointer;
 }
 
 .app-page-back:hover,
 .app-page-back:focus-visible {
-  background: rgba(255, 255, 255, 0.07);
-  color: #fff;
+  background: rgb(var(--veil, 255 255 255) / 0.07);
+  color: var(--day-ink, #fff);
 }
 
 .app-page-back svg {
@@ -255,16 +255,16 @@
 
 .app-primary-button {
   width: 100%;
-  border: 1px solid #fff;
-  background: #f2f1ed;
-  color: #111114;
+  border: 1px solid var(--day-ink, #fff);
+  background: var(--day-button, #f2f1ed);
+  color: var(--day-on-button, #111114);
   cursor: pointer;
 }
 
 .app-secondary-button {
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgb(var(--veil, 255 255 255) / calc(0.16 * var(--veil-line, 1)));
+  background: rgb(var(--veil, 255 255 255) / 0.06);
+  color: rgb(var(--veil, 255 255 255) / max(0.82, var(--veil-text-min, 0)));
 }
 
 .app-primary-button svg,
@@ -293,7 +293,7 @@
 }
 
 .app-section-heading > span {
-  color: rgba(255, 255, 255, 0.48);
+  color: rgb(var(--veil, 255 255 255) / max(0.48, var(--veil-text-min, 0)));
   font-size: 10px;
   text-align: right;
 }
@@ -305,7 +305,7 @@
   min-height: 100%;
   margin: 0 auto;
   padding: 0 14px 32px;
-  color: #eae8e1;
+  color: var(--day-ink, #eae8e1);
 }
 
 .start-game-page *,
@@ -331,13 +331,13 @@
   align-items: center;
   gap: 7px;
   padding: 6px 8px;
-  border-top: 2px solid rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.38);
+  border-top: 2px solid rgb(var(--veil, 255 255 255) / calc(0.1 * var(--veil-line, 1)));
+  color: rgb(var(--veil, 255 255 255) / max(0.38, var(--veil-text-min, 0)));
 }
 
 .start-game-progress li.is-active {
-  border-color: rgba(255, 255, 255, 0.68);
-  color: rgba(255, 255, 255, 0.83);
+  border-color: rgb(var(--veil, 255 255 255) / calc(0.68 * var(--veil-line, 1)));
+  color: rgb(var(--veil, 255 255 255) / max(0.83, var(--veil-text-min, 0)));
 }
 
 .start-game-progress li > span {
@@ -379,17 +379,17 @@
   align-items: center;
   gap: 6px 10px;
   padding: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgb(var(--veil, 255 255 255) / calc(0.12 * var(--veil-line, 1)));
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.025);
-  color: rgba(255, 255, 255, 0.66);
+  background: rgb(var(--veil, 255 255 255) / 0.025);
+  color: rgb(var(--veil, 255 255 255) / max(0.66, var(--veil-text-min, 0)));
   cursor: pointer;
   text-align: left;
 }
 
 .start-mode-option.is-enabled {
-  border-color: rgba(255, 255, 255, 0.32);
-  color: #f2f1ed;
+  border-color: rgb(var(--veil, 255 255 255) / calc(0.32 * var(--veil-line, 1)));
+  color: var(--day-ink, #f2f1ed);
 }
 
 .start-mode-option > svg:first-child {
@@ -424,7 +424,7 @@
 
 .start-game-fieldset legend {
   margin-bottom: 8px;
-  color: rgba(255, 255, 255, 0.62);
+  color: rgb(var(--veil, 255 255 255) / max(0.62, var(--veil-text-min, 0)));
   font-size: 11px;
   font-weight: 800;
 }
@@ -440,10 +440,10 @@
   align-content: center;
   gap: 5px;
   padding: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgb(var(--veil, 255 255 255) / calc(0.1 * var(--veil-line, 1)));
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.02);
-  color: rgba(255, 255, 255, 0.66);
+  background: rgb(var(--veil, 255 255 255) / 0.02);
+  color: rgb(var(--veil, 255 255 255) / max(0.66, var(--veil-text-min, 0)));
   cursor: pointer;
 }
 
@@ -456,9 +456,9 @@
 .start-model-top-grid > label.is-selected,
 .start-single-models.is-selected > .start-single-models-summary,
 .start-model-grid label.is-selected {
-  border-color: rgba(255, 255, 255, 0.45);
-  background: rgba(255, 255, 255, 0.07);
-  color: #fff;
+  border-color: rgb(var(--veil, 255 255 255) / calc(0.45 * var(--veil-line, 1)));
+  background: rgb(var(--veil, 255 255 255) / 0.07);
+  color: var(--day-ink, #fff);
 }
 
 .start-board-grid label:has(input:focus-visible),
@@ -466,7 +466,7 @@
 .start-model-top-grid > label:has(input:focus-visible),
 .start-model-grid label:has(input:focus-visible),
 .start-single-models-summary:focus-visible {
-  outline: 3px solid #f8fafc;
+  outline: 3px solid var(--day-ink, #f8fafc);
   outline-offset: 3px;
 }
 
@@ -499,8 +499,8 @@
 .start-model-top-grid > label span,
 .start-single-models-summary span,
 .start-model-grid span {
-  color: rgba(255, 255, 255, 0.47);
-  font-size: 10px;
+  color: rgb(var(--veil, 255 255 255) / max(0.66, var(--veil-text-min, 0)));
+  font-size: 12px;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -578,10 +578,11 @@
 
 .start-model-status {
   margin: -10px 0 18px;
-  color: rgba(255, 255, 255, 0.48);
-  font-size: 10px;
+  color: rgb(var(--veil, 255 255 255) / max(0.66, var(--veil-text-min, 0)));
+  font-size: 12px;
   line-height: 1.45;
 }
+.start-game-fieldset > .start-model-status { margin: 10px 0 0; }
 
 .start-unavailable-routes {
   display: grid;
@@ -597,10 +598,10 @@
   justify-content: center;
   gap: 5px;
   padding: 7px;
-  border: 1px dashed rgba(255, 255, 255, 0.12);
+  border: 1px dashed rgb(var(--veil, 255 255 255) / calc(0.12 * var(--veil-line, 1)));
   border-radius: 6px;
   background: transparent;
-  color: rgba(255, 255, 255, 0.4);
+  color: rgb(var(--veil, 255 255 255) / max(0.4, var(--veil-text-min, 0)));
   font-size: 10px;
   line-height: 1.35;
 }
@@ -620,7 +621,7 @@
   justify-content: center;
   margin: 0 auto;
   padding: 20px 16px 40px;
-  color: #ebe9e2;
+  color: var(--day-ink, #ebe9e2);
   text-align: center;
 }
 
@@ -635,9 +636,9 @@
   align-items: center;
   justify-content: center;
   margin: auto 0 14px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid rgb(var(--veil, 255 255 255) / calc(0.14 * var(--veil-line, 1)));
   border-radius: 50%;
-  color: rgba(255, 255, 255, 0.65);
+  color: rgb(var(--veil, 255 255 255) / max(0.65, var(--veil-text-min, 0)));
 }
 
 .app-unavailable-symbol svg {
@@ -652,7 +653,7 @@
 .app-unavailable > p:not(.app-page-kicker) {
   max-width: 36rem;
   margin: 10px 0 18px;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgb(var(--veil, 255 255 255) / max(0.55, var(--veil-text-min, 0)));
   font-size: 12px;
   line-height: 1.7;
 }
@@ -674,19 +675,19 @@
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgb(var(--veil, 255 255 255) / calc(0.1 * var(--veil-line, 1)));
   border-radius: 8px;
-  background: rgba(20, 20, 24, 0.82);
-  color: rgba(255, 255, 255, 0.76);
+  background: var(--day-card, rgba(20, 20, 24, 0.82));
+  color: rgb(var(--veil, 255 255 255) / max(0.76, var(--veil-text-min, 0)));
   cursor: pointer;
   text-align: left;
 }
 
 .utility-menu-grid button:hover,
 .utility-menu-grid button:focus-visible {
-  border-color: rgba(255, 255, 255, 0.34);
-  background: rgba(255, 255, 255, 0.07);
-  color: #fff;
+  border-color: rgb(var(--veil, 255 255 255) / calc(0.34 * var(--veil-line, 1)));
+  background: rgb(var(--veil, 255 255 255) / 0.07);
+  color: var(--day-ink, #fff);
 }
 
 .utility-menu-grid svg {
@@ -716,7 +717,7 @@
 }
 
 .utility-detail-content > p {
-  color: rgba(255, 255, 255, 0.64);
+  color: rgb(var(--veil, 255 255 255) / max(0.64, var(--veil-text-min, 0)));
   font-size: 13px;
 }
 
@@ -725,8 +726,8 @@
   display: flex;
   align-items: center;
   padding: 9px 12px;
-  border-left: 3px solid rgba(255, 255, 255, 0.42);
-  background: rgba(255, 255, 255, 0.04);
+  border-left: 3px solid rgb(var(--veil, 255 255 255) / calc(0.42 * var(--veil-line, 1)));
+  background: rgb(var(--veil, 255 255 255) / 0.04);
   font-size: 11px;
 }
 
@@ -743,7 +744,7 @@
 
 .utility-redeem-preview label {
   grid-column: 1 / -1;
-  color: rgba(255, 255, 255, 0.55);
+  color: rgb(var(--veil, 255 255 255) / max(0.55, var(--veil-text-min, 0)));
   font-size: 11px;
 }
 
@@ -751,10 +752,10 @@
 .utility-redeem-preview button {
   min-height: 44px;
   min-width: 0;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid rgb(var(--veil, 255 255 255) / calc(0.12 * var(--veil-line, 1)));
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.03);
-  color: rgba(255, 255, 255, 0.45);
+  background: rgb(var(--veil, 255 255 255) / 0.03);
+  color: rgb(var(--veil, 255 255 255) / max(0.45, var(--veil-text-min, 0)));
 }
 
 .utility-redeem-preview input {
