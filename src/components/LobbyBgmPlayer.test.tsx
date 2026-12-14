@@ -94,9 +94,9 @@ describe('LobbyBgmPlayer, draggable capsule & adaptive match soundtrack', () => 
     expect(resolveMatchBgmMovement(GamePhase.DAY_HUNTER_SHOT)).toBe('vote');
     expect(resolveMatchBgmMovement(GamePhase.GAME_OVER)).toBe('epilogue');
 
-    expect(GAME_BGM_SOURCES.night).toBe('/assets/bgm/game-night-bgm.mp3');
-    expect(GAME_BGM_SOURCES.day).toBe('/assets/bgm/game-day-bgm.mp3');
-    expect(GAME_BGM_SOURCES.vote).toBe('/assets/bgm/game-vote-bgm.mp3');
+    expect(GAME_BGM_SOURCES.night).toBe('/assets/bgm/game-night-bgm.mp3?v=2');
+    expect(GAME_BGM_SOURCES.day).toBe('/assets/bgm/game-day-bgm.mp3?v=2');
+    expect(GAME_BGM_SOURCES.vote).toBe('/assets/bgm/game-vote-bgm.mp3?v=2');
     expect(GAME_BGM_SOURCES.epilogue).toBe('/assets/bgm/hongchen-kezhan.mp3');
   });
 
