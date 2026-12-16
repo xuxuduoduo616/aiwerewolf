@@ -1,16 +1,29 @@
 import { GamePhase } from '../types';
 
 export type MatchBgmMovement = 'night' | 'day' | 'vote' | 'epilogue';
+export type GameBgmTrack = 'night' | 'night-clock' | 'day' | 'vote' | 'epilogue';
 
 /**
  * /assets/* is served as immutable for a year, so raise `v` whenever the match tracks are rebuilt.
  * Without it, returning players keep the old audio.
  */
-export const GAME_BGM_SOURCES: Record<MatchBgmMovement, string> = {
-  night: '/assets/bgm/game-night-bgm.mp3?v=2',
-  day: '/assets/bgm/game-day-bgm.mp3?v=2',
-  vote: '/assets/bgm/game-vote-bgm.mp3?v=2',
+export const GAME_BGM_SOURCES: Record<GameBgmTrack, string> = {
+  night: '/assets/bgm/game-night-bgm.mp3?v=3',
+  'night-clock': '/assets/bgm/game-night-clock-bgm.mp3?v=3',
+  day: '/assets/bgm/game-day-bgm.mp3?v=3',
+  vote: '/assets/bgm/game-vote-bgm.mp3?v=3',
   epilogue: '/assets/bgm/hongchen-kezhan.mp3',
+};
+
+/**
+ * The tracks of each movement. A movement with several starts on a random one and crossfades
+ * to the next each time the current one reaches its end.
+ */
+export const GAME_BGM_PLAYLISTS: Record<MatchBgmMovement, readonly GameBgmTrack[]> = {
+  night: ['night', 'night-clock'],
+  day: ['day'],
+  vote: ['vote'],
+  epilogue: ['epilogue'],
 };
 
 /**
@@ -18,10 +31,11 @@ export const GAME_BGM_SOURCES: Record<MatchBgmMovement, string> = {
  * after the body, so any window that is exactly one body long repeats seamlessly, whatever
  * padding the MP3 encoder added. The lengths must match scripts/compose-game-bgm.mjs.
  */
-export const GAME_BGM_LOOP: Partial<Record<MatchBgmMovement, { start: number; end: number }>> = {
-  night: { start: 0.25, end: 80.25 },
-  day: { start: 0.25, end: 72.25 },
-  vote: { start: 0.25, end: 48.25 },
+export const GAME_BGM_LOOP: Partial<Record<GameBgmTrack, { start: number; end: number }>> = {
+  night: { start: 0.25, end: 96.25 },
+  'night-clock': { start: 0.25, end: 64.25 },
+  day: { start: 0.25, end: 48.25 },
+  vote: { start: 0.25, end: 56.25 },
 };
 
 export const resolveMatchBgmMovement = (phase: GamePhase): MatchBgmMovement | null => {
@@ -93,6 +107,7 @@ interface Bus {
 
 interface Voice {
   movement: MatchBgmMovement;
+  track: GameBgmTrack;
   source: AudioBufferSourceNode;
   gain: GainNode;
   level: number;
@@ -100,11 +115,15 @@ interface Voice {
   startedAt: number;
   offset: number;
   fadeInEnd: number;
+  /** Context time at which the track first reaches the end of its loop. */
+  endsAt: number;
 }
 
 export interface GameBgmEngineDeps {
   getContext: () => AudioContext | null;
   loadBuffer: (ctx: AudioContext, src: string) => Promise<AudioBuffer>;
+  /** Picks the first track of a playlist. Defaults to Math.random. */
+  random?: () => number;
 }
 
 /**
@@ -112,16 +131,20 @@ export interface GameBgmEngineDeps {
  *
  * `setMovement` records what should be heard and may be called at any rate. Only the latest
  * request can start a track, so a slow decode never brings back an outdated phase, and at most
- * one track is live while the previous ones fade out on the audio clock.
+ * one track is live while the previous ones fade out on the audio clock. A movement keeps its
+ * place in its playlist and in each track, so the night resumes where it was left.
  */
 export class GameBgmEngine {
   private desired: MatchBgmMovement | null = null;
   private request = 0;
-  private pendingMovement: MatchBgmMovement | null = null;
+  private pendingTrack: GameBgmTrack | null = null;
   private voice: Voice | null = null;
   private bus: Bus | null = null;
   private ctx: AudioContext | null = null;
-  private offsets: Partial<Record<MatchBgmMovement, number>> = {};
+  private offsets: Partial<Record<GameBgmTrack, number>> = {};
+  /** Index of each movement's current track in its playlist. */
+  private turns: Partial<Record<MatchBgmMovement, number>> = {};
+  private rotation: ReturnType<typeof globalThis.setTimeout> | null = null;
   private mix: GameBgmMix = {
     volume: 1, speechDucked: false, overlayActive: false, isPaused: false, urgentVote: false,
   };
@@ -137,7 +160,9 @@ export class GameBgmEngine {
     const ctx = this.deps.getContext();
     if (!ctx) return;
     for (const movement of movements) {
-      void this.deps.loadBuffer(ctx, GAME_BGM_SOURCES[movement]).catch(() => undefined);
+      for (const track of GAME_BGM_PLAYLISTS[movement]) {
+        void this.deps.loadBuffer(ctx, GAME_BGM_SOURCES[track]).catch(() => undefined);
+      }
     }
   }
 
@@ -164,29 +189,13 @@ export class GameBgmEngine {
     const ctx = this.deps.getContext();
     if (!ctx) return;
     if (ctx.state !== 'running') void ctx.resume().catch(() => undefined);
-    if (this.voice?.movement === movement && this.ctx === ctx) {
+    const track = this.trackOf(movement);
+    if (this.voice?.track === track && this.ctx === ctx) {
       this.cancelPending();
       return;
     }
-    if (this.pendingMovement === movement) return;
-
-    this.request += 1;
-    const request = this.request;
-    this.pendingMovement = movement;
-    void this.deps.loadBuffer(ctx, GAME_BGM_SOURCES[movement]).then(
-      buffer => {
-        if (request !== this.request) return;
-        this.pendingMovement = null;
-        // A suspended context holds its clock, so the fade-in begins when playback is allowed.
-        this.startVoice(ctx, movement, buffer);
-      },
-      () => {
-        if (request !== this.request) return;
-        this.pendingMovement = null;
-        // Silence is better than the wrong phase's music. The next sync retries.
-        this.stopVoice(CROSSFADE_SEC);
-      },
-    );
+    if (this.pendingTrack === track) return;
+    this.load(ctx, movement, track);
   }
 
   setMix(mix: GameBgmMix): void {
@@ -211,7 +220,82 @@ export class GameBgmEngine {
 
   private cancelPending(): void {
     this.request += 1;
-    this.pendingMovement = null;
+    this.pendingTrack = null;
+  }
+
+  private trackOf(movement: MatchBgmMovement): GameBgmTrack {
+    const playlist = GAME_BGM_PLAYLISTS[movement];
+    let turn = this.turns[movement];
+    if (turn === undefined) {
+      const random = this.deps.random ?? Math.random;
+      turn = Math.min(playlist.length - 1, Math.floor(random() * playlist.length));
+      this.turns[movement] = turn;
+    }
+    return playlist[turn];
+  }
+
+  private load(ctx: AudioContext, movement: MatchBgmMovement, track: GameBgmTrack): void {
+    this.request += 1;
+    const request = this.request;
+    this.pendingTrack = track;
+    void this.deps.loadBuffer(ctx, GAME_BGM_SOURCES[track]).then(
+      buffer => {
+        if (request !== this.request) return;
+        this.pendingTrack = null;
+        // A suspended context holds its clock, so the fade-in begins when playback is allowed.
+        this.startVoice(ctx, movement, track, buffer);
+      },
+      () => {
+        if (request !== this.request) return;
+        this.pendingTrack = null;
+        const { voice } = this;
+        if (voice && voice.movement === movement && voice.track !== track && this.ctx === ctx) {
+          // The playlist's next track failed: keep the one that plays and retry at its next end.
+          this.turns[movement] = GAME_BGM_PLAYLISTS[movement].indexOf(voice.track);
+          const loop = GAME_BGM_LOOP[voice.track];
+          const length = loop ? loop.end - loop.start : 0;
+          while (length > 0 && voice.endsAt - CROSSFADE_SEC / 2 <= ctx.currentTime) voice.endsAt += length;
+          this.armRotation(voice);
+          return;
+        }
+        // Silence is better than the wrong phase's music. The next sync retries.
+        this.stopVoice(CROSSFADE_SEC);
+      },
+    );
+  }
+
+  /** Crossfade to the playlist's next track so that the fade is centred on the current one's end. */
+  private armRotation(voice: Voice): void {
+    this.clearRotation();
+    if (GAME_BGM_PLAYLISTS[voice.movement].length < 2 || !Number.isFinite(voice.endsAt)) return;
+    const check = () => {
+      this.rotation = null;
+      const { ctx } = this;
+      if (this.voice !== voice || !ctx) return;
+      // Timers drift and stall in background tabs, so measure against the audio clock each time.
+      const wait = voice.endsAt - CROSSFADE_SEC / 2 - ctx.currentTime;
+      if (wait > 0.05) {
+        this.rotation = globalThis.setTimeout(check, wait * 1000);
+        return;
+      }
+      if (this.desired !== voice.movement || this.pendingTrack) {
+        // Another load is under way. Look again shortly in case the phase flips back.
+        this.rotation = globalThis.setTimeout(check, 1000);
+        return;
+      }
+      const playlist = GAME_BGM_PLAYLISTS[voice.movement];
+      const turn = (playlist.indexOf(voice.track) + 1) % playlist.length;
+      this.turns[voice.movement] = turn;
+      // The next track starts from its first bar.
+      delete this.offsets[playlist[turn]];
+      this.load(ctx, voice.movement, playlist[turn]);
+    };
+    check();
+  }
+
+  private clearRotation(): void {
+    if (this.rotation !== null) globalThis.clearTimeout(this.rotation);
+    this.rotation = null;
   }
 
   private ensureBus(ctx: AudioContext): Bus {
@@ -259,7 +343,7 @@ export class GameBgmEngine {
     voice.source.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.25);
   }
 
-  private startVoice(ctx: AudioContext, movement: MatchBgmMovement, buffer: AudioBuffer): void {
+  private startVoice(ctx: AudioContext, movement: MatchBgmMovement, track: GameBgmTrack, buffer: AudioBuffer): void {
     const bus = this.ensureBus(ctx);
     this.stopVoice(CROSSFADE_SEC);
 
@@ -267,7 +351,7 @@ export class GameBgmEngine {
     const gain = ctx.createGain();
     source.buffer = buffer;
     source.loop = true;
-    const loop = GAME_BGM_LOOP[movement];
+    const loop = GAME_BGM_LOOP[track];
     const loops = loop !== undefined && loop.end <= buffer.duration;
     if (loops) {
       source.loopStart = loop.start;
@@ -282,19 +366,22 @@ export class GameBgmEngine {
 
     const first = loops ? loop.start : 0;
     const length = (loops ? loop.end : buffer.duration) - first;
-    const saved = this.offsets[movement] ?? first;
+    const saved = this.offsets[track] ?? first;
     const offset = length > 0 ? first + (((saved - first) % length) + length) % length : 0;
     source.start(now, offset);
-    this.voice = { movement, source, gain, level, startedAt: now, offset, fadeInEnd: now + CROSSFADE_SEC };
+    const endsAt = loops ? now + (loop.end - offset) : Infinity;
+    this.voice = { movement, track, source, gain, level, startedAt: now, offset, fadeInEnd: now + CROSSFADE_SEC, endsAt };
     this.applyUrgency();
+    this.armRotation(this.voice);
   }
 
   private stopVoice(fadeSec: number): void {
     const { voice, ctx } = this;
     if (!voice || !ctx) return;
     this.voice = null;
+    this.clearRotation();
     const now = ctx.currentTime;
-    this.offsets[voice.movement] = voice.offset + Math.max(0, now - voice.startedAt);
+    this.offsets[voice.track] = voice.offset + Math.max(0, now - voice.startedAt);
 
     // Continue from the level the fade-in has reached, so a quick phase flip never jumps.
     const progress = Math.max(0, Math.min(1, 1 - (voice.fadeInEnd - now) / CROSSFADE_SEC));

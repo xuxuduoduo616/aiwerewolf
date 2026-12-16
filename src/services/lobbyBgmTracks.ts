@@ -17,6 +17,18 @@ export const LOBBY_BGM_TRACKS: readonly BgmTrack[] = [
     subtitle: 'Jianghu Instrumental',
     src: '/assets/bgm/hongchen-kezhan.mp3',
   },
+  {
+    id: 'blue-and-white-porcelain',
+    title: 'Blue and White Porcelain',
+    subtitle: 'Jianghu Instrumental',
+    src: '/assets/bgm/qinghua-ci.mp3',
+  },
+  {
+    id: 'chrysanthemum-terrace',
+    title: 'Chrysanthemum Terrace',
+    subtitle: 'Jianghu Instrumental',
+    src: '/assets/bgm/juhua-tai.mp3',
+  },
 ] as const;
 
 export const normalizeTrackIndex = (index: number, count = LOBBY_BGM_TRACKS.length): number => {

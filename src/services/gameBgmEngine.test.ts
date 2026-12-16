@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error The composer is a plain Node script without type declarations.
-import { GAME_MOVEMENTS, LOOP_PAD_SEC } from '../../scripts/compose-game-bgm.mjs';
+import { GAME_TRACKS, LOOP_PAD_SEC } from '../../scripts/compose-game-bgm.mjs';
 import {
   CROSSFADE_SEC,
   GAME_BGM_LOOP,
+  GAME_BGM_PLAYLISTS,
   GAME_BGM_SOURCES,
   GameBgmEngine,
   resolveGameBgmMix,
   type GameBgmMix,
+  type GameBgmTrack,
   type MatchBgmMovement,
 } from './gameBgmEngine';
 
@@ -65,15 +67,17 @@ class FakeContext {
 }
 
 const DURATION: Record<string, number> = {
-  [GAME_BGM_SOURCES.night]: 80.5,
-  [GAME_BGM_SOURCES.day]: 72.5,
-  [GAME_BGM_SOURCES.vote]: 48.5,
+  [GAME_BGM_SOURCES.night]: 96.5,
+  [GAME_BGM_SOURCES['night-clock']]: 64.5,
+  [GAME_BGM_SOURCES.day]: 48.5,
+  [GAME_BGM_SOURCES.vote]: 56.5,
   [GAME_BGM_SOURCES.epilogue]: 260,
 };
 const MIX: GameBgmMix = { volume: 0.8, speechDucked: false, overlayActive: false, isPaused: false, urgentVote: false };
 const flush = async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); };
 
-const setup = () => {
+/** Starts the night on its first track unless a test asks for another. */
+const setup = (random = () => 0) => {
   const ctx = new FakeContext();
   const loads = new Map<string, { resolve: () => void; reject: () => void }>();
   let manual = false;
@@ -84,12 +88,21 @@ const setup = () => {
       loads.set(src, { resolve: () => resolve(buffer), reject: () => reject(new Error('decode')) });
     });
   });
-  const engine = new GameBgmEngine({ getContext: () => ctx as unknown as AudioContext, loadBuffer });
+  const engine = new GameBgmEngine({ getContext: () => ctx as unknown as AudioContext, loadBuffer, random });
   engine.setMix(MIX);
   return { ctx, engine, loadBuffer, loads, holdLoads: () => { manual = true; } };
 };
 
 const playing = (ctx: FakeContext) => ctx.live.map(s => s.buffer!.src);
+const loopLength = (track: GameBgmTrack) => GAME_BGM_LOOP[track]!.end - GAME_BGM_LOOP[track]!.start;
+/** Moves the audio clock and the timers together to `time`. */
+const advanceTo = async (ctx: FakeContext, time: number) => {
+  const ms = Math.max(0, time - ctx.currentTime) * 1000;
+  ctx.currentTime = time;
+  // One spare millisecond absorbs rounding in the timer delays.
+  vi.advanceTimersByTime(ms + 1);
+  await flush();
+};
 
 describe('GameBgmEngine', () => {
   beforeEach(() => { vi.useFakeTimers(); });
@@ -182,7 +195,9 @@ describe('GameBgmEngine', () => {
     ctx.currentTime = 120;
     engine.setMovement('night');
     await flush();
-    expect(ctx.live[0].started!.offset).toBeCloseTo(20.25, 5);
+    // 100 s of night, folded into the loop window.
+    const night = GAME_BGM_LOOP.night!;
+    expect(ctx.live[0].started!.offset).toBeCloseTo(night.start + (100 % (night.end - night.start)), 5);
     engine.setMovement('vote');
     await flush();
     expect(ctx.live[0].started!.offset).toBeCloseTo(0.25, 5);
@@ -247,10 +262,97 @@ describe('GameBgmEngine', () => {
   });
 
   it('loops exactly one composed body, inside the rendered padding', () => {
-    for (const movement of ['night', 'day', 'vote'] as const) {
-      const loop = GAME_BGM_LOOP[movement]!;
-      expect(loop.end - loop.start).toBe(GAME_MOVEMENTS[movement].seconds);
-      expect(loop.end).toBeLessThan(GAME_MOVEMENTS[movement].seconds + LOOP_PAD_SEC);
+    expect(Object.keys(GAME_TRACKS).sort()).toEqual(['day', 'night', 'night-clock', 'vote']);
+    for (const track of Object.keys(GAME_TRACKS) as GameBgmTrack[]) {
+      const loop = GAME_BGM_LOOP[track]!;
+      expect(loop.end - loop.start).toBe(GAME_TRACKS[track].seconds);
+      expect(loop.end).toBeLessThan(GAME_TRACKS[track].seconds + LOOP_PAD_SEC);
     }
+  });
+
+  it('starts the night on a random track and alternates at the end of each', async () => {
+    const { ctx, engine } = setup(() => 0.99);
+    engine.setMovement('night');
+    await flush();
+    expect(playing(ctx)).toEqual([GAME_BGM_SOURCES['night-clock']]);
+
+    // The crossfade is centred on the end of the track.
+    const clockEnds = loopLength('night-clock');
+    await advanceTo(ctx, clockEnds - CROSSFADE_SEC / 2 - 1);
+    expect(playing(ctx)).toEqual([GAME_BGM_SOURCES['night-clock']]);
+    await advanceTo(ctx, clockEnds - CROSSFADE_SEC / 2);
+    expect(playing(ctx)).toEqual([GAME_BGM_SOURCES.night]);
+    expect(ctx.sources[0].stopAt).toBeCloseTo(clockEnds + CROSSFADE_SEC / 2, 1);
+    expect(ctx.sources[1].started).toEqual({ at: clockEnds - CROSSFADE_SEC / 2, offset: GAME_BGM_LOOP.night!.start });
+
+    await advanceTo(ctx, clockEnds + loopLength('night') - CROSSFADE_SEC / 2);
+    expect(playing(ctx)).toEqual([GAME_BGM_SOURCES['night-clock']]);
+    expect(ctx.sources[2].started!.offset).toBe(GAME_BGM_LOOP['night-clock']!.start);
+    expect(GAME_BGM_PLAYLISTS.day).toHaveLength(1);
+  });
+
+  it('picks either night track and resumes the same one after the day', async () => {
+    expect(GAME_BGM_PLAYLISTS.night).toEqual(['night', 'night-clock']);
+    const { ctx, engine } = setup(() => 0);
+    engine.setMovement('night');
+    await flush();
+    await advanceTo(ctx, 30);
+    engine.setMovement('day');
+    await flush();
+    await advanceTo(ctx, 70);
+    // The day loops on its own track and never rotates.
+    expect(playing(ctx)).toEqual([GAME_BGM_SOURCES.day]);
+    engine.setMovement('night');
+    await flush();
+    expect(playing(ctx)).toEqual([GAME_BGM_SOURCES.night]);
+    expect(ctx.live[0].started!.offset).toBeCloseTo(30.25, 5);
+
+    // It still hands over to the other track when it reaches its end.
+    const endsAt = 70 + GAME_BGM_LOOP.night!.end - 30.25;
+    await advanceTo(ctx, endsAt - CROSSFADE_SEC / 2);
+    expect(playing(ctx)).toEqual([GAME_BGM_SOURCES['night-clock']]);
+  });
+
+  it('keeps the current night track when the next one fails to load, and retries at its next end', async () => {
+    const { ctx, engine, loads, holdLoads } = setup(() => 0);
+    engine.setMovement('night');
+    await flush();
+    holdLoads();
+    const first = loopLength('night') - CROSSFADE_SEC / 2;
+    await advanceTo(ctx, first);
+    loads.get(GAME_BGM_SOURCES['night-clock'])!.reject();
+    await flush();
+    expect(playing(ctx)).toEqual([GAME_BGM_SOURCES.night]);
+
+    await advanceTo(ctx, first + loopLength('night') - 1);
+    expect(playing(ctx)).toEqual([GAME_BGM_SOURCES.night]);
+    await advanceTo(ctx, first + loopLength('night'));
+    loads.get(GAME_BGM_SOURCES['night-clock'])!.resolve();
+    await flush();
+    expect(playing(ctx)).toEqual([GAME_BGM_SOURCES['night-clock']]);
+  });
+
+  it('waits for the audio clock while the context is suspended', async () => {
+    const { ctx, engine } = setup(() => 0);
+    ctx.resume.mockImplementation(async () => undefined);
+    ctx.state = 'suspended';
+    engine.setMovement('night');
+    await flush();
+    // Timers run but the suspended clock holds, so the track has not reached its end.
+    vi.advanceTimersByTime(200_000);
+    await flush();
+    expect(playing(ctx)).toEqual([GAME_BGM_SOURCES.night]);
+    expect(ctx.sources).toHaveLength(1);
+  });
+
+  it('stops rotating once muted or disposed', async () => {
+    const { ctx, engine } = setup(() => 0);
+    engine.setMovement('night');
+    await flush();
+    engine.setMovement(null);
+    await advanceTo(ctx, 200);
+    expect(ctx.live).toHaveLength(0);
+    expect(ctx.sources).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

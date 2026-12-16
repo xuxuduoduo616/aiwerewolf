@@ -5,18 +5,28 @@ Deterministic BGM Media Builder for AI Werewolf (Lobby + Adaptive Match Soundtra
 Produces:
 - `public/assets/bgm/hongchen-kezhan.mp3`: Mastered Jay Chou "Red Dust Inn"
   pure piano & strings instrumental for the Lobby playlist (`-16 LUFS`).
-- `public/assets/bgm/game-night-bgm.mp3`: "Night Dread", sparse drones, distant tremolo
-  clusters and movement in the dark (`-21 LUFS`).
-- `public/assets/bgm/game-day-bgm.mp3`: "Cold Suspicion", a restrained low pulse under
-  unresolved strings (`-21 LUFS`).
-- `public/assets/bgm/game-vote-bgm.mp3`: "Exile Countdown", tightening heartbeat and low
-  drums with dead stops (`-19.5 LUFS`).
+- `public/assets/bgm/qinghua-ci.mp3`: Synthesized & mastered "Blue and White Porcelain"
+  pure Grand Piano instrumental with Guzheng & Dizi accents (`-16 LUFS`).
+- `public/assets/bgm/juhua-tai.mp3`: Synthesized & mastered "Chrysanthemum Terrace"
+  pure Grand Piano instrumental with Xiao & Guzheng accents (`-16 LUFS`).
+- `public/assets/bgm/game-night-bgm.mp3`: "Night Dread", a xun over a low pedal, crickets,
+  the watchman's clapper and a music-box lullaby that winds down (`-21 LUFS`).
+- `public/assets/bgm/game-night-clock-bgm.mp3`: "Night Clock", a woodblock clock over an
+  endlessly rising Shepard tone, drums, guzheng tremolo and an urgent piano (`-19.5 LUFS`).
+  The match alternates it with "Night Dread".
+- `public/assets/bgm/game-day-bgm.mp3`: "Cold Suspicion", a piano heartbeat and ostinato under
+  a rising line, a struck chord into silence, with xiao and guzheng accents (`-21 LUFS`).
+- `public/assets/bgm/game-vote-bgm.mp3`: "Exile Countdown", drums, an eighth-note bass and a
+  guzheng riff that the piano takes up in octaves (`-19.5 LUFS`).
 
+The synthesized lobby tracks are composed by `scripts/compose-lobby-bgm.swift` (macOS
+CoreAudio) and mastered with the same `-16 LUFS` / fade profile as Red Dust Inn.
 The match tracks are synthesized and mastered by `scripts/compose-game-bgm.mjs` as periodic
 loops. They are encoded here without fades or loudnorm, because either one would break the
-seam. Use `--game-only` to rebuild just those three. Requires ffmpeg, ffprobe and node.
-After a rebuild, raise `v` in `GAME_BGM_SOURCES` (src/services/gameBgmEngine.ts): assets are
-cached as immutable.
+seam. Use `--game-only` to rebuild just the match tracks, or `--lobby-only` for lobby tracks.
+Requires ffmpeg, ffprobe, node, and (for lobby synthesis) swift.
+After a match rebuild, raise `v` in `GAME_BGM_SOURCES` (src/services/gameBgmEngine.ts):
+assets are cached as immutable.
 """
 from __future__ import annotations
 
@@ -29,11 +39,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MASTER_DIR = ROOT / "scripts" / "assets" / "bgm"
+COMPOSE_LOBBY = ROOT / "scripts" / "compose-lobby-bgm.swift"
 COMPOSE_GAME = ROOT / "scripts" / "compose-game-bgm.mjs"
 OUT_DIR = ROOT / "public" / "assets" / "bgm"
 FFMPEG = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
 FFPROBE = shutil.which("ffprobe") or "/opt/homebrew/bin/ffprobe"
-NODE = shutil.which("node") or "/opt/homebrew/bin/node"
+NODE = shutil.which("node") or "/usr/local/bin/node"
+SWIFT = shutil.which("swift") or "/usr/bin/swift"
 
 
 @dataclass(frozen=True)
@@ -55,8 +67,28 @@ LOBBY_TRACK_SPECS: tuple[BgmSpec, ...] = (
     ),
 )
 
+SYNTH_LOBBY_SPECS: tuple[tuple[str, BgmSpec], ...] = (
+    (
+        "qinghua-ci-raw.wav",
+        BgmSpec(
+            slug="qinghua-ci",
+            title="Blue and White Porcelain (Jianghu Instrumental)",
+            master_stem="qinghua-ci-raw",
+        ),
+    ),
+    (
+        "juhua-tai-raw.wav",
+        BgmSpec(
+            slug="juhua-tai",
+            title="Chrysanthemum Terrace (Jianghu Instrumental)",
+            master_stem="juhua-tai-raw",
+        ),
+    ),
+)
+
 GAME_TRACKS: tuple[tuple[str, str, str], ...] = (
     ("game-night-raw.wav", "game-night-bgm", "Night Dread"),
+    ("game-night-clock-raw.wav", "game-night-clock-bgm", "Night Clock"),
     ("game-day-raw.wav", "game-day-bgm", "Cold Suspicion"),
     ("game-vote-raw.wav", "game-vote-bgm", "Exile Countdown"),
 )
@@ -124,19 +156,29 @@ def master_filters(spec: BgmSpec, in_path: Path) -> str:
 
 def main() -> int:
     only_game = "--game-only" in sys.argv
+    only_lobby = "--lobby-only" in sys.argv
+    only_synth_lobby = "--synth-lobby-only" in sys.argv
     if not only_game:
-        for spec in LOBBY_TRACK_SPECS:
-            master = find_master_file(spec.master_stem)
-            if master is None:
-                raise FileNotFoundError(
-                    f"Missing master audio for {spec.slug} under {MASTER_DIR}/{spec.master_stem}.*"
-                )
-            encode_mp3(master, spec.slug, spec.title, spec.bitrate, master_filters(spec, master))
+        if not only_synth_lobby:
+            for spec in LOBBY_TRACK_SPECS:
+                master = find_master_file(spec.master_stem)
+                if master is None:
+                    raise FileNotFoundError(
+                        f"Missing master audio for {spec.slug} under {MASTER_DIR}/{spec.master_stem}.*"
+                    )
+                encode_mp3(master, spec.slug, spec.title, spec.bitrate, master_filters(spec, master))
 
-    with tempfile.TemporaryDirectory(prefix="aiwerewolf-bgm-") as tmp:
-        subprocess.run([NODE, str(COMPOSE_GAME), tmp], check=True)
-        for raw_name, slug, title in GAME_TRACKS:
-            encode_mp3(Path(tmp) / raw_name, slug, title, bitrate="112k")
+        with tempfile.TemporaryDirectory(prefix="aiwerewolf-lobby-bgm-") as tmp:
+            subprocess.run([SWIFT, str(COMPOSE_LOBBY), tmp], check=True)
+            for raw_name, spec in SYNTH_LOBBY_SPECS:
+                raw_path = Path(tmp) / raw_name
+                encode_mp3(raw_path, spec.slug, spec.title, spec.bitrate, master_filters(spec, raw_path))
+
+    if not only_lobby and not only_synth_lobby:
+        with tempfile.TemporaryDirectory(prefix="aiwerewolf-bgm-") as tmp:
+            subprocess.run([NODE, str(COMPOSE_GAME), tmp], check=True)
+            for raw_name, slug, title in GAME_TRACKS:
+                encode_mp3(Path(tmp) / raw_name, slug, title, bitrate="112k")
     return 0
 
 
