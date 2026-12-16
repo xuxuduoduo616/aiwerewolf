@@ -17,12 +17,13 @@ const PORT = 5173;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 
 // Two independently judgeable suites:
-//  - smoke: four short guest flows (seconds each), safe to rerun;
+//  - smoke: short guest flows (seconds each), safe to rerun;
 //  - deep: the two specs that play a full 9-player match (minutes each) and
 //    therefore must not be retried; a retry would double an already long job.
 // `npx playwright test` still runs every spec exactly once (each file matches
 // exactly one project).
 const SMOKE_SPECS = [
+  '**/intro.spec.ts',
   '**/guest-start.spec.ts',
   '**/onboarding-guide.spec.ts',
   '**/first-day-speech-vote.spec.ts',

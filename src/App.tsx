@@ -15,6 +15,8 @@ import type { UtilityPanelId } from './components/UtilityView';
 import { useMailbox } from './mail/useMailbox';
 import UnavailableNotice from './components/UnavailableNotice';
 import LoginView from './components/LoginView';
+import IntroView from './components/IntroView';
+import { getSessionStore, markIntroSeen, shouldShowIntro } from './intro/introGate';
 import ScreenFallback, { ScreenCurtain } from './components/ScreenFallback';
 import InkWorldBackdrop from './scene/InkWorldBackdrop';
 import { resolveShellSceneId } from './scene/inkSceneConfig';
@@ -97,6 +99,7 @@ export const resolveEquippedSkinName = (
 const App: React.FC = () => {
   const auth = useAuth();
   const [displayLanguage, toggleDisplayLanguage] = useDisplayLanguage();
+  const [isIntroOpen, setIsIntroOpen] = useState(() => shouldShowIntro(getSessionStore()));
   const [activeView, setActiveView] = useState<ShellView>('home');
   const [lobbySubview, setLobbySubview] = useState<LobbySubview>('home');
   const [utilityView, setUtilityView] = useState<'menu' | UtilityPanelId | null>(null);
@@ -151,6 +154,15 @@ const App: React.FC = () => {
     && !auth.isRestoringSession
     && (game.phase === GamePhase.LOBBY || game.phase === GamePhase.LOGIN);
   const lobbyBgm = useLobbyBgm(isLobbyBgmActive);
+
+  const closeIntro = React.useCallback(() => {
+    markIntroSeen(getSessionStore());
+    setIsIntroOpen(false);
+  }, []);
+  // A restored session skips the intro; signing out later goes to the login page.
+  React.useEffect(() => {
+    if (auth.isAuthenticated && isIntroOpen) closeIntro();
+  }, [auth.isAuthenticated, isIntroOpen, closeIntro]);
 
   const applyEconomyRoute = React.useCallback((route: EconomyRoute) => {
     setUtilityView(null);
@@ -304,6 +316,11 @@ const App: React.FC = () => {
   }
 
   if (!auth.isAuthenticated) {
+    if (isIntroOpen) {
+      return (
+        <IntroView language={displayLanguage} onEnter={closeIntro} />
+      );
+    }
     return (
       <>
         <LoginView auth={auth}

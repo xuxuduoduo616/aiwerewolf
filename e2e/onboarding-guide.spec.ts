@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { passIntro } from './helpers/game';
 
 for (const viewport of [
   { width: 1440, height: 900 },
@@ -9,6 +10,7 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
+    await passIntro(page);
     await page.getByRole('button', { name: 'Play as Guest', exact: true }).click();
     const guide = page.locator('.onboarding-spotlight');
     const panel = page.locator('.onboarding-panel');

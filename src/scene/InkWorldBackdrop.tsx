@@ -14,7 +14,7 @@ interface Props {
   className?: string;
 }
 
-const useReducedMotion = (): boolean => {
+export const useReducedMotion = (): boolean => {
   const [reduced, setReduced] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches

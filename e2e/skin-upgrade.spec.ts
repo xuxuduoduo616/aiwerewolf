@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { leaveGameToLobby, skipMatchIntro } from './helpers/game';
+import { leaveGameToLobby, passIntro, skipMatchIntro } from './helpers/game';
 
 const LEGACY_AVATAR_HOST = ['api', ['dice', 'bear'].join(''), 'com'].join('.');
 const LEGACY_PROMPT_LABEL = ['Art', 'prompt', 'metadata'].join(' ');
@@ -240,6 +240,7 @@ async function enterSeededGuestLobby(page: Page, principalId: string, streakDays
     { id: principalId, ledgerData: ledger },
   );
   await page.reload();
+  await passIntro(page);
   const guestButton = page.getByRole('button', { name: 'Play as Guest', exact: true });
   await expect(guestButton).toBeVisible();
   await guestButton.click();

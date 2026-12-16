@@ -36,9 +36,23 @@ export const watchProviderRequests = (page: Page): string[] => {
   return requests;
 };
 
-/** Login page → Guest Trial → Lobby, dismissing the auto-open first-run tour. */
+/**
+ * A new tab opens on the intro page; its one action leads to the login page.
+ * Later loads in the same tab skip the intro, so this waits for either screen.
+ */
+export async function passIntro(page: Page): Promise<void> {
+  const enter = page.getByRole('button', { name: 'Enter the Village', exact: true });
+  const guest = page.getByRole('button', { name: 'Play as Guest', exact: true });
+  await expect(enter.or(guest).first()).toBeVisible();
+  if (!(await enter.isVisible())) return;
+  await enter.click();
+  await expect(guest).toBeVisible();
+}
+
+/** Intro → Login page → Guest Trial → Lobby, dismissing the auto-open first-run tour. */
 export async function enterGuestLobby(page: Page): Promise<void> {
   await page.goto('/');
+  await passIntro(page);
   const guestButton = page.getByRole('button', { name: 'Play as Guest' });
   await expect(guestButton).toBeVisible();
   await guestButton.click();
