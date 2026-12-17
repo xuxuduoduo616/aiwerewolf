@@ -1,0 +1,7 @@
+# Gitignored files Claude Code copies into every worktree it creates
+# (--worktree, isolated subagents). .gitignore syntax; a file is copied only if it
+# is gitignored AND matches here. Secrets are referenced by name, never read.
+# node_modules is symlinked instead (worktree.symlinkDirectories in .claude/settings.json).
+# DESIGN.md is not gitignored, so it reaches worktrees only once committed.
+.env.local
+CLAUDE.md
