@@ -1,8 +1,8 @@
-/* ─── Entry scene: the travel pass (路引) ───────────────────────────────────
-   Beat 2 of the entry ritual, on the live sign-in painting. A vertical sheet
-   of paper in the liubai column (columns 1 to 5) on desktop, a bottom sheet on
-   phones so the swordsman stays in view. Zero-tolerance zone of the style
-   budget: tokens only, transform/opacity motion, durations from tokens. */
+/* ─── Entry scene: the moonlit Xuan-paper sheet (夜行宣笺) ──────────────────
+   Beat 2 of the entry ritual, on the live sign-in painting. A square, framed
+   sheet of sumi-Xuan paper in the left liubai column on desktop, a bottom sheet
+   on phones so the swordsman and moon stay in view. Zero-tolerance zone of the
+   style budget: tokens only, transform/opacity motion, durations from tokens. */
 
 .entry {
   position: fixed;
@@ -25,27 +25,100 @@
 }
 .entry__stage > * { pointer-events: auto; }
 @media (min-width: 1280px) {
-  .entry__stage { padding-inline: var(--space-8); }
+  .entry__stage {
+    padding-inline-start: var(--space-9);
+    padding-inline-end: var(--space-8);
+  }
 }
 
-/* ── The pass ── */
+/* ── The framed Xuan-paper sheet (double-line bookplate + corner ticks) ── */
 .entry-pass.ui-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-5);
-  width: min(100%, 26rem);
-  padding: var(--space-5) var(--space-6);
-  border-color: var(--line-strong);
+  width: min(100%, 25.5rem);
+  padding: var(--space-7) var(--space-6);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-none);
+  background:
+    radial-gradient(120% 75% at 50% 0%, color-mix(in srgb, var(--moon) 8%, transparent), transparent 70%),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--surface-raised) 94%, var(--surface-page)) 0%,
+      color-mix(in srgb, var(--surface-paper) 96%, var(--surface-page)) 100%
+    );
+  box-shadow: 0 var(--space-5) var(--space-7) color-mix(in srgb, var(--surface-page) 68%, transparent);
   animation: entry-pass-in var(--dur-panel) var(--ease-ink) both;
 }
-.entry-pass--account.ui-panel { width: min(100%, 28rem); }
-.entry-pass--quiet.ui-panel { padding-block: var(--space-4); }
+:root[data-village-time='day'] .entry-pass.ui-panel {
+  background: linear-gradient(180deg, var(--surface-raised) 0%, var(--surface-paper) 100%);
+  box-shadow: 0 var(--space-4) var(--space-6) color-mix(in srgb, var(--text-strong) 14%, transparent);
+}
 
+/* Continuous 4-sided inner hairline frame */
+.entry-pass.ui-panel::before {
+  content: '';
+  position: absolute;
+  inset: var(--space-2);
+  border: var(--hairline) solid var(--line-soft);
+  pointer-events: none;
+}
+
+/* Four delicate white-line corner ticks */
+.entry-pass.ui-panel::after {
+  content: '';
+  position: absolute;
+  inset: var(--space-2);
+  background:
+    linear-gradient(var(--line-strong), var(--line-strong)) 0 0 / var(--space-3) var(--hairline) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 0 0 / var(--hairline) var(--space-3) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 100% 0 / var(--space-3) var(--hairline) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 100% 0 / var(--hairline) var(--space-3) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 0 100% / var(--space-3) var(--hairline) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 0 100% / var(--hairline) var(--space-3) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 100% 100% / var(--space-3) var(--hairline) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 100% 100% / var(--hairline) var(--space-3) no-repeat;
+  pointer-events: none;
+}
+
+/* Inner container keeps the 4-sided double-line frame pinned when scrolling. */
+.entry-pass[data-view='pass'].ui-panel,
+.entry-pass[data-view='account'].ui-panel {
+  gap: 0;
+  padding: 0;
+}
+.entry-pass--account.ui-panel {
+  width: min(100%, 26.5rem);
+  max-height: calc(100dvh - var(--space-7) * 2);
+}
+.entry-pass--quiet.ui-panel {
+  padding-block: var(--space-5);
+}
+
+.entry-pass__inner {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-height: 0;
+  padding: var(--space-7) var(--space-6);
+}
+.entry-pass--account .entry-pass__inner {
+  gap: var(--space-3);
+  padding: var(--space-6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ── Compact top bar (account view only) ── */
 .entry-pass__head {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding-bottom: var(--space-3);
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-2);
   border-bottom: var(--hairline) solid var(--line-soft);
   color: var(--text-muted);
 }
@@ -54,60 +127,370 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  align-items: stretch;
+  align-items: center;
   gap: var(--space-5);
+  text-align: center;
   animation: entry-crossfade var(--dur-quick) var(--ease-ink) both;
 }
+.entry-pass__body--account {
+  align-items: stretch;
+  gap: var(--space-3);
+  text-align: start;
+}
 
+/* ── Brand crest & atmospheric motto ── */
 .entry-pass__mark {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-3);
   margin: 0;
-  font-weight: 600;
 }
-.entry-pass__mark--small { gap: var(--space-2); }
+.entry-pass__mark--small {
+  gap: var(--space-2);
+}
 /* Focus lands here after the arrival so screen readers start on the pass;
    it is not a control, so it draws no ring. */
 .entry-pass__mark:focus { outline: none; }
 
-.entry-pass__lead {
+.entry-pass__brand {
+  color: var(--moon);
+  font-family: var(--font-ink-brush);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+  font-weight: 400;
+}
+:root[data-village-time='day'] .entry-pass__brand {
+  color: var(--text-strong);
+}
+.entry-pass__brand--small {
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
+}
+
+.entry-pass__motto {
+  align-self: stretch;
   margin: 0;
   color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-align: start;
   text-wrap: pretty;
 }
 
-/* The seal and the stamp it leaves. */
+/* Fine ink rule below the motto */
+.entry-pass__rule {
+  width: 100%;
+  height: var(--hairline);
+  margin: 0;
+  border: 0;
+  background: var(--line-soft);
+}
+
+/* ── Primary carved cinnabar seal and the guest stamp it leaves ── */
 .entry-pass__seal {
   position: relative;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  overflow: visible;
 }
 .entry-pass__guest { width: 100%; }
-.entry-pass__stamp {
+.entry-pass__seal .entry-pass__stamp.ui-seal {
+  --seal-size: calc(var(--space-9) + var(--space-4));
   position: absolute;
-  top: calc(var(--space-4) * -1);
-  inset-inline-end: calc(var(--space-3) * -1);
-  outline: var(--stroke) solid var(--surface-raised);
-  transform: rotate(-8deg);
-  animation: entry-stamp var(--dur-quick) var(--ease-ink) both;
+  top: 50%;
+  inset-inline-end: var(--space-2);
+  outline: none;
+  border: var(--stroke) solid color-mix(in srgb, var(--action-text) 72%, var(--action));
+  background: color-mix(in srgb, var(--action) 92%, transparent);
+  box-shadow:
+    0 var(--space-2) var(--space-5) color-mix(in srgb, var(--surface-page) 48%, transparent),
+    inset 0 0 0 var(--hairline) color-mix(in srgb, var(--action-press) 68%, transparent);
+  transform: translateY(-50%) rotate(-12deg) scale(1);
+  transform-origin: center;
+  animation: entry-stamp var(--dur-cover) var(--ease-ink) both;
   pointer-events: none;
 }
+.entry-pass__seal .entry-pass__stamp.ui-seal::before {
+  content: '';
+  position: absolute;
+  inset: var(--space-1);
+  border: var(--hairline) solid color-mix(in srgb, var(--action-text) 68%, transparent);
+  border-radius: var(--radius-round);
+  pointer-events: none;
+}
+.entry-pass__seal .entry-pass__stamp.ui-seal::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--space-1) * -1);
+  border: var(--stroke) solid var(--action);
+  border-radius: var(--radius-round);
+  opacity: 0;
+  animation: entry-stamp-ring var(--dur-reveal) var(--ease-ink) both;
+  pointer-events: none;
+}
+.entry-pass__seal:has(.entry-pass__stamp) .entry-pass__guest {
+  transform: translateY(1px);
+  filter: brightness(0.92);
+}
 
-/* A short ink rule between the seal and the quieter way in. */
-.entry-pass__rule {
-  width: var(--space-8);
-  height: var(--hairline);
-  margin: 0;
-  border: 0;
-  background: var(--line-strong);
+/* Keep button text crisp above the carved ::before corner frame. */
+:is(.entry-pass__guest, .entry-pass__signin, .entry-pass__signup) .ui-button__label {
+  position: relative;
 }
-.entry-pass__account.ui-button {
-  align-self: flex-start;
-  padding-inline: 0;
+
+:is(.entry-pass__guest, .entry-account__submit).ui-button--seal:not(:disabled) {
+  position: relative;
+  border-color: color-mix(in srgb, var(--action-text) 42%, var(--action));
+  box-shadow: inset 0 0 0 var(--hairline) color-mix(in srgb, var(--action-text) 28%, transparent);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  letter-spacing: 0;
 }
+:is(.entry-pass__guest, .entry-account__submit).ui-button--seal:not(:disabled)::before {
+  content: '';
+  position: absolute;
+  inset: var(--space-1);
+  background:
+    linear-gradient(var(--action-text), var(--action-text)) 0 0 / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 0 0 / var(--hairline) var(--space-2) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 100% 0 / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 100% 0 / var(--hairline) var(--space-2) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 0 100% / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 0 100% / var(--hairline) var(--space-2) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 100% 100% / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 100% 100% / var(--hairline) var(--space-2) no-repeat;
+  opacity: 0.62;
+  transition: opacity var(--dur-quick) var(--ease-ink);
+  pointer-events: none;
+}
+:is(.entry-pass__guest, .entry-account__submit).ui-button--seal:not(:disabled):active {
+  border-color: var(--action-press);
+  background: var(--action-press);
+  transform: translateY(1px);
+}
+:is(.entry-pass__guest, .entry-account__submit).ui-button--seal:not(:disabled):active::before {
+  opacity: 0.38;
+}
+:is(.entry-pass__guest, .entry-account__submit).ui-button--seal:not(:disabled):focus-visible {
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 var(--hairline) color-mix(in srgb, var(--focus) 55%, transparent);
+}
+:is(.entry-pass__guest, .entry-account__submit).ui-button--seal:not(:disabled):focus-visible::before {
+  background:
+    linear-gradient(var(--focus), var(--focus)) 0 0 / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 0 0 / var(--hairline) var(--space-2) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 100% 0 / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 100% 0 / var(--hairline) var(--space-2) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 0 100% / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 0 100% / var(--hairline) var(--space-2) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 100% 100% / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 100% 100% / var(--hairline) var(--space-2) no-repeat;
+  opacity: 0.92;
+}
+@media (hover: hover) {
+  :is(.entry-pass__guest, .entry-account__submit).ui-button--seal:not(:disabled):hover {
+    border-color: var(--focus);
+    box-shadow: inset 0 0 0 var(--hairline) color-mix(in srgb, var(--focus) 55%, transparent);
+  }
+  :is(.entry-pass__guest, .entry-account__submit).ui-button--seal:not(:disabled):hover::before {
+    background:
+      linear-gradient(var(--focus), var(--focus)) 0 0 / var(--space-2) var(--hairline) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 0 0 / var(--hairline) var(--space-2) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 100% 0 / var(--space-2) var(--hairline) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 100% 0 / var(--hairline) var(--space-2) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 0 100% / var(--space-2) var(--hairline) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 0 100% / var(--hairline) var(--space-2) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 100% 100% / var(--space-2) var(--hairline) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 100% 100% / var(--hairline) var(--space-2) no-repeat;
+    opacity: 0.92;
+  }
+}
+
+/* Option B hero seal treatment for Play as Guest only. */
+.entry-pass__guest.ui-button--seal:not(:disabled) {
+  min-height: calc(var(--space-7) + var(--space-3));
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+  font-weight: 600;
+  letter-spacing: 0;
+  border-color: color-mix(in srgb, var(--action-text) 48%, var(--action));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--action-text) 8%, var(--action)) 0%,
+    var(--action) 42%,
+    color-mix(in srgb, var(--action-press) 88%, var(--action)) 100%
+  );
+  box-shadow:
+    inset 0 0 0 var(--hairline) color-mix(in srgb, var(--action-text) 34%, transparent),
+    0 var(--space-1) var(--space-4) color-mix(in srgb, var(--surface-page) 46%, transparent);
+}
+:root[data-village-time='day'] .entry-pass__guest.ui-button--seal:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 var(--hairline) color-mix(in srgb, var(--action-text) 34%, transparent),
+    0 var(--space-1) var(--space-4) color-mix(in srgb, var(--text-strong) 22%, transparent);
+}
+.entry-pass__guest.ui-button--seal:not(:disabled)::before {
+  background:
+    linear-gradient(var(--action-text), var(--action-text)) 0 0 / var(--space-3) var(--hairline) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 0 0 / var(--hairline) var(--space-3) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 100% 0 / var(--space-3) var(--hairline) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 100% 0 / var(--hairline) var(--space-3) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 0 100% / var(--space-3) var(--hairline) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 0 100% / var(--hairline) var(--space-3) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 100% 100% / var(--space-3) var(--hairline) no-repeat,
+    linear-gradient(var(--action-text), var(--action-text)) 100% 100% / var(--hairline) var(--space-3) no-repeat;
+  opacity: 0.72;
+}
+.entry-pass__guest.ui-button--seal:not(:disabled):active {
+  border-color: var(--action-press);
+  background: var(--action-press);
+  box-shadow: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--moon) 22%, var(--action-press));
+  transform: translateY(1px);
+}
+.entry-pass__guest.ui-button--seal:not(:disabled):active::before {
+  opacity: 0.38;
+}
+.entry-pass__guest.ui-button--seal:not(:disabled):focus-visible {
+  border-color: var(--focus);
+  box-shadow:
+    inset 0 0 0 var(--hairline) color-mix(in srgb, var(--focus) 55%, transparent),
+    0 var(--space-1) var(--space-4) color-mix(in srgb, var(--surface-page) 46%, transparent);
+}
+:root[data-village-time='day'] .entry-pass__guest.ui-button--seal:not(:disabled):focus-visible {
+  box-shadow:
+    inset 0 0 0 var(--hairline) color-mix(in srgb, var(--focus) 55%, transparent),
+    0 var(--space-1) var(--space-4) color-mix(in srgb, var(--text-strong) 22%, transparent);
+}
+.entry-pass__guest.ui-button--seal:not(:disabled):focus-visible::before {
+  background:
+    linear-gradient(var(--focus), var(--focus)) 0 0 / var(--space-3) var(--hairline) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 0 0 / var(--hairline) var(--space-3) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 100% 0 / var(--space-3) var(--hairline) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 100% 0 / var(--hairline) var(--space-3) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 0 100% / var(--space-3) var(--hairline) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 0 100% / var(--hairline) var(--space-3) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 100% 100% / var(--space-3) var(--hairline) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 100% 100% / var(--hairline) var(--space-3) no-repeat;
+  opacity: 0.96;
+}
+@media (hover: hover) {
+  .entry-pass__guest.ui-button--seal:not(:disabled):hover {
+    border-color: var(--focus);
+    box-shadow:
+      inset 0 0 0 var(--hairline) color-mix(in srgb, var(--focus) 55%, transparent),
+      0 var(--space-1) var(--space-4) color-mix(in srgb, var(--surface-page) 46%, transparent);
+  }
+  :root[data-village-time='day'] .entry-pass__guest.ui-button--seal:not(:disabled):hover {
+    box-shadow:
+      inset 0 0 0 var(--hairline) color-mix(in srgb, var(--focus) 55%, transparent),
+      0 var(--space-1) var(--space-4) color-mix(in srgb, var(--text-strong) 22%, transparent);
+  }
+  .entry-pass__guest.ui-button--seal:not(:disabled):hover::before {
+    background:
+      linear-gradient(var(--focus), var(--focus)) 0 0 / var(--space-3) var(--hairline) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 0 0 / var(--hairline) var(--space-3) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 100% 0 / var(--space-3) var(--hairline) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 100% 0 / var(--hairline) var(--space-3) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 0 100% / var(--space-3) var(--hairline) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 0 100% / var(--hairline) var(--space-3) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 100% 100% / var(--space-3) var(--hairline) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 100% 100% / var(--hairline) var(--space-3) no-repeat;
+    opacity: 0.96;
+  }
+}
+
+/* ── Secondary account row ── */
+.entry-pass__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  margin-top: var(--space-2);
+}
+.entry-pass__signup-prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+}
+:is(.entry-pass__signin, .entry-pass__signup).ui-button--ink {
+  padding-inline: var(--space-4);
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--text-strong);
+}
+:is(.entry-pass__signin, .entry-pass__signup).ui-button--ink:not(:disabled) {
+  position: relative;
+  border-color: color-mix(in srgb, var(--line-strong) 78%, transparent);
+  box-shadow: inset 0 0 0 var(--hairline) color-mix(in srgb, var(--line-soft) 95%, transparent);
+}
+:is(.entry-pass__signin, .entry-pass__signup).ui-button--ink:not(:disabled)::before {
+  content: '';
+  position: absolute;
+  inset: var(--space-1);
+  background:
+    linear-gradient(var(--line-strong), var(--line-strong)) 0 0 / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 0 0 / var(--hairline) var(--space-2) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 100% 0 / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 100% 0 / var(--hairline) var(--space-2) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 0 100% / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 0 100% / var(--hairline) var(--space-2) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 100% 100% / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 100% 100% / var(--hairline) var(--space-2) no-repeat;
+  opacity: 0.72;
+  transition: opacity var(--dur-quick) var(--ease-ink);
+  pointer-events: none;
+}
+:is(.entry-pass__signin, .entry-pass__signup).ui-button--ink:not(:disabled):active {
+  background: var(--line-soft);
+  transform: translateY(1px);
+}
+:is(.entry-pass__signin, .entry-pass__signup).ui-button--ink:not(:disabled):active::before {
+  opacity: 0.38;
+}
+:is(.entry-pass__signin, .entry-pass__signup).ui-button--ink:not(:disabled):focus-visible {
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
+}
+:is(.entry-pass__signin, .entry-pass__signup).ui-button--ink:not(:disabled):focus-visible::before {
+  background:
+    linear-gradient(var(--focus), var(--focus)) 0 0 / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 0 0 / var(--hairline) var(--space-2) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 100% 0 / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 100% 0 / var(--hairline) var(--space-2) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 0 100% / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 0 100% / var(--hairline) var(--space-2) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 100% 100% / var(--space-2) var(--hairline) no-repeat,
+    linear-gradient(var(--focus), var(--focus)) 100% 100% / var(--hairline) var(--space-2) no-repeat;
+  opacity: 0.96;
+}
+@media (hover: hover) {
+  :is(.entry-pass__signin, .entry-pass__signup).ui-button--ink:hover:not(:disabled) {
+    border-color: var(--focus);
+    background: color-mix(in srgb, var(--surface-raised) 55%, transparent);
+  }
+  :is(.entry-pass__signin, .entry-pass__signup).ui-button--ink:hover:not(:disabled)::before {
+    background:
+      linear-gradient(var(--focus), var(--focus)) 0 0 / var(--space-2) var(--hairline) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 0 0 / var(--hairline) var(--space-2) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 100% 0 / var(--space-2) var(--hairline) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 100% 0 / var(--hairline) var(--space-2) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 0 100% / var(--space-2) var(--hairline) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 0 100% / var(--hairline) var(--space-2) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 100% 100% / var(--space-2) var(--hairline) no-repeat,
+      linear-gradient(var(--focus), var(--focus)) 100% 100% / var(--hairline) var(--space-2) no-repeat;
+    opacity: 0.96;
+  }
+}
+
 .entry-pass__back.ui-button {
-  margin-inline-start: auto;
   padding-inline: 0;
 }
 
@@ -116,7 +499,11 @@
   padding-top: var(--space-3);
   border-top: var(--hairline) solid var(--line-soft);
   color: var(--text-muted);
+  text-align: start;
   text-wrap: pretty;
+}
+.entry-pass--account .entry-pass__foot {
+  padding-top: var(--space-2);
 }
 
 .entry-pass__restoring {
@@ -131,9 +518,11 @@
 .entry-error {
   display: flex;
   align-items: flex-start;
+  justify-content: center;
   gap: var(--space-2);
   margin: 0;
   color: var(--danger);
+  text-align: start;
   text-wrap: pretty;
 }
 .entry-error__glyph {
@@ -149,37 +538,51 @@
   line-height: 1;
 }
 
-/* ── The account side of the pass ── */
+/* ── The account side of the sheet ── */
+.entry-account__tabs .ui-tabs__list {
+  justify-content: center;
+  gap: 0 var(--space-6);
+}
 .entry-account__tabs .ui-tabs__panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
-  padding-top: var(--space-5);
+  gap: var(--space-3);
+  padding-top: var(--space-4);
 }
 .entry-account__title {
   margin: 0;
+  text-align: center;
 }
 .entry-account__title:focus { outline: none; }
 .entry-account__title:focus-visible {
   outline: var(--stroke) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
-.entry-account__desc,
+.entry-account__method.ui-segmented {
+  align-self: center;
+  width: max-content;
+  max-width: 100%;
+}
+.entry-account__method .ui-segmented__option {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 .entry-account__footer,
 .entry-account__wait {
   margin: 0;
   color: var(--text-muted);
+  text-align: center;
   text-wrap: pretty;
 }
 .entry-account__form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 .entry-fields {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -210,7 +613,7 @@
   width: 100%;
   min-height: var(--hit-min);
   margin: 0;
-  padding: var(--space-2) 0;
+  padding: var(--space-1) 0;
   border: 0;
   border-bottom: var(--hairline) solid var(--line-strong);
   border-radius: var(--radius-none);
@@ -231,19 +634,24 @@
 .entry-input[aria-invalid='true']:focus { box-shadow: inset 0 calc(var(--hairline) * -1) 0 var(--danger); }
 .entry-input:disabled { color: var(--text-muted); }
 
-.entry-account__turnstile { min-width: 0; }
+.entry-account__turnstile {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
 .turnstile-slot { min-height: calc(var(--space-8) + var(--hairline)); }
 .entry-account__submit { width: 100%; }
 .entry-account__secondary {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-3);
 }
 .entry-account__code.ui-button {
-  align-self: flex-start;
+  align-self: center;
   padding-inline: 0;
   font-weight: 400;
-  text-align: start;
+  text-align: center;
 }
 
 /* ── Motion: paper slides in over a still scene; changes in place crossfade ── */
@@ -260,27 +668,65 @@
   to { opacity: 1; }
 }
 @keyframes entry-stamp {
-  from { opacity: 0; transform: rotate(-8deg) scale(1.08); }
-  to { opacity: 1; transform: rotate(-8deg) scale(1); }
+  0% { opacity: 0; transform: translateY(calc(-50% - var(--space-7))) rotate(-20deg) scale(1.75); }
+  38% { opacity: 1; transform: translateY(calc(-50% + var(--space-1) * 0.5)) rotate(-12deg) scale(0.94); }
+  62% { opacity: 1; transform: translateY(-50%) rotate(-12deg) scale(1.01); }
+  100% { opacity: 0.96; transform: translateY(-50%) rotate(-12deg) scale(1); }
+}
+@keyframes entry-stamp-ring {
+  0%, 30% { opacity: 0; transform: scale(0.85); }
+  42% { opacity: 0.55; transform: scale(0.98); }
+  100% { opacity: 0; transform: scale(1.28); }
 }
 
-/* ── Phones: a bottom sheet under the swordsman ── */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .entry-pass__seal .entry-pass__stamp.ui-seal {
+    opacity: 0.96;
+    transform: translateY(-50%) rotate(-12deg) scale(1);
+    animation: none;
+  }
+  html:not([data-motion='full']) .entry-pass__seal .entry-pass__stamp.ui-seal::after {
+    display: none;
+  }
+}
+html[data-motion='reduced'] .entry-pass__seal .entry-pass__stamp.ui-seal {
+  opacity: 0.96;
+  transform: translateY(-50%) rotate(-12deg) scale(1);
+  animation: none;
+}
+html[data-motion='reduced'] .entry-pass__seal .entry-pass__stamp.ui-seal::after {
+  display: none;
+}
+
+/* ── Phones: a framed bottom sheet under the swordsman and moon ── */
 @media (max-width: 640px) {
   .entry__stage {
     align-items: flex-end;
-    padding: 0;
+    padding: var(--space-3) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
   }
   .entry-pass.ui-panel,
-  .entry-pass--account.ui-panel {
+  .entry-pass[data-view='pass'].ui-panel,
+  .entry-pass[data-view='account'].ui-panel {
     width: 100%;
-    padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom));
-    border-inline: 0;
-    border-bottom: 0;
+    max-height: calc(100dvh - var(--space-5));
     animation-name: entry-pass-rise;
   }
+  .entry-pass--quiet.ui-panel {
+    padding: var(--space-5);
+  }
+  .entry-pass[data-view='pass'] .entry-pass__inner,
+  .entry-pass[data-view='account'] .entry-pass__inner {
+    padding: var(--space-6) var(--space-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
   .entry-pass__body { gap: var(--space-4); }
-  .entry-pass__rule { display: none; }
-  /* Keep the sheet short so the swordsman stays in view above it. */
-  .entry-pass__mark .t-h2 { font-size: var(--fs-h3); line-height: var(--lh-h3); }
-  .entry-pass__lead.t-lead { font-size: var(--fs-body); line-height: var(--lh-body); }
+  .entry-pass__actions { margin-top: var(--space-1); }
+  :is(.entry-pass__signin, .entry-pass__signup).ui-button--ink { padding-inline: var(--space-3); }
+  .entry-pass__seal .entry-pass__stamp.ui-seal {
+    --seal-size: var(--space-9);
+    inset-inline-end: var(--space-1);
+  }
+  /* Keep the sheet compact so the swordsman stays in view above it. */
+  .entry-pass__brand { font-size: var(--fs-h3); line-height: var(--lh-h3); }
 }

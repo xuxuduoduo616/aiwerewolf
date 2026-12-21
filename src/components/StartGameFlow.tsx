@@ -18,6 +18,7 @@ import { TERRACE_BOARDS, TerraceBoardChoice, getTerraceBoard } from './village/T
 import { useEscapeKey } from './village/useEscapeKey';
 import { GUIDED_NIGHT_LABEL, GUIDED_NIGHT_LINE, readGuidedNight, writeGuidedNight } from './village/guidedNight';
 import '../styles/village/terrace.css';
+import '../styles/village/start-game.css';
 
 export type { GameSetup } from '../lobbyFeatures';
 

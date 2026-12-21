@@ -18,9 +18,9 @@ const element = (matches: Record<string, string | null>) => ({
 });
 
 describe('guest stamp hold', () => {
-  it('holds the entry scene for --dur-panel, and not at all under reduced motion', () => {
-    expect(GUEST_STAMP_HOLD_MS).toBe(280);
-    expect(guestHoldMs(true)).toBe(280);
+  it('holds the entry scene so the seal slam lands and rests, and not at all under reduced motion', () => {
+    expect(GUEST_STAMP_HOLD_MS).toBe(1050);
+    expect(guestHoldMs(true)).toBe(1050);
     expect(guestHoldMs(false)).toBe(0);
   });
 });

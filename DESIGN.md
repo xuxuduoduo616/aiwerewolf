@@ -42,23 +42,28 @@ Three values only: `--radius-none` 0 (paper, panels, scroll mounts, plaques),
 `--radius-cut` 2px (buttons, inputs, tags, square seals), `--radius-round` 50%
 (round seals, avatars). No 6/8/12/16px cards, no pills.
 
+*Standalone arrival exception:* the restored live-site intro page
+(`src/components/IntroView.tsx`, `src/styles/intro.css`) keeps its pill button
+radius via `--radius-intro-pill` (999px).
+
 ## 4. Type
 | Token | Family | Use |
 |---|---|---|
 | `--font-display` | Cormorant Garamond 500/600, then Noto Serif SC, Songti SC | titles at 22px and up only |
 | `--font-ui` | Source Serif 4 (optical sizes, 400/600), then Noto Serif SC, Songti SC | body, controls, labels, Chinese running text |
 | `--font-glyph` | Ma Shan Zheng, then STKaiti, Kaiti SC | one or two CJK characters: seals, place marks |
-| `--font-ink-brush` | Eagle Lake, then Fondamento, Georgia | live-site heading face: intro “Enter the Village”, village homepage text, “Night falls. Close your eyes.” |
+| `--font-ink-brush` | Eagle Lake, then Fondamento, Georgia | live-site heading face: village homepage text, “Night falls. Close your eyes.” |
+| `Cinzel` (arrival exception) | Cinzel 400/700, then Fondamento, Georgia | restored live-site arrival wordmark and intro chrome (`--intro-font-display`, `--intro-font-title`, `WORDMARK_FONT`) |
 
 Loaded once in `index.html` from Google Fonts with `display=swap`. Don't add
 families beyond this table. Legacy roles:
 `--font-ink-ui` → ui,
 Tailwind `font-cinzel` → display, `font-sans` → ui. Canvas can't read CSS
-variables, so canvases name the families directly: the intro wordmark and the
-share card (`src/services/shareCardImage.ts`, which waits for
-`document.fonts.load` before drawing) use Cormorant Garamond for titles and
-Source Serif 4 for text, and `INK_PALETTES` in `src/intro/introInkEngine.ts`
-mirror `--moon` and `--text-strong`; change them with the tokens.
+variables, so canvases name the families directly: the restored live-site
+intro wordmark (`src/intro/introWordmark.ts`) uses Cinzel (with Fondamento
+and Georgia fallbacks), and the share card (`src/services/shareCardImage.ts`,
+which waits for `document.fonts.load` before drawing) uses Cormorant Garamond
+for titles and Source Serif 4 for text.
 
 Seven steps, all rem so the text-size setting scales them:
 | Step | Size / line-height | Family, weight | Class |
@@ -116,6 +121,12 @@ Semantics:
 - Legacy tokens (`--page-*`, `--ink-*`, `--day-*`, `--tw-*`, `--shadow-*`,
   `--motion-*`) keep working, unchanged, until their screens are rebuilt. New
   code uses only the tokens above.
+- *Standalone arrival exception:* the restored live-site arrival page
+  (`src/styles/intro.css`) reads dedicated `--intro-*`, `--fs-intro-*`,
+  `--radius-intro-pill`, and `--z-intro-*` tokens in `src/styles/tokens.css` so
+  its moonlit ink-wash palette, gradients, grain SVG, typography, pill CTA, and
+  internal stacking steps (`2/3/4/6`) match commit `50f95f4` verbatim while
+  keeping zero raw literals outside `tokens.css`.
 
 ## 6. The value ladder (墨分五色) and contours
 - Five values: 焦 scorched (foreground line, body text) → 浓 thick (interactive

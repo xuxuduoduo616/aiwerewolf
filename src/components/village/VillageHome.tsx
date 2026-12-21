@@ -11,6 +11,7 @@ import VillageAnchors from './VillageAnchors';
 import VillageParallax from './VillageParallax';
 import type { VillagePlaceId } from './villageGeometry';
 import '../../styles/village/village.css';
+import '../../styles/village/start-game.css';
 
 export interface VillageIdentity {
   name: string;
@@ -99,15 +100,6 @@ const VillageHome: React.FC<VillageHomeProps> = ({
       <div className="village-column">
         <div className="village-column__lead">
           <h1 id="village-home-title" className="village-title t-h1">{VILLAGE_TITLE}</h1>
-          <Button
-            variant="seal"
-            size="lg"
-            className="village-start"
-            onClick={onStartGame}
-            data-tour-target="start-game"
-          >
-            Start Game
-          </Button>
         </div>
 
         <nav className="village-places" aria-label="Village places">
@@ -126,6 +118,16 @@ const VillageHome: React.FC<VillageHomeProps> = ({
             ))}
           </ul>
         </nav>
+
+        <Button
+          variant="seal"
+          size="lg"
+          className="village-start"
+          onClick={onStartGame}
+          data-tour-target="start-game"
+        >
+          Start Game
+        </Button>
 
         <div className="village-identity">
           <button

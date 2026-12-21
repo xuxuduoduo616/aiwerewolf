@@ -194,18 +194,65 @@
 }
 /* Paper only behind the liubai column (DESIGN.md §6: never bleach the painting).
    The right side, where the village is, stays exactly as painted. */
-:root[data-village-time='day'] .ink-world:is([data-ink-scene='sign-in'], [data-ink-scene='lobby']) .ink-world-scrim {
+:root[data-village-time='day'] .ink-world[data-ink-scene='sign-in'] .ink-world-scrim {
   background: linear-gradient(90deg,
     color-mix(in srgb, var(--surface-paper) 84%, transparent) 0%,
     color-mix(in srgb, var(--surface-paper) 70%, transparent) 30%,
     color-mix(in srgb, var(--surface-paper) 24%, transparent) 44%,
     transparent 56%);
 }
+/* Day Lobby: localized feathered Xuan cushions behind the wordmark, text
+   column, and bottom-left identity/lodging corner so dark ink text stays crisp
+   while outer pine/bamboo tips, karst peaks, and village brushwork stay clear. */
+:root[data-village-time='day'] .ink-world[data-ink-scene='lobby'] .ink-world-scrim {
+  background:
+    radial-gradient(
+      ellipse 22% 14% at 10% 5%,
+      color-mix(in srgb, var(--surface-paper) 82%, transparent) 0%,
+      color-mix(in srgb, var(--surface-paper) 54%, transparent) 55%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 28% 36% at 11% 84%,
+      color-mix(in srgb, var(--surface-paper) 78%, transparent) 0%,
+      color-mix(in srgb, var(--surface-paper) 46%, transparent) 58%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 38% 54% at 17% 50%,
+      color-mix(in srgb, var(--surface-paper) 58%, transparent) 0%,
+      color-mix(in srgb, var(--surface-paper) 28%, transparent) 62%,
+      transparent 100%
+    );
+}
+:root[data-village-time='day'] .ink-world[data-ink-scene='lobby'] :is(.ink-world-still, .ink-world-webgl) {
+  filter: contrast(1.18) brightness(0.95) saturate(1.1);
+}
+:root[data-village-time='day'] .ink-world[data-ink-scene='lobby'] .ink-world-mist--far { opacity: 0.035; }
+:root[data-village-time='day'] .ink-world[data-ink-scene='lobby'] .ink-world-mist--near { opacity: 0.025; }
+:root[data-village-time='day'] .ink-world[data-ink-scene='lobby'] .ink-world-layer {
+  z-index: var(--z-scene-fg);
+}
+/* Keep the top-left pine behind the Day Xuan cushion so dark HUD text stays legible,
+   while the top-right bamboo stays crisp above the scrim. */
+:root[data-village-time='day'] .ink-world[data-ink-scene='lobby'] .ink-world-layer.ink-world-layer--pine {
+  opacity: 0.22;
+  z-index: var(--z-scene);
+}
+:root[data-village-time='day'] .ink-world[data-ink-scene='lobby'] .ink-world-layer.ink-world-layer--bamboo {
+  opacity: 0.92;
+  z-index: var(--z-scene-fg);
+}
+:root[data-village-time='day'] .wol-shell:has(.village-home) .vhud-brand__name {
+  text-shadow:
+    0 0 var(--space-2) var(--surface-paper),
+    0 0 var(--space-4) var(--surface-paper);
+}
 @media (max-width: 767px) {
   /* Phones: the village sits above a paper sheet, so only the HUD row needs a wash.
      Sign-in (lane L2) keeps its full-height wash until its own screen is rebuilt. */
   :root[data-village-time='day'] .ink-world[data-ink-scene='lobby'] .ink-world-scrim {
-    background: linear-gradient(180deg, color-mix(in srgb, var(--surface-paper) 64%, transparent) 0%, transparent 22%);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface-paper) 44%, transparent) 0%, transparent 18%);
   }
   :root[data-village-time='day'] .ink-world[data-ink-scene='sign-in'] .ink-world-scrim {
     background: linear-gradient(180deg,

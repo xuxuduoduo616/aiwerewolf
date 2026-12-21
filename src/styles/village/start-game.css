@@ -1,0 +1,156 @@
+/* ─── Start Game cinnabar seal (DESIGN.md §1, §3, §5, §7) ──────────────────
+   Shared by VillageHome and Star Terrace (StartGameFlow). Tokens only
+   (zero-tolerance zone). Pure CSS carved cinnabar seal frame with 4-corner
+   white-line marks — zero images, zero extra download or memory cost. */
+
+.village-home .village-start.ui-button,
+.village-home .village-start .ui-button__label,
+.terrace .terrace__start.ui-button,
+.terrace .terrace__start .ui-button__label {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.village-start .ui-button__label,
+.terrace__start .ui-button__label {
+  position: relative;
+}
+
+.village-start.ui-button--seal:not(:disabled),
+.terrace__start.ui-button--seal:not(:disabled) {
+  --seal-corner-len: var(--space-3);
+  border-color: color-mix(in srgb, var(--action-text) 48%, var(--action));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--action-text) 9%, var(--action)) 0%,
+    var(--action) 40%,
+    color-mix(in srgb, var(--action-press) 86%, var(--action)) 100%
+  );
+  box-shadow:
+    inset 0 0 0 var(--hairline) color-mix(in srgb, var(--action-text) 34%, transparent),
+    0 var(--space-1) var(--space-4) color-mix(in srgb, var(--surface-page) 48%, transparent);
+  touch-action: manipulation;
+}
+
+/* Grand Lobby cinnabar seal (Option B+): commands the left column below the 3 places. */
+.village-home .village-start.ui-button--seal:not(:disabled),
+.village-home .village-start .ui-button__label {
+  font-family: var(--font-ui);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.village-home .village-start.ui-button--seal:not(:disabled) {
+  --seal-corner-len: var(--space-4);
+  width: 100%;
+  max-width: 26rem;
+  min-height: var(--space-8);
+  padding: var(--space-3) var(--space-6);
+  border-color: color-mix(in srgb, var(--action-text) 52%, var(--action));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--action-text) 10%, var(--action)) 0%,
+    var(--action) 40%,
+    color-mix(in srgb, var(--action-press) 86%, var(--action)) 100%
+  );
+  box-shadow:
+    inset 0 0 0 var(--hairline) color-mix(in srgb, var(--action-text) 38%, transparent),
+    0 var(--space-2) var(--space-5) color-mix(in srgb, var(--surface-page) 56%, transparent),
+    0 0 var(--space-5) color-mix(in srgb, var(--action) 28%, transparent);
+}
+:root[data-village-time='day'] .village-home .village-start.ui-button--seal:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 var(--hairline) color-mix(in srgb, var(--action-text) 38%, transparent),
+    0 var(--space-2) var(--space-5) color-mix(in srgb, var(--text-strong) 26%, transparent);
+}
+:root[data-village-time='day'] .terrace .terrace__start.ui-button--seal:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 var(--hairline) color-mix(in srgb, var(--action-text) 34%, transparent),
+    0 var(--space-1) var(--space-4) color-mix(in srgb, var(--text-strong) 22%, transparent);
+}
+
+.village-start.ui-button--seal:not(:disabled)::before,
+.terrace__start.ui-button--seal:not(:disabled)::before {
+  --seal-corner: var(--action-text);
+  content: '';
+  position: absolute;
+  inset: var(--space-1);
+  border-radius: var(--radius-cut);
+  pointer-events: none;
+  opacity: 0.72;
+  transition: opacity var(--dur-quick) var(--ease-ink);
+  background:
+    linear-gradient(var(--seal-corner), var(--seal-corner)) top left / var(--seal-corner-len) var(--hairline) no-repeat,
+    linear-gradient(var(--seal-corner), var(--seal-corner)) top left / var(--hairline) var(--seal-corner-len) no-repeat,
+    linear-gradient(var(--seal-corner), var(--seal-corner)) top right / var(--seal-corner-len) var(--hairline) no-repeat,
+    linear-gradient(var(--seal-corner), var(--seal-corner)) top right / var(--hairline) var(--seal-corner-len) no-repeat,
+    linear-gradient(var(--seal-corner), var(--seal-corner)) bottom left / var(--seal-corner-len) var(--hairline) no-repeat,
+    linear-gradient(var(--seal-corner), var(--seal-corner)) bottom left / var(--hairline) var(--seal-corner-len) no-repeat,
+    linear-gradient(var(--seal-corner), var(--seal-corner)) bottom right / var(--seal-corner-len) var(--hairline) no-repeat,
+    linear-gradient(var(--seal-corner), var(--seal-corner)) bottom right / var(--hairline) var(--seal-corner-len) no-repeat;
+}
+.village-home .village-start.ui-button--seal:not(:disabled)::before {
+  opacity: 0.78;
+}
+
+@media (hover: hover) {
+  .village-start.ui-button--seal:hover:not(:disabled),
+  .terrace__start.ui-button--seal:hover:not(:disabled) {
+    border-color: var(--focus);
+    box-shadow:
+      inset 0 0 0 var(--hairline) color-mix(in srgb, var(--focus) 58%, var(--action-text)),
+      0 var(--space-2) var(--space-5) color-mix(in srgb, var(--surface-page) 56%, transparent),
+      0 0 var(--space-5) color-mix(in srgb, var(--action) 28%, transparent);
+  }
+  :root[data-village-time='day'] .village-home .village-start.ui-button--seal:hover:not(:disabled),
+  :root[data-village-time='day'] .terrace .terrace__start.ui-button--seal:hover:not(:disabled) {
+    box-shadow:
+      inset 0 0 0 var(--hairline) color-mix(in srgb, var(--focus) 58%, var(--action-text)),
+      0 var(--space-2) var(--space-5) color-mix(in srgb, var(--text-strong) 26%, transparent);
+  }
+  .village-start.ui-button--seal:hover:not(:disabled)::before,
+  .terrace__start.ui-button--seal:hover:not(:disabled)::before {
+    --seal-corner: var(--focus);
+    opacity: 0.98;
+  }
+}
+
+.village-start.ui-button--seal:focus-visible:not(:disabled),
+.terrace__start.ui-button--seal:focus-visible:not(:disabled) {
+  border-color: var(--focus);
+  box-shadow:
+    inset 0 0 0 var(--hairline) color-mix(in srgb, var(--focus) 58%, var(--action-text)),
+    0 var(--space-2) var(--space-5) color-mix(in srgb, var(--surface-page) 56%, transparent),
+    0 0 var(--space-5) color-mix(in srgb, var(--action) 28%, transparent);
+}
+:root[data-village-time='day'] .village-home .village-start.ui-button--seal:focus-visible:not(:disabled),
+:root[data-village-time='day'] .terrace .terrace__start.ui-button--seal:focus-visible:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 var(--hairline) color-mix(in srgb, var(--focus) 58%, var(--action-text)),
+    0 var(--space-2) var(--space-5) color-mix(in srgb, var(--text-strong) 26%, transparent);
+}
+.village-start.ui-button--seal:focus-visible:not(:disabled)::before,
+.terrace__start.ui-button--seal:focus-visible:not(:disabled)::before {
+  --seal-corner: var(--focus);
+  opacity: 0.98;
+}
+
+.village-start.ui-button--seal:active:not(:disabled),
+.terrace__start.ui-button--seal:active:not(:disabled) {
+  border-color: var(--action-press);
+  background: var(--action-press);
+  transform: translateY(1px);
+  box-shadow: inset 0 0 0 var(--stroke) color-mix(in srgb, var(--moon) 22%, var(--action-press));
+}
+.village-start.ui-button--seal:active:not(:disabled)::before,
+.terrace__start.ui-button--seal:active:not(:disabled)::before {
+  opacity: 0.38;
+}
+
+@media (max-width: 767px) {
+  .village-home .village-start.ui-button--seal:not(:disabled) {
+    max-width: none;
+  }
+}

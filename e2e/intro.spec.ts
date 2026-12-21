@@ -21,7 +21,7 @@ test('a new visit opens on the ink wordmark, and its ink answers the pointer', a
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   const intro = page.locator('.intro');
-  await expect(page.locator('.entry')).toHaveAttribute('data-stage', 'arrival');
+  await expect(intro).toBeVisible();
   await expect(page.getByRole('heading', { name: 'AI Werewolf', level: 1 })).toBeAttached();
   await expect(intro).toHaveAttribute('data-ink', 'live');
   // Beat 1 has one action; the travel pass is not offered yet.
@@ -72,7 +72,8 @@ test('a new visit opens on the ink wordmark, and its ink answers the pointer', a
   // Beat 2, the travel pass, in the same scene.
   await expect(page.locator('.entry')).toHaveAttribute('data-stage', 'pass');
   await expect(page.getByRole('button', { name: 'Play as Guest', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign in or create account' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign up', exact: true })).toBeVisible();
   await expect(intro).toHaveCount(0);
 
   // Same tab: a reload goes straight to the travel pass.
@@ -90,7 +91,8 @@ test('the wordmark works without motion and on a phone, and any key moves on', a
   await expect(page.getByRole('heading', { name: 'AI Werewolf', level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Enter the Village', exact: true })).toBeInViewport();
   await page.screenshot({ path: 'output/playwright/intro-390-static.png' });
-  await page.keyboard.press('Space');
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('button', { name: 'Play as Guest', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign in or create account' })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeInViewport();
+  await expect(page.getByRole('button', { name: 'Sign up', exact: true })).toBeInViewport();
 });

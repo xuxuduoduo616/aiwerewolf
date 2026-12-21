@@ -1,11 +1,12 @@
 import { FOLK_ENTRIES, type FolkEntry } from './folkContent';
 
 /**
- * How long the entry scene stays up after "Play as Guest" so the 客 stamp
- * paints and sits fully inked for a beat (DESIGN `--dur-panel`, 280 ms). Reduced motion skips the hold.
- * Only the view switch waits; the guest sign-in itself runs at once.
+ * How long the entry scene stays up after "Play as Guest" so the bold 客 seal
+ * slam (450 ms) lands and lingers for a beat (~600 ms) before entering the
+ * village. Reduced motion skips the hold. Only the view switch waits; the guest
+ * sign-in itself runs at once.
  */
-export const GUEST_STAMP_HOLD_MS = 280;
+export const GUEST_STAMP_HOLD_MS = 1050;
 
 export const guestHoldMs = (motionAllowed: boolean): number => (motionAllowed ? GUEST_STAMP_HOLD_MS : 0);
 

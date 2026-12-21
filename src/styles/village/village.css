@@ -11,7 +11,7 @@
   color: var(--text-strong);
   font-family: var(--font-ink-brush);
 }
-.village-home :is(h1, p, button, span, .ui-button, .ui-plaque, .ui-plaque__name, .ui-plaque__sub, .ui-button__label, .ui-button__sub, .t-h1, .t-lead, .t-ui, .t-body) {
+.village-home :is(h1, p, button, span, .ui-button, .ui-plaque, .ui-plaque__name, .ui-button__label, .ui-button__sub, .t-h1, .t-lead, .t-ui, .t-body) {
   font-family: var(--font-ink-brush);
 }
 .village-home :is(.ui-seal, .ui-seal__glyph) {
@@ -48,7 +48,7 @@
   display: flex;
   flex-direction: column;
   justify-content: safe center;
-  gap: var(--space-7);
+  gap: var(--space-6);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -73,11 +73,50 @@
   letter-spacing: 0.01em;
   white-space: pre-line;
   text-wrap: balance;
+  filter:
+    url(#ink-brush-edge)
+    drop-shadow(0 var(--space-1) var(--space-4) var(--scrim))
+    drop-shadow(0 0 var(--space-5) color-mix(in srgb, var(--action) 22%, transparent));
+  text-shadow:
+    0 var(--space-1) var(--space-4) var(--scrim),
+    0 0 var(--space-5) color-mix(in srgb, var(--action) 22%, transparent);
+}
+@supports (-webkit-background-clip: text) {
+  .village-title {
+    background: linear-gradient(
+      180deg,
+      var(--action-text) 0%,
+      var(--moon) 58%,
+      color-mix(in srgb, var(--moon) 78%, var(--text-muted)) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    text-shadow: none;
+  }
+}
+:root[data-village-time='day'] .village-title {
+  color: var(--text-strong);
+  filter: url(#ink-brush-edge);
+  text-shadow: none;
+}
+@supports (-webkit-background-clip: text) {
+  :root[data-village-time='day'] .village-title {
+    background: linear-gradient(
+      180deg,
+      var(--text-strong) 0%,
+      color-mix(in srgb, var(--text-strong) 82%, var(--text-muted)) 100%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
 }
 .village-start {
-  margin-top: var(--space-6);
+  align-self: flex-start;
+  margin-top: var(--space-1);
   min-width: 14rem;
-  font-family: var(--font-ink-brush);
+  font-family: var(--font-ui);
 }
 
 /* The places legend: rows, not cards. The names are the accessible names. */
@@ -91,10 +130,21 @@
 .village-places li + li { border-top: var(--hairline) solid var(--line-soft); }
 .village-place.ui-plaque { display: flex; width: 100%; }
 .village-place .ui-plaque__board {
+  align-items: flex-start;
   width: 100%;
   padding: var(--space-2) 0;
   border-color: transparent;
   background: transparent;
+}
+.village-place .ui-plaque__sub { font-family: var(--font-ui); }
+.village-place .ui-seal,
+.village-anchor__plaque .ui-seal {
+  --seal-size: var(--lh-body);
+  align-self: flex-start;
+}
+.village-place .ui-seal__glyph,
+.village-anchor__plaque .ui-seal__glyph {
+  font-size: calc(var(--space-5) * 0.64);
 }
 .village-place .ui-plaque__halo { inset: 0 calc(var(--space-4) * -1); }
 
@@ -190,6 +240,10 @@
   border: var(--hairline) solid var(--line-strong);
   border-radius: var(--radius-round);
   background: var(--moon);
+  transition:
+    border-color var(--dur-quick) var(--ease-ink),
+    background-color var(--dur-quick) var(--ease-ink),
+    box-shadow var(--dur-quick) var(--ease-ink);
 }
 /* The hanging cord from the lamp to its plaque. */
 .village-anchor::before {
@@ -200,6 +254,13 @@
   width: var(--hairline);
   height: var(--space-3);
   background: var(--line-strong);
+  transition: background-color var(--dur-quick) var(--ease-ink);
+}
+.village-place .ui-seal,
+.village-anchor__plaque .ui-seal {
+  transition:
+    border-color var(--dur-quick) var(--ease-ink),
+    box-shadow var(--dur-quick) var(--ease-ink);
 }
 .village-anchor__plaque.ui-plaque {
   position: absolute;
@@ -215,43 +276,88 @@
   transform: none;
 }
 
-/* Lit: hovering the plaque, or hovering or focusing the matching legend row. */
-.village-anchor:has(.village-anchor__plaque:hover) .village-anchor__pool,
-.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible)) .village-anchor[data-place='terrace'] .village-anchor__pool,
-.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible)) .village-anchor[data-place='folk'] .village-anchor__pool,
-.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible)) .village-anchor[data-place='lodging'] .village-anchor__pool {
-  opacity: 1;
-  transform: scale(1);
-}
-.village-anchor[data-place='folk']:has(.village-anchor__plaque:hover) .village-anchor__pool,
-.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible)) .village-anchor[data-place='folk'] .village-anchor__pool {
+/* Lit: hovering, focusing, or pressing EITHER the legend row or the building plaque
+   lights all three places symmetrically. */
+.village-anchor:has(.village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-anchor__pool,
+.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='terrace'] .village-anchor__pool,
+.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='folk'] .village-anchor__pool,
+.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='lodging'] .village-anchor__pool {
   background: radial-gradient(closest-side, var(--halo-bright), transparent);
-  transform: scale(1.2);
-}
-.village-place[data-place='folk']:is(:hover, :focus-visible) .ui-plaque__halo,
-.village-anchor[data-place='folk'] .village-anchor__plaque:is(:hover, :focus-visible) .ui-plaque__halo {
   opacity: 1;
-  background: radial-gradient(closest-side, var(--halo-bright), transparent);
   transform: scale(1.2);
+  animation: var(--village-anim-lantern, village-lantern-pulse) calc(var(--dur-breath) * 0.55) var(--ease-brush) infinite alternate;
 }
-.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible)) .village-anchor[data-place='terrace'] .ui-plaque__board,
-.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible)) .village-anchor[data-place='folk'] .ui-plaque__board,
-.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible)) .village-anchor[data-place='lodging'] .ui-plaque__board {
+.village-anchor:has(.village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-anchor__lamp,
+.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='terrace'] .village-anchor__lamp,
+.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='folk'] .village-anchor__lamp,
+.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='lodging'] .village-anchor__lamp {
+  border-color: var(--focus);
+  background: var(--focus);
+  box-shadow: 0 0 var(--space-3) var(--halo-bright), 0 0 var(--space-5) var(--halo);
+  animation: var(--village-anim-lamp, village-lamp-pulse) calc(var(--dur-breath) * 0.55) var(--ease-brush) infinite alternate;
+}
+.village-anchor:has(.village-anchor__plaque:is(:hover, :focus-visible, :active))::before,
+.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='terrace']::before,
+.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='folk']::before,
+.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='lodging']::before {
+  background: var(--focus);
+}
+.village-place:is(:hover, :focus-visible, :active) .ui-plaque__halo,
+.village-anchor__plaque:is(:hover, :focus-visible, :active) .ui-plaque__halo,
+.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='terrace'] .ui-plaque__halo,
+.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='folk'] .ui-plaque__halo,
+.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='lodging'] .ui-plaque__halo,
+.village-home:has(.village-anchor[data-place='terrace'] .village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-place[data-place='terrace'] .ui-plaque__halo,
+.village-home:has(.village-anchor[data-place='folk'] .village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-place[data-place='folk'] .ui-plaque__halo,
+.village-home:has(.village-anchor[data-place='lodging'] .village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-place[data-place='lodging'] .ui-plaque__halo {
+  background: radial-gradient(closest-side, var(--halo-bright), transparent);
+  opacity: 1;
+  transform: scale(1.12);
+  animation: var(--village-anim-plaque, village-plaque-glow) calc(var(--dur-breath) * 0.55) var(--ease-brush) infinite alternate;
+}
+.village-anchor__plaque:is(:hover, :focus-visible, :active) .ui-plaque__board,
+.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='terrace'] .ui-plaque__board,
+.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='folk'] .ui-plaque__board,
+.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='lodging'] .ui-plaque__board {
   border-color: var(--focus);
 }
-.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible)) .village-anchor[data-place='terrace'] .ui-brush::after,
-.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible)) .village-anchor[data-place='folk'] .ui-brush::after,
-.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible)) .village-anchor[data-place='lodging'] .ui-brush::after {
+@media (min-width: 768px) {
+  .village-place:is(:hover, :focus-visible, :active) .ui-plaque__board,
+  .village-home:has(.village-anchor[data-place='terrace'] .village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-place[data-place='terrace'] .ui-plaque__board,
+  .village-home:has(.village-anchor[data-place='folk'] .village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-place[data-place='folk'] .ui-plaque__board,
+  .village-home:has(.village-anchor[data-place='lodging'] .village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-place[data-place='lodging'] .ui-plaque__board {
+    border-color: transparent;
+  }
+}
+.village-place:is(:hover, :focus-visible, :active) .ui-seal,
+.village-anchor__plaque:is(:hover, :focus-visible, :active) .ui-seal,
+.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='terrace'] .ui-seal,
+.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='folk'] .ui-seal,
+.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='lodging'] .ui-seal,
+.village-home:has(.village-anchor[data-place='terrace'] .village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-place[data-place='terrace'] .ui-seal,
+.village-home:has(.village-anchor[data-place='folk'] .village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-place[data-place='folk'] .ui-seal,
+.village-home:has(.village-anchor[data-place='lodging'] .village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-place[data-place='lodging'] .ui-seal {
+  border-color: var(--focus);
+  box-shadow: 0 0 var(--space-2) var(--halo-bright);
+}
+.village-place:is(:hover, :focus-visible, :active) .ui-brush::after,
+.village-anchor__plaque:is(:hover, :focus-visible, :active) .ui-brush::after,
+.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='terrace'] .ui-brush::after,
+.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='folk'] .ui-brush::after,
+.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='lodging'] .ui-brush::after,
+.village-home:has(.village-anchor[data-place='terrace'] .village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-place[data-place='terrace'] .ui-brush::after,
+.village-home:has(.village-anchor[data-place='folk'] .village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-place[data-place='folk'] .ui-brush::after,
+.village-home:has(.village-anchor[data-place='lodging'] .village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-place[data-place='lodging'] .ui-brush::after {
   transform: scaleX(1);
   opacity: 1;
 }
 
 /* First visit: the Star Terrace lamp breathes a little brighter until a first match is done. */
 .village-anchor[data-cue='true'] .village-anchor__pool {
-  animation: village-lamp-breathe var(--dur-breath) var(--ease-brush) infinite alternate;
+  animation: var(--village-anim-cue-pool, village-lamp-breathe) var(--dur-breath) var(--ease-brush) infinite alternate;
 }
 .village-anchor[data-cue='true'] .village-anchor__lamp {
-  animation: village-lamp-swell var(--dur-breath) var(--ease-brush) infinite alternate;
+  animation: var(--village-anim-cue-lamp, village-lamp-swell) var(--dur-breath) var(--ease-brush) infinite alternate;
 }
 @keyframes village-lamp-breathe {
   from { opacity: 0.3; transform: scale(0.85); }
@@ -261,16 +367,46 @@
   from { transform: scale(1); }
   to { transform: scale(1.3); }
 }
+@keyframes village-lantern-pulse {
+  from { opacity: 0.78; transform: scale(1.08); }
+  to { opacity: 1; transform: scale(1.32); }
+}
+@keyframes village-lamp-pulse {
+  from { transform: scale(1.15); }
+  to { transform: scale(1.45); }
+}
+@keyframes village-plaque-glow {
+  from { opacity: 0.72; transform: scale(1.04); }
+  to { opacity: 1; transform: scale(1.18); }
+}
 
-/* ── Village Night: deeper ink under the liubai column only (day: village-day.css) ── */
+/* ── Village Night: moonlit mist wash behind the pine (烘云托月) and ink cushion under the text column ── */
 :root:not([data-village-time='day']) .wol-shell:has(.village-home) .ink-world[data-ink-scene='lobby'] .ink-world-scrim {
   background:
-    linear-gradient(90deg,
-      color-mix(in srgb, var(--surface-page) 74%, transparent) 0%,
-      color-mix(in srgb, var(--surface-page) 56%, transparent) 34%,
-      color-mix(in srgb, var(--surface-page) 12%, transparent) 50%,
-      transparent 60%),
-    linear-gradient(180deg, color-mix(in srgb, var(--surface-page) 30%, transparent) 0%, transparent 16%, transparent 84%, color-mix(in srgb, var(--surface-page) 40%, transparent) 100%);
+    radial-gradient(
+      ellipse 34% 30% at 10% 10%,
+      color-mix(in srgb, var(--moon) 22%, transparent) 0%,
+      color-mix(in srgb, var(--moon) 9%, transparent) 48%,
+      transparent 100%
+    ),
+    radial-gradient(
+      ellipse 40% 56% at 17% 58%,
+      color-mix(in srgb, var(--surface-page) 66%, transparent) 0%,
+      color-mix(in srgb, var(--surface-page) 44%, transparent) 52%,
+      transparent 100%
+    ),
+    linear-gradient(
+      180deg,
+      transparent 0%,
+      transparent 78%,
+      color-mix(in srgb, var(--surface-page) 42%, transparent) 100%
+    );
+}
+:root:not([data-village-time='day']) .wol-shell:has(.village-home) .ink-world[data-ink-scene='lobby'] .ink-world-layer--pine {
+  opacity: 0.78;
+  filter:
+    drop-shadow(0 0 var(--space-2) color-mix(in srgb, var(--moon) 34%, transparent))
+    drop-shadow(0 var(--space-2) var(--space-4) var(--scrim));
 }
 
 /* ── Village Day: 白描 contours, not glass ── */
@@ -278,25 +414,46 @@
   border-color: var(--text-strong);
   background: var(--text-strong);
 }
+:root[data-village-time='day'] .village-anchor:has(.village-anchor__plaque:is(:hover, :focus-visible, :active)) .village-anchor__lamp,
+:root[data-village-time='day'] .village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='terrace'] .village-anchor__lamp,
+:root[data-village-time='day'] .village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='folk'] .village-anchor__lamp,
+:root[data-village-time='day'] .village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='lodging'] .village-anchor__lamp {
+  border-color: var(--text-strong);
+  background: var(--focus);
+}
 :root[data-village-time='day'] .village-anchor__plaque .ui-plaque__board {
   border-color: var(--line-strong);
   background: var(--surface-paper);
 }
+:root[data-village-time='day'] .village-anchor__plaque:is(:hover, :focus-visible, :active) .ui-plaque__board,
+:root[data-village-time='day'] .village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='terrace'] .ui-plaque__board,
+:root[data-village-time='day'] .village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='folk'] .ui-plaque__board,
+:root[data-village-time='day'] .village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible, :active)) .village-anchor[data-place='lodging'] .ui-plaque__board {
+  border-color: var(--focus);
+}
 
-/* ── Reduced motion: no breathing (durations are already 1ms via tokens) ── */
+/* ── Reduced motion: no pulsing or breathing (lit colours/borders stay intact) ── */
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion='full']) .village-anchor[data-cue='true'] :is(.village-anchor__pool, .village-anchor__lamp) {
-    animation: none;
+  html:not([data-motion='full']) .village-home {
+    --village-anim-lantern: none;
+    --village-anim-lamp: none;
+    --village-anim-plaque: none;
+    --village-anim-cue-pool: none;
+    --village-anim-cue-lamp: none;
   }
 }
-html[data-motion='reduced'] .village-anchor[data-cue='true'] :is(.village-anchor__pool, .village-anchor__lamp) {
-  animation: none;
+html[data-motion='reduced'] .village-home {
+  --village-anim-lantern: none;
+  --village-anim-lamp: none;
+  --village-anim-plaque: none;
+  --village-anim-cue-pool: none;
+  --village-anim-cue-lamp: none;
 }
 
 /* ── Short desktop screens: tighten the column rhythm ── */
 @media (min-width: 768px) and (max-height: 760px) {
-  .village-column { gap: var(--space-6); }
-  .village-start { margin-top: var(--space-5); }
+  .village-column { gap: var(--space-5); }
+  .village-start { margin-top: 0; }
 }
 /* Large and Largest text on a short screen: the hook keeps its first
    sentence and the places sit in one row of three, as on phones. */
@@ -321,6 +478,10 @@ html[data-motion='reduced'] .village-anchor[data-cue='true'] :is(.village-anchor
   html:is([data-text-size='large'], [data-text-size='largest']) .village-place .ui-plaque__name {
     font-size: var(--fs-ui);
     line-height: var(--lh-ui);
+  }
+  html:is([data-text-size='large'], [data-text-size='largest']) .village-place .ui-seal {
+    --seal-size: var(--lh-ui);
+    align-self: center;
   }
   html:is([data-text-size='large'], [data-text-size='largest']) .village-place .ui-plaque__text { align-items: center; }
 }
@@ -364,7 +525,8 @@ html[data-motion='reduced'] .village-anchor[data-cue='true'] :is(.village-anchor
   .village-start.ui-button {
     align-self: stretch;
     width: 100%;
-    margin-top: var(--space-4);
+    max-width: none;
+    margin-top: var(--space-1);
   }
 
   .village-places ul {
@@ -385,6 +547,10 @@ html[data-motion='reduced'] .village-anchor[data-cue='true'] :is(.village-anchor
   .village-place .ui-plaque__name {
     font-size: var(--fs-ui);
     line-height: var(--lh-ui);
+  }
+  .village-place .ui-seal {
+    --seal-size: var(--lh-ui);
+    align-self: center;
   }
   .village-place .ui-plaque__sub { display: none; }
   .village-place .ui-plaque__text { align-items: center; }

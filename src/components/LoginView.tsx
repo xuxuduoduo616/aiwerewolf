@@ -18,12 +18,13 @@ interface Props {
 }
 
 export const PASS_COPY = {
-  label: 'Travel pass',
-  lead: 'A werewolf deduction game against AI villagers. Find the pack before it finds you.',
+  brand: 'AI Werewolf',
+  motto: 'Night falls. Every tongue lies.',
   guest: 'Play as Guest',
-  guestSub: 'No account needed',
-  account: 'Sign in or create account',
-  back: 'Back to the pass',
+  signIn: 'Sign in',
+  noAccount: 'No account?',
+  signUp: 'Sign up',
+  back: 'Back',
   footnote: 'Guest matches are not saved. Create an account to keep your record.',
   guestRecovery: 'Allow this site to store data, then try again, or sign in instead.',
 } as const;
@@ -52,10 +53,10 @@ export const pressGuest = (onGuest: () => void, stamp: () => void): void => {
 /** The one cinnabar action on the pass, and the 客 (guest) stamp it leaves. */
 export const GuestSeal: React.FC<{ stamped: boolean; disabled?: boolean; onPress: () => void }> = ({ stamped, disabled, onPress }) => (
   <div className="entry-pass__seal">
-    <Button variant="seal" size="lg" sub={PASS_COPY.guestSub} className="entry-pass__guest" disabled={disabled} onClick={onPress}>
+    <Button variant="seal" size="lg" className="entry-pass__guest" disabled={disabled} onClick={onPress}>
       {PASS_COPY.guest}
     </Button>
-    {stamped && <Seal glyph="客" tone="cinnabar" size="lg" className="entry-pass__stamp" />}
+    {stamped && <Seal glyph="客" shape="round" tone="cinnabar" size="lg" className="entry-pass__stamp" />}
   </div>
 );
 
@@ -67,9 +68,9 @@ const ErrorLine: React.FC<{ id?: string; children: React.ReactNode }> = ({ id, c
 );
 
 /**
- * Beat 2 of the entry scene: a paper travel pass in the left liubai column
- * (a bottom sheet on phones). One seal, "Play as Guest"; the account form
- * opens on the same sheet of paper.
+ * Beat 2 of the entry scene: a moonlit Xuan-paper sheet (夜行宣笺) in the left
+ * liubai column (a bottom sheet on phones). One cinnabar seal, "Play as Guest";
+ * sign in and sign up open on the same framed sheet.
  */
 const LoginView: React.FC<Props> = ({ auth, onReady, onGuest, initialView = 'pass', focusOnMount = false }) => {
   const [chosenView, setChosenView] = useState<PassView>(initialView);
@@ -81,7 +82,9 @@ const LoginView: React.FC<Props> = ({ auth, onReady, onGuest, initialView = 'pas
   const [now, setNow] = useState(Date.now());
   const formRef = useRef<HTMLFormElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const accountTriggerRef = useRef<HTMLButtonElement>(null);
+  const signInTriggerRef = useRef<HTMLButtonElement>(null);
+  const signUpTriggerRef = useRef<HTMLButtonElement>(null);
+  const accountTriggerModeRef = useRef<'LOGIN' | 'SIGNUP'>('LOGIN');
   const accountHeadingRef = useRef<HTMLHeadingElement>(null);
   const returnFocusRef = useRef(false);
   const view: PassView = accountFlowActive(auth) ? 'account' : chosenView;
@@ -117,9 +120,18 @@ const LoginView: React.FC<Props> = ({ auth, onReady, onGuest, initialView = 'pas
       if (!auth.authErrorField) accountHeadingRef.current?.focus({ preventScroll: true });
     } else if (returnFocusRef.current) {
       returnFocusRef.current = false;
-      accountTriggerRef.current?.focus({ preventScroll: true });
+      const trigger = accountTriggerModeRef.current === 'SIGNUP'
+        ? signUpTriggerRef.current
+        : signInTriggerRef.current;
+      (trigger ?? signInTriggerRef.current)?.focus({ preventScroll: true });
     }
   }, [view, auth.authErrorField]);
+
+  const openAccount = (mode: 'LOGIN' | 'SIGNUP') => {
+    accountTriggerModeRef.current = mode;
+    if (auth.authMode !== mode) auth.setAuthMode(mode);
+    setChosenView('account');
+  };
 
   const backToPass = () => {
     if (auth.isAuthLoading) return;
@@ -161,48 +173,51 @@ const LoginView: React.FC<Props> = ({ auth, onReady, onGuest, initialView = 'pas
   const describedBy = (field: string, help?: string) =>
     [help, auth.authErrorField === field ? 'auth-error' : null].filter(Boolean).join(' ') || undefined;
 
-  const head = (
-    <header className="entry-pass__head">
-      <Seal glyph="引" size="sm" tone="paper" />
-      <span className="t-meta">{PASS_COPY.label}</span>
-      {view === 'account' && (
-        <Button variant="text" className="entry-pass__back" disabled={auth.isAuthLoading} onClick={backToPass}>
-          {PASS_COPY.back}
-        </Button>
-      )}
-    </header>
-  );
-
   if (view === 'pass') {
     return (
       <Panel as="section" className="entry-pass" data-view="pass" aria-labelledby="entry-pass-title">
-        {head}
-        <div key="pass" className="entry-pass__body">
-          <h1 id="entry-pass-title" ref={titleRef} tabIndex={-1} className="entry-pass__mark">
-            <Seal glyph="狼" tone="ink" />
-            <span className="t-h2">AI Werewolf</span>
-          </h1>
-          <p className="entry-pass__lead t-lead">{PASS_COPY.lead}</p>
-          <GuestSeal
-            stamped={stamped && !auth.authError}
-            disabled={auth.isAuthLoading}
-            onPress={() => pressGuest(onGuest, () => setStamped(true))}
-          />
-          {auth.authError && (
-            <ErrorLine id="auth-error">{auth.authError}{stamped && ` ${PASS_COPY.guestRecovery}`}</ErrorLine>
-          )}
-          <hr className="entry-pass__rule" />
-          <Button
-            ref={accountTriggerRef}
-            variant="text"
-            className="entry-pass__account"
-            disabled={auth.isAuthLoading}
-            onClick={() => setChosenView('account')}
-          >
-            {PASS_COPY.account}
-          </Button>
+        <div className="entry-pass__inner">
+          <div key="pass" className="entry-pass__body">
+            <h1 id="entry-pass-title" ref={titleRef} tabIndex={-1} className="entry-pass__mark">
+              <Seal glyph="狼" tone="ink" size="sm" />
+              <span className="entry-pass__brand">{PASS_COPY.brand}</span>
+            </h1>
+            <p className="entry-pass__motto">{PASS_COPY.motto}</p>
+            <hr className="entry-pass__rule" />
+            <GuestSeal
+              stamped={stamped && !auth.authError}
+              disabled={auth.isAuthLoading}
+              onPress={() => pressGuest(onGuest, () => setStamped(true))}
+            />
+            {auth.authError && (
+              <ErrorLine id="auth-error">{auth.authError}{stamped && ` ${PASS_COPY.guestRecovery}`}</ErrorLine>
+            )}
+            <div className="entry-pass__actions">
+              <Button
+                ref={signInTriggerRef}
+                variant="ink"
+                className="entry-pass__signin"
+                disabled={auth.isAuthLoading}
+                onClick={() => openAccount('LOGIN')}
+              >
+                {PASS_COPY.signIn}
+              </Button>
+              <span className="entry-pass__signup-prompt">
+                <span className="t-ui">{PASS_COPY.noAccount}</span>
+                <Button
+                  ref={signUpTriggerRef}
+                  variant="ink"
+                  className="entry-pass__signup"
+                  disabled={auth.isAuthLoading}
+                  onClick={() => openAccount('SIGNUP')}
+                >
+                  {PASS_COPY.signUp}
+                </Button>
+              </span>
+            </div>
+          </div>
+          <p className="entry-pass__foot t-meta">{PASS_COPY.footnote}</p>
         </div>
-        <p className="entry-pass__foot t-meta">{PASS_COPY.footnote}</p>
       </Panel>
     );
   }
@@ -210,11 +225,8 @@ const LoginView: React.FC<Props> = ({ auth, onReady, onGuest, initialView = 'pas
   const form = (
     <>
       <h2 ref={accountHeadingRef} tabIndex={-1} className="entry-account__title t-h3">
-        {signup ? 'Make your mark.' : 'Welcome back.'}
+        {signup ? 'Create your account' : 'Welcome back'}
       </h2>
-      <p className="entry-account__desc t-ui">
-        {signup ? 'Save your matches and follow your progress.' : 'Log in to keep your match history and stats.'}
-      </p>
       {!signup && !verifying && (
         <Segmented<'PASSWORD' | 'CODE'>
           label="Login method"
@@ -260,37 +272,45 @@ const LoginView: React.FC<Props> = ({ auth, onReady, onGuest, initialView = 'pas
             onExpired={() => setCaptchaToken(null)}
           />
         </div>
-        {!captchaToken && <p className="entry-account__wait t-meta" role="status">Account verification may take a few seconds. Please wait before submitting. Guest Trial does not require verification.</p>}
+        {!signup
+          ? <p className="entry-account__wait t-meta">New to the village? Create an account or try a game as a guest.</p>
+          : !captchaToken && <p className="entry-account__wait t-meta" role="status">Account verification may take a few seconds. Please wait before submitting. Guest Trial does not require verification.</p>}
         <Button variant="seal" size="lg" type="submit" className="entry-account__submit" disabled={auth.isAuthLoading || (!verifying && !captchaToken)}>
-          {verifying ? (auth.isIdentityCompletionPending ? 'Save and enter' : 'Verify and log in') : signup ? 'Create account' : codeLogin ? 'Send verification code' : 'Log in'}
+          {verifying ? (auth.isIdentityCompletionPending ? 'Save and enter' : 'Verify and sign in') : signup ? 'Create account' : codeLogin ? 'Send verification code' : 'Sign in'}
         </Button>
       </form>
       {verifying ? <div className="entry-account__secondary">
         <Button variant="text" disabled={auth.isAuthLoading} onClick={auth.handleChangeEmail}>Back</Button>
         {!auth.isIdentityCompletionPending && <Button variant="text" disabled={auth.isAuthLoading || !captchaToken || resendWait > 0} onClick={resend}>{resendWait > 0 ? `Resend in ${resendWait}s` : 'Resend code'}</Button>}
       </div> : !signup && <Button variant="text" className="entry-account__code" disabled={auth.isAuthLoading} onClick={() => auth.setLoginMethod('CODE')}>No password or forgot it? Use an email code.</Button>}
-      <p className="entry-account__footer t-meta">{signup ? 'Verify your email, then return with your password or an email code.' : 'New to the village? Create an account or try a game as a guest.'}</p>
+      {signup && <p className="entry-account__footer t-meta">Verify your email, then return with your password or an email code.</p>}
     </>
   );
 
   return (
     <Panel as="section" className="entry-pass entry-pass--account" data-view="account" aria-labelledby="entry-pass-title">
-      {head}
-      <div key="account" className="entry-pass__body">
-        <p id="entry-pass-title" className="entry-pass__mark entry-pass__mark--small">
-          <Seal glyph="狼" tone="ink" size="sm" />
-          <span className="t-h3">AI Werewolf</span>
-        </p>
-        <Tabs
-          label="Account access"
-          className="entry-account__tabs"
-          value={signup ? 'SIGNUP' : 'LOGIN'}
-          items={[{ id: 'LOGIN', label: 'Log in' }, { id: 'SIGNUP', label: 'Create account' }]}
-          onChange={mode => { if (!auth.isAuthLoading) auth.setAuthMode(mode === 'SIGNUP' ? 'SIGNUP' : 'LOGIN'); }}
-          renderPanel={() => form}
-        />
+      <div className="entry-pass__inner">
+        <header className="entry-pass__head">
+          <Button variant="text" className="entry-pass__back" disabled={auth.isAuthLoading} onClick={backToPass}>
+            <span aria-hidden="true">←</span> {PASS_COPY.back}
+          </Button>
+          <p id="entry-pass-title" className="entry-pass__mark entry-pass__mark--small">
+            <Seal glyph="狼" tone="ink" size="xs" />
+            <span className="entry-pass__brand entry-pass__brand--small">{PASS_COPY.brand}</span>
+          </p>
+        </header>
+        <div key="account" className="entry-pass__body entry-pass__body--account">
+          <Tabs
+            label="Account access"
+            className="entry-account__tabs"
+            value={signup ? 'SIGNUP' : 'LOGIN'}
+            items={[{ id: 'LOGIN', label: 'Sign in' }, { id: 'SIGNUP', label: 'Sign up' }]}
+            onChange={mode => { if (!auth.isAuthLoading) auth.setAuthMode(mode === 'SIGNUP' ? 'SIGNUP' : 'LOGIN'); }}
+            renderPanel={() => form}
+          />
+        </div>
+        <p className="entry-pass__foot t-meta">{PASS_COPY.footnote}</p>
       </div>
-      <p className="entry-pass__foot t-meta">{PASS_COPY.footnote}</p>
     </Panel>
   );
 };

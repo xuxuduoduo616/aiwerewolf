@@ -34,7 +34,7 @@ const VillageHud: React.FC<VillageHudProps> = ({
 }) => (
   <header className="vhud">
     <button type="button" className="vhud-brand" onClick={onHome}>
-      <Seal glyph="狼" shape="round" tone="ink" size="md" />
+      <Seal glyph="狼" tone="ink" size="md" />
       <span className="vhud-brand__name">AI Werewolf</span>
     </button>
     <div className="vhud-actions">

@@ -22,8 +22,17 @@ describe('entry scene', () => {
     expect(resolveEntryStage({ isRestoringSession: false, isIntroOpen: false })).toBe('pass');
   });
 
-  it('keeps every beat on the one sign-in painting', () => {
-    for (const stage of ['restoring', 'arrival', 'pass'] as const) {
+  it('renders the standalone intro world on arrival without the sign-in painting', () => {
+    const html = render('arrival');
+    expect(html).toContain('class="intro"');
+    expect(html).toContain('class="intro-world"');
+    expect(html).not.toContain('class="ink-world"');
+    expect(html).toContain('Enter the Village');
+    expect(html).not.toContain('Play as Guest');
+  });
+
+  it('keeps restoring and pass on the sign-in painting', () => {
+    for (const stage of ['restoring', 'pass'] as const) {
       const html = render(stage);
       expect(html.match(/class="ink-world"/g)).toHaveLength(1);
       expect(html).toContain(`data-stage="${stage}"`);
@@ -36,13 +45,6 @@ describe('entry scene', () => {
     expect(html).toContain('role="status"');
     expect(html).toContain('ui-panel');
     expect(html).not.toContain('animate-spin');
-  });
-
-  it('does not offer the pass during the arrival', () => {
-    const html = render('arrival');
-    expect(html).toContain('class="intro"');
-    expect(html).toContain('Enter the Village');
-    expect(html).not.toContain('Play as Guest');
   });
 
   it('shows the pass without the arrival on a later visit', () => {

@@ -17,34 +17,51 @@ const render = (overrides: Partial<AuthState> = {}, initialView: PassView = 'acc
 const button = (html: string, name: string) =>
   html.match(new RegExp(`<button[^>]*>(?:(?!</button>).)*?${name}(?:(?!</button>).)*?</button>`))?.[0];
 
-describe('the travel pass', () => {
-  it('offers one obvious action: Play as Guest, sealed in cinnabar and never gated by a CAPTCHA', () => {
+describe('the moonlit Xuan-paper pass', () => {
+  it('offers one obvious action: Play as Guest, sealed in cinnabar with no sub-line and never gated by a CAPTCHA', () => {
     const html = render({}, 'pass');
     const guest = button(html, PASS_COPY.guest);
     expect(guest).toContain('ui-button--seal');
     expect(guest).not.toContain('disabled');
-    expect(guest).toContain(PASS_COPY.guestSub);
+    expect(guest).not.toContain('No account needed');
+    expect(guest).not.toContain('ui-button__sub');
     expect(html.match(/ui-button--seal/g)).toHaveLength(1);
     expect(html).not.toContain('<form');
     expect(html).not.toContain('turnstile');
   });
 
-  it('carries the label, the wordmark, one line, the quieter way in and the footnote', () => {
+  it('carries the brand crest, the motto, the ink rule, outlined account actions and the footnote', () => {
     const html = render({}, 'pass');
-    expect(html).toContain(PASS_COPY.label);
     expect(html).toMatch(/<h1[^>]*>.*AI Werewolf.*<\/h1>/);
-    expect(html).toContain(PASS_COPY.lead);
-    expect(button(html, PASS_COPY.account)).toContain('ui-button--text');
+    expect(html).toContain('Night falls. Every tongue lies.');
+    expect(html).not.toContain('Night falls. Close your eyes.');
+    expect(html).toContain('class="entry-pass__rule"');
+    expect(button(html, PASS_COPY.signIn)).toContain('ui-button--ink');
+    expect(html).toContain(PASS_COPY.noAccount);
+    expect(button(html, PASS_COPY.signUp)).toContain('ui-button--ink');
     expect(html).toContain('Guest matches are not saved. Create an account to keep your record.');
-    expect(html.indexOf(PASS_COPY.guest)).toBeLessThan(html.indexOf(PASS_COPY.account));
+    expect(html.indexOf(PASS_COPY.guest)).toBeLessThan(html.indexOf(PASS_COPY.signIn));
+    expect(html.indexOf(PASS_COPY.signIn)).toBeLessThan(html.indexOf(PASS_COPY.signUp));
   });
 
-  it('drops the meta strip, the caps eyebrow and the duplicate headline', () => {
+  it('drops the Travel pass header and all verbose copy from the front pass', () => {
     const html = render({}, 'pass');
-    for (const gone of ['Deterministic rules', 'Explainable AI minds', '9 or 12 players', 'Trust your instincts', 'Night falls', 'Shadows of the Village']) {
+    for (const gone of [
+      'Travel pass',
+      'entry-pass__head',
+      'A werewolf deduction game against AI villagers',
+      'No account needed',
+      'Guest Trial',
+      'Shadows of the Village',
+      'Trust your instincts',
+      'Explore the full single-player game',
+      'Deterministic rules',
+      'Explainable AI minds',
+      '9 or 12 players',
+      'auth-eyebrow',
+    ]) {
       expect(html).not.toContain(gone);
     }
-    expect(html).not.toContain('auth-eyebrow');
   });
 
   it('calls the guest handler before the stamp is marked, on the first press', () => {
@@ -53,13 +70,14 @@ describe('the travel pass', () => {
     expect(calls).toEqual(['guest', 'stamp']);
   });
 
-  it('stamps 客 onto the pass once pressed', () => {
+  it('stamps a round cinnabar 客 seal onto the pass once pressed', () => {
     const before = renderToStaticMarkup(<GuestSeal stamped={false} onPress={vi.fn()} />);
     const after = renderToStaticMarkup(<GuestSeal stamped onPress={vi.fn()} />);
     expect(before).not.toContain('客');
     expect(after).toContain('entry-pass__stamp');
     expect(after).toContain('>客<');
     expect(after).toContain('ui-seal--cinnabar');
+    expect(after).toContain('ui-seal--round');
   });
 
   it('shows a failed guest entry on the pass with a glyph, in an alert', () => {
@@ -71,13 +89,24 @@ describe('the travel pass', () => {
 });
 
 describe('the account side of the pass', () => {
-  it('turns the same pass into the form, with Log in and Create account tabs and a way back', () => {
+  it('turns the same framed sheet into the form, with Sign in and Sign up tabs and a Back control', () => {
     const html = render();
     expect(html).toContain('data-view="account"');
-    expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>.*?Log in/);
-    expect(html).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*>.*?Create account/);
-    expect(button(html, PASS_COPY.back)).toBeDefined();
-    expect(html).not.toContain(PASS_COPY.lead);
+    expect(html).toContain('entry-pass__head');
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>.*?Sign in/);
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*>.*?Sign up/);
+    expect(button(html, PASS_COPY.back)).toContain('ui-button--text');
+    expect(html).toContain('Welcome back');
+    expect(html).not.toContain('entry-account__desc');
+    expect(html).not.toContain(PASS_COPY.motto);
+  });
+
+  it('switches the concise heading and tab state on Sign up', () => {
+    const html = render({ authMode: 'SIGNUP' });
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*>.*?Sign in/);
+    expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>.*?Sign up/);
+    expect(html).toContain('Create your account');
+    expect(html).not.toContain('entry-account__desc');
   });
 
   it('keeps account submission behind the CAPTCHA, inside the form', () => {
@@ -85,7 +114,12 @@ describe('the account side of the pass', () => {
     const submit = html.match(/<button[^>]*type="submit"[^>]*>/)?.[0];
     expect(submit).toContain('disabled');
     expect(html.indexOf('turnstile-slot')).toBeGreaterThan(html.indexOf('<form'));
-    expect(html).toContain('Guest Trial does not require verification.');
+    const helper = 'New to the village? Create an account or try a game as a guest.';
+    expect(html.indexOf(helper)).toBeGreaterThan(-1);
+    expect(html.indexOf(helper)).toBeLessThan(html.indexOf('type="submit"'));
+    expect(html.match(/New to the village\?/g)).toHaveLength(1);
+    expect(html).not.toContain('Account verification may take a few seconds');
+    expect(html).not.toContain('Guest Trial does not require verification.');
   });
 
   it('asks returning password users only for email and password', () => {
@@ -103,6 +137,7 @@ describe('the account side of the pass', () => {
     const html = render({ authMode: 'SIGNUP' });
     expect(html).toContain('id="auth-username"');
     expect(html).toContain('aria-describedby="auth-username-help"');
+    expect(html).toContain('id="auth-nickname"');
     expect(html).toContain('autoComplete="new-password"');
     expect(html).toContain('minLength="8"');
   });

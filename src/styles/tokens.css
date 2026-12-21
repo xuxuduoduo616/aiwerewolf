@@ -94,6 +94,45 @@
   --mount-line: rgb(232 224 203 / 0.55);
   --mount-edge: rgb(232 224 203 / 0.2);
   --mount-rod: #4a4036;
+
+  /* ── Standalone arrival page (restored live-site intro, commit 50f95f4) ── */
+  --radius-intro-pill: 999px;
+  --z-intro-ink: 2;
+  --z-intro-hero: 3;
+  --z-intro-nav: 4;
+  --z-intro-veil: 6;
+  --fs-intro-wordmark: 13px;
+  --fs-intro-wordmark-sm: 12px;
+  --fs-intro-eyebrow: clamp(13px, 1.35vw, 19px);
+  --fs-intro-title: clamp(36px, 7.4vw, 120px);
+  --fs-intro-title-sm: clamp(30px, 10.5vw, 80px);
+  --fs-intro-tagline: clamp(13px, 1.3vw, 18px);
+  --fs-intro-tagline-zh: clamp(16px, 1.5vw, 21px);
+  --fs-intro-tagline-sm: 12.5px;
+  --fs-intro-enter: 14px;
+  --fs-intro-enter-zh: 16px;
+  --fs-intro-enter-sm: 12.5px;
+  --intro-font-display: 'Cinzel', Georgia, serif;
+  --intro-font-title: 'Cinzel', 'Fondamento', Georgia, serif;
+  --intro-font-zh: 'STKaiti', 'Kaiti SC', 'KaiTi', 'Songti SC', serif;
+  --intro-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  --intro-ivory-solid: rgb(240, 233, 219);
+  --intro-ivory-94: rgba(240, 233, 219, 0.94);
+  --intro-ivory-90: rgba(240, 233, 219, 0.9);
+  --intro-ivory-82: rgba(240, 233, 219, 0.82);
+  --intro-ivory-72: rgba(240, 233, 219, 0.72);
+  --intro-ivory-68: rgba(240, 233, 219, 0.68);
+  --intro-bg: #050608;
+  --intro-sky-bg: radial-gradient(70vmax 46vmax at 76% 16%, rgba(178, 186, 198, 0.09), transparent 62%), linear-gradient(180deg, #040507 0%, #080a0d 38%, #11141a 62%, #171b22 74%, #0b0d10 100%);
+  --intro-moon-halo-bg: radial-gradient(circle at 57% 58%, rgba(236, 226, 204, 0.12) 0%, rgba(236, 226, 204, 0.045) 13%, rgba(236, 226, 204, 0.012) 26%, transparent 42%);
+  --intro-mist-high-bg: radial-gradient(ellipse at 40% 50%, rgba(170, 178, 190, 0.11), transparent 66%);
+  --intro-mist-low-bg: radial-gradient(ellipse at 60% 50%, rgba(170, 178, 190, 0.1), transparent 64%);
+  --intro-vignette-bg: radial-gradient(ellipse at 50% 44%, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+  --intro-grain-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.6'/></svg>");
+  --intro-enter-bg: #ebe4d4;
+  --intro-enter-hover-bg: #f7f3ea;
+  --intro-enter-fg: #0b0c0e;
+  --intro-veil-bg: #050505;
 }
 
 /* ── Village Day (Xuan paper, ink text) ── */

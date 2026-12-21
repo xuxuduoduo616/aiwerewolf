@@ -55,6 +55,12 @@
   color: var(--text-strong);
   cursor: pointer;
 }
+.vhud-brand .ui-seal {
+  --seal-size: var(--lh-h3);
+}
+.vhud-brand .ui-seal__glyph {
+  font-size: calc(var(--space-6) * 0.64);
+}
 .vhud-brand__name {
   font-family: var(--font-ink-brush);
   font-size: var(--fs-h3);
