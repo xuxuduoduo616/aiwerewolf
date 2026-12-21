@@ -39,7 +39,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await page.getByRole('button', { name: 'Send to pack' }).click();
     await expect(page.locator(wolfEntries)).toHaveCount(3);
     await expect(page.locator(wolfEntries).nth(0)).toContainText(INSTRUCTION);
-    await expect(page.locator(wolfEntries).nth(1)).toContainText('Player 2 · Marcus · Private');
+    await expect(page.locator(wolfEntries).nth(1)).toContainText('Player 2 Marcus, private');
     await expect(page.locator(wolfEntries).nth(1)).toContainText('Seer claim');
     await expect(page.locator(wolfEntries).nth(2)).toContainText('under the radar');
     for (const entry of await page.locator(wolfEntries).all()) {
@@ -94,8 +94,12 @@ test('non-wolf does not see wolf communications or the night microphone', async 
   await expect(page.getByRole('textbox', { name: 'Message your pack' })).toHaveCount(0);
   await expect(page.locator(wolfEntries)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Record speech', exact: true })).toHaveCount(0);
+  // Below 1024px the header log button stands in for the desktop sidebar.
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Open game log and records' }).click();
-  await expect(page.getByRole('dialog').locator('[data-log-channel="wolf"]')).toHaveCount(0);
+  const log = page.getByRole('dialog');
+  await expect(log).toBeVisible();
+  await expect(log.locator('[data-log-channel="wolf"]')).toHaveCount(0);
 });
 
 test.describe('night voice input', () => {

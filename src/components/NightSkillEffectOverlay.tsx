@@ -1,36 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Eye, FlaskConical, ShieldCheck, Skull } from 'lucide-react';
 import {
   getNightSkillVfxSpec,
   type HumanSkillCueEvent,
-  type HumanSkillCueKind,
 } from '../services/roleShowcaseConfig';
+import { isMotionReduced } from '../settings/displaySettings';
+import { Seal } from '../ui';
+import { SKILL_GLYPHS } from './village/skillGlyphs';
 
 export interface NightSkillEffectOverlayProps {
   cue: HumanSkillCueEvent | null;
   onDismiss: (id?: string) => void;
 }
 
-const detectReducedMotion = (): boolean =>
-  typeof window !== 'undefined'
-  && typeof window.matchMedia === 'function'
-  && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const renderSkillIcon = (kind: HumanSkillCueKind) => {
-  switch (kind) {
-    case 'SEER_CHECK':
-      return <Eye size={28} aria-hidden="true" />;
-    case 'WITCH_SAVE':
-      return <FlaskConical size={28} aria-hidden="true" />;
-    case 'WITCH_POISON':
-      return <Skull size={28} aria-hidden="true" />;
-    case 'WOLF_KILL_CONFIRM':
-      return <Skull size={28} aria-hidden="true" />;
-    case 'WITCH_HOLD':
-    default:
-      return <ShieldCheck size={28} aria-hidden="true" />;
-  }
-};
+/** The system query or the player's Motion setting (the player's choice wins). */
+const detectReducedMotion = (): boolean => isMotionReduced();
 
 const NightSkillEffectOverlay: React.FC<NightSkillEffectOverlayProps> = ({
   cue,
@@ -91,7 +74,7 @@ const NightSkillEffectOverlay: React.FC<NightSkillEffectOverlayProps> = ({
           />
         ) : (
           <div className="night-skill-static-emblem" aria-hidden="true">
-            {renderSkillIcon(cue.kind)}
+            <Seal glyph={SKILL_GLYPHS[cue.kind]} tone="paper" size="lg" />
           </div>
         )}
         <div className="night-skill-caption">

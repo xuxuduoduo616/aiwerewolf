@@ -29,7 +29,7 @@ export const SHARE_CARD_PNG_MIME = 'image/png';
 /** Exact English chrome required by the failure path (AC6). */
 export const SHARE_CARD_EXPORT_UNAVAILABLE = 'Export unavailable in this browser';
 /** Exact English line used when the replay has no usable final suspicion data. */
-export const SHARE_CARD_SUSPICION_UNAVAILABLE = 'final suspicion unavailable';
+export const SHARE_CARD_SUSPICION_UNAVAILABLE = 'Final suspicion unavailable';
 
 const BOARD_LABELS: Record<string, string> = {
   '9-standard': '9-Player Standard',
@@ -46,7 +46,7 @@ export interface ShareCardQuote {
   round: number;
   speakerId: number;
   targetId: number | null;
-  /** Short English source line, e.g. `Day 2 · Seat 4 voted for you`. */
+  /** Short English source line, e.g. `Day 2: Seat 4 voted for you`. */
   label: string;
   /** Whitespace-normalized, length-capped quote (may end with an ellipsis). */
   text: string;
@@ -162,7 +162,7 @@ const collectQuotes = (replay: ReplayRecord, humanSeat: number): ShareCardQuote[
       round: row.round,
       speakerId: row.voterId,
       targetId: row.targetId,
-      label: `Day ${row.round} · Seat ${row.voterId} voted for you`,
+      label: `Day ${row.round}: Seat ${row.voterId} voted for you`,
       rawText: englishVoteReason(row.reason),
     })),
     ...wolfRows.map(row => ({
@@ -170,7 +170,7 @@ const collectQuotes = (replay: ReplayRecord, humanSeat: number): ShareCardQuote[
       round: row.round,
       speakerId: row.speakerId,
       targetId: null,
-      label: `Night ${row.round} · Seat ${row.speakerId} wolf chat`,
+      label: `Night ${row.round}: Seat ${row.speakerId} in wolf chat`,
       rawText: row.message,
     })),
   ];
@@ -229,21 +229,21 @@ export const buildShareCardModel = (replay: ReplayRecord): ShareCardModel => {
   const mostSuspiciousPercent = percent(mostSuspiciousScore);
   const rankText = humanRank !== null ? `#${humanRank} of ${rankedPlayerCount}` : '—';
   const mostSuspiciousText = mostSuspiciousSeat !== null
-    ? `Seat ${mostSuspiciousSeat} · ${mostSuspiciousPercent ?? '—'}`
+    ? `Seat ${mostSuspiciousSeat}, ${mostSuspiciousPercent ?? '—'}`
     : '—';
 
   const boardLabel = BOARD_LABELS[safeReplay.boardId] ?? safeReplay.boardId ?? 'Standard';
   const outcomeLabel = WINNER_LABELS[safeReplay.outcome?.winner] ?? safeReplay.outcome?.winner ?? 'Match complete';
   const rounds = typeof safeReplay.outcome?.rounds === 'number' ? safeReplay.outcome.rounds : 0;
-  const roundsLine = `${rounds} round${rounds === 1 ? '' : 's'} · ${outcomeLabel}`;
-  const seatLine = `Seat ${humanSeat}${humanRole ? ` · ${humanRole}` : ''}`;
+  const roundsLine = `${rounds} round${rounds === 1 ? '' : 's'}, ${outcomeLabel}`;
+  const seatLine = `Seat ${humanSeat}${humanRole ? `, ${humanRole}` : ''}`;
 
   const stats: ShareCardStat[] = hasSuspicion ? [
     {
       key: 'average',
       label: 'AI average suspicion',
       value: averageSuspicionPercent ?? '—',
-      detail: `Final read · Day ${finalRound} · scale 0–100%`,
+      detail: `Final read on Day ${finalRound}, out of 100%`,
     },
     {
       key: 'rank',
@@ -271,7 +271,7 @@ export const buildShareCardModel = (replay: ReplayRecord): ShareCardModel => {
     humanSeat,
     humanRole,
     seatLine,
-    metaLine: `${boardLabel} · ${roundsLine}`,
+    metaLine: `${boardLabel}, ${roundsLine}`,
     roundsLine,
     finalRound,
     suspicionAvailable: hasSuspicion,
@@ -335,8 +335,31 @@ export interface ShareCardCanvasLike {
   toBlob?: (callback: (blob: Blob | null) => void, type?: string, quality?: number) => void;
 }
 
-const FONT_STACK = '"Inter", "Noto Sans", system-ui, -apple-system, sans-serif';
-const font = (weight: number, size: number): string => `${weight} ${size}px ${FONT_STACK}`;
+/* Canvas can't read CSS variables, so the DESIGN.md families are named here:
+   Cormorant Garamond for titles (22px and up), Source Serif 4 for text. */
+const DISPLAY_STACK = '"Cormorant Garamond", "Noto Serif SC", "Songti SC", Georgia, serif';
+const TEXT_STACK = '"Source Serif 4", "Noto Serif SC", "Songti SC", Georgia, serif';
+const font = (weight: number, size: number): string => `${weight} ${size}px ${TEXT_STACK}`;
+const displayFont = (weight: number, size: number): string => `${weight} ${size}px ${DISPLAY_STACK}`;
+
+/** The faces the card draws with; loading them first keeps the PNG off the fallback serif. */
+export const SHARE_CARD_FONT_FACES = [
+  displayFont(600, 66),
+  displayFont(500, 48),
+  font(400, 26),
+  font(600, 26),
+] as const;
+
+const FONT_LOAD_TIMEOUT_MS = 1500;
+
+/** Waits (at most 1.5s) for the card's web fonts; a no-op where document.fonts is missing. */
+export const loadShareCardFonts = async (
+  fonts: Pick<FontFaceSet, 'load'> | undefined = typeof document !== 'undefined' ? document.fonts : undefined,
+): Promise<void> => {
+  if (!fonts || typeof fonts.load !== 'function') return;
+  const loads = Promise.all(SHARE_CARD_FONT_FACES.map(face => fonts.load(face).catch(() => [])));
+  await Promise.race([loads, new Promise(resolve => setTimeout(resolve, FONT_LOAD_TIMEOUT_MS))]);
+};
 
 /**
  * Greedy wrap for mixed English/CJK quotes. Tokens that do not fit on their own
@@ -437,19 +460,19 @@ export const drawShareCard = (
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
 
-  ctx.font = font(700, 24);
+  ctx.font = font(600, 24);
   ctx.fillStyle = '#a1a1aa';
-  ctx.fillText('AI WEREWOLF · POST-GAME', pad, 92);
+  ctx.fillText('AI Werewolf, after the game', pad, 92);
 
-  ctx.font = font(900, 66);
+  ctx.font = displayFont(600, 66);
   ctx.fillStyle = '#fafafa';
   ctx.fillText(model.title, pad, 176);
 
-  ctx.font = font(500, 30);
+  ctx.font = font(400, 30);
   ctx.fillStyle = '#d4d4d8';
   ctx.fillText(model.subtitle, pad, 226);
 
-  ctx.font = font(500, 26);
+  ctx.font = font(400, 26);
   ctx.fillStyle = '#a1a1aa';
   ctx.fillText(model.metaLine, pad, 272);
 
@@ -459,14 +482,14 @@ export const drawShareCard = (
   // Seat + revealed role.
   ctx.fillStyle = 'rgba(24,24,27,0.92)';
   ctx.fillRect(pad, 328, contentWidth, 118);
-  ctx.font = font(700, 22);
+  ctx.font = font(600, 22);
   ctx.fillStyle = '#71717a';
-  ctx.fillText('YOUR SEAT · REVEALED AT GAME OVER', pad + 26, 366);
-  ctx.font = font(800, 48);
+  ctx.fillText('Your seat, revealed at game over', pad + 26, 366);
+  ctx.font = displayFont(600, 48);
   ctx.fillStyle = '#f4f4f5';
   ctx.fillText(model.seatLine, pad + 26, 424);
   ctx.textAlign = 'right';
-  ctx.font = font(500, 24);
+  ctx.font = font(400, 24);
   ctx.fillStyle = '#a1a1aa';
   ctx.fillText(model.outcomeLabel, pad + contentWidth - 26, 424);
   ctx.textAlign = 'left';
@@ -477,14 +500,14 @@ export const drawShareCard = (
       ctx.fillStyle = 'rgba(9,9,11,0.6)';
       ctx.fillRect(pad, cursorY, contentWidth, 96);
       ctx.fillStyle = '#71717a';
-      ctx.font = font(700, 20);
-      ctx.fillText(stat.label.toUpperCase(), pad + 24, cursorY + 32);
+      ctx.font = font(600, 20);
+      ctx.fillText(stat.label, pad + 24, cursorY + 32);
       ctx.fillStyle = '#fafafa';
-      ctx.font = font(800, 44);
+      ctx.font = displayFont(600, 44);
       ctx.fillText(stat.value, pad + 24, cursorY + 78);
       ctx.textAlign = 'right';
       ctx.fillStyle = '#a1a1aa';
-      ctx.font = font(500, 22);
+      ctx.font = font(400, 22);
       ctx.fillText(stat.detail, pad + contentWidth - 24, cursorY + 56);
       ctx.textAlign = 'left';
       cursorY += 106;
@@ -493,19 +516,19 @@ export const drawShareCard = (
     ctx.fillStyle = 'rgba(127,29,29,0.35)';
     ctx.fillRect(pad, cursorY, contentWidth, 96);
     ctx.fillStyle = '#fca5a5';
-    ctx.font = font(700, 34);
+    ctx.font = font(600, 34);
     ctx.fillText(SHARE_CARD_SUSPICION_UNAVAILABLE, pad + 24, cursorY + 58);
     cursorY += 106;
   }
 
   cursorY += 44;
-  ctx.font = font(800, 32);
+  ctx.font = displayFont(600, 32);
   ctx.fillStyle = '#f4f4f5';
   ctx.fillText(model.quotesTitle, pad, cursorY);
   cursorY += 30;
 
   if (model.quotes.length === 0) {
-    ctx.font = font(500, 26);
+    ctx.font = font(400, 26);
     ctx.fillStyle = '#a1a1aa';
     ctx.fillText(model.emptyQuotesText, pad, cursorY + 34);
   } else {
@@ -516,9 +539,9 @@ export const drawShareCard = (
       ctx.fillRect(pad, cursorY, contentWidth, blockHeight);
       ctx.fillStyle = '#b91c1c';
       ctx.fillRect(pad, cursorY, 4, blockHeight);
-      ctx.font = font(700, 19);
+      ctx.font = font(600, 19);
       ctx.fillStyle = '#a1a1aa';
-      ctx.fillText(quote.label.toUpperCase(), pad + 24, cursorY + 28);
+      ctx.fillText(quote.label, pad + 24, cursorY + 28);
       ctx.font = font(400, 26);
       ctx.fillStyle = '#e4e4e7';
       lines.forEach((line, index) => {
@@ -530,7 +553,7 @@ export const drawShareCard = (
 
   ctx.fillStyle = 'rgba(244,244,245,0.14)';
   ctx.fillRect(pad, height - 66, contentWidth, 1);
-  ctx.font = font(500, 20);
+  ctx.font = font(400, 20);
   ctx.fillStyle = '#71717a';
   ctx.fillText(model.footer, pad, height - 32);
 
@@ -652,6 +675,7 @@ export const exportShareCardPng = async (
       return exportFailure('to-blob-unavailable', 'canvas.toBlob is unavailable.');
     }
 
+    await loadShareCardFonts();
     try {
       drawShareCard(model, canvas);
     } catch {

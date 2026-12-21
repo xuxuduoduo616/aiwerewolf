@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import postcss, { type AtRule, type Rule } from 'postcss';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import GameRoom, { bindResponsiveRoomScrollReset, GamePlayerSeat } from './GameRoom';
+import GameRoom, { bindResponsiveRoomScrollReset, GamePlayerSeat, LOW_TIME_SECONDS, MatchTimer, isLowTime } from './GameRoom';
 
 class ControlledMediaQuery {
   matches: boolean;
@@ -399,8 +399,8 @@ describe('GameRoom responsive layout contract', () => {
     expect(appSource).toContain('isFinalTwelvePlayerShoulderSeat ? 40.5 : 37');
   });
 
-  it('keeps Return to Lobby above 44px during the scaled victory intro', () => {
-    expect(appSource).toContain('className="mt-5 action-button game-return-button"');
+  it('keeps Return to the village above 44px during the scaled victory intro', () => {
+    expect(appSource).toContain('variant="seal" onClick={returnToLobby} className="mt-5 game-return-button"');
     expect(responsiveCss).toMatch(/\.game-room \.game-return-button\s*\{[\s\S]*?min-height:\s*49px;/);
     const returnTarget = effectiveCascade(1440, selector => selector.trim() === '.game-room .game-return-button' || selector.trim() === '.action-button');
     expect(returnTarget['min-height']).toBe('49px');
@@ -417,6 +417,60 @@ describe('GameRoom responsive layout contract', () => {
     const responsiveSpeechConsole = effectiveCascade(768, matchesSpeechConsole);
     expect(desktopSpeechConsole.width).toBe('336px');
     expect(responsiveSpeechConsole.width).toBe('min(390px, 54vw)');
-    expect(responsiveCss).toMatch(/\.game-room \.game-speech-presets\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);/);
+    expect(responsiveCss).toMatch(/\.game-room \.game-speech-presets\s*\{[\s\S]*?flex-wrap:\s*wrap;/);
   });
 });
+
+describe('match countdown low-time cue', () => {
+  it('starts at ten seconds, never while paused', () => {
+    expect(LOW_TIME_SECONDS).toBe(10);
+    expect(isLowTime(11, false)).toBe(false);
+    expect(isLowTime(10, false)).toBe(true);
+    expect(isLowTime(1, false)).toBe(true);
+    expect(isLowTime(0, false)).toBe(true);
+    expect(isLowTime(5, true)).toBe(false);
+    expect(isLowTime(null, false)).toBe(false);
+  });
+
+  it('changes shape and weight, not just colour, and keeps the timer-pill hook', () => {
+    const steady = renderToStaticMarkup(<MatchTimer seconds={44} paused={false} />);
+    const low = renderToStaticMarkup(<MatchTimer seconds={9} paused={false} />);
+    expect(steady).toMatch(/^<div class="timer-pill">/);
+    expect(steady).toContain('lucide-clock');
+    expect(low).toMatch(/^<div class="timer-pill timer-pill--low" data-low-time="true">/);
+    expect(low).toContain('lucide-hourglass');
+    expect(low.replace(/<[^>]+>/g, '')).toBe('9s');
+
+    const lowRule = responsiveCss.match(/\.game-room \.timer-pill\.timer-pill--low\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(lowRule).toContain('var(--danger)');
+    expect(lowRule).toContain('var(--stroke)');
+    expect(lowRule).toContain('font-weight: 600');
+  });
+
+  it('pulses at most once per second and not at all under reduced motion', () => {
+    expect(responsiveCss).toMatch(/\.timer-pill--low \.timer-pill__value\s*\{\s*animation: timer-low-tick var\(--dur-panel\) var\(--ease-ink\);\s*\}/);
+    expect(responsiveCss).not.toMatch(/timer-low-tick[^;]*infinite/);
+    expect(responsiveCss).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*html:not\(\[data-motion='full'\]\) \.game-room \.timer-pill--low \.timer-pill__value \{ animation: none; \}/);
+    expect(responsiveCss).toContain("html[data-motion='reduced'] .game-room .timer-pill--low .timer-pill__value");
+    expect(appSource).not.toContain("' urgent'");
+    expect(appSource.match(/<MatchTimer seconds=/g)).toHaveLength(3);
+  });
+
+  it('renders no lobby or economy toast inside the game room', () => {
+    expect(appSource).not.toContain('economy-global-feedback');
+    expect(appSource).not.toMatch(/\{economyFeedback/);
+  });
+});
+
+describe('night phases stay night in Village Day', () => {
+  const tokens = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8');
+  it('re-declares the night colours for a night-phase game room under Village Day', () => {
+    const block = tokens.match(/:root\[data-village-time='day'\] :is\(\.game-room\[data-time='night'\][^{]*\{([^}]*)\}/)?.[1] ?? '';
+    const night = tokens.match(/:root \{[\s\S]*?--surface-page: (#[0-9a-f]+);[\s\S]*?--text-strong: (#[0-9a-f]+);[\s\S]*?--focus: (#[0-9a-f]+);/);
+    expect(night).not.toBeNull();
+    expect(block).toContain(`--surface-page: ${night?.[1]};`);
+    expect(block).toContain(`--text-strong: ${night?.[2]};`);
+    expect(block).toContain(`--focus: ${night?.[3]};`);
+  });
+});
+

@@ -25,7 +25,8 @@ const BASE_URL = `http://127.0.0.1:${PORT}`;
 const SMOKE_SPECS = [
   '**/intro.spec.ts',
   '**/guest-start.spec.ts',
-  '**/onboarding-guide.spec.ts',
+  '**/village.spec.ts',
+  '**/guide.spec.ts',
   '**/first-day-speech-vote.spec.ts',
   '**/language-audio-toggle.spec.ts',
   '**/voice-input.spec.ts',

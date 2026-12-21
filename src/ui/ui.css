@@ -1,0 +1,576 @@
+/* ─── Ink Village atoms ────────────────────────────────────────────────────
+   Tokens only (src/styles/tokens.css): no raw colours, no literal radii or
+   font sizes, no !important, no backdrop-filter, no glow. The style-budget
+   test holds this file at zero. Hover rules sit behind (hover: hover) so touch
+   screens never keep a stuck hover. */
+
+/* ── Shared: lantern-light focus ring ── */
+.ui-button:focus-visible,
+.ui-icon-button:focus-visible,
+.ui-plaque:focus-visible,
+.ui-tabs__tab:focus-visible,
+.ui-tabs__panel:focus-visible,
+.ui-segmented__option:focus-visible,
+.ui-drawer__panel:focus-visible {
+  outline: var(--stroke) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* ── Shared: brush underline, drawn with transform and opacity only ── */
+.ui-brush {
+  position: relative;
+}
+.ui-brush::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(var(--space-1) * -0.5);
+  height: var(--stroke);
+  background: linear-gradient(90deg, transparent, var(--focus) 10%, var(--focus) 72%, transparent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  opacity: 0;
+  transition:
+    transform var(--dur-quick) var(--ease-ink),
+    opacity var(--dur-quick) var(--ease-ink);
+  pointer-events: none;
+}
+.ui-button--text:focus-visible .ui-brush::after,
+.ui-plaque:focus-visible .ui-brush::after,
+.ui-tabs__tab[aria-selected='true'] .ui-brush::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+/* ── Button ── */
+.ui-button {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--hit-min);
+  min-height: var(--hit-min);
+  margin: 0;
+  padding: var(--space-2) var(--space-5);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-cut);
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-align: center;
+  text-transform: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--dur-instant) var(--ease-ink),
+    border-color var(--dur-quick) var(--ease-ink),
+    box-shadow var(--dur-quick) var(--ease-ink),
+    color var(--dur-quick) var(--ease-ink),
+    transform var(--dur-instant) var(--ease-ink);
+}
+.ui-button--lg {
+  min-height: var(--space-7);
+  padding: var(--space-3) var(--space-6);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+.ui-button__sub {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  font-weight: 400;
+}
+.ui-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Seal: the one cinnabar action. Hover wakes the carved frame of the seal. */
+.ui-button--seal {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--action-text);
+}
+.ui-button--seal:focus-visible {
+  box-shadow: inset 0 0 0 var(--stroke) var(--action), inset 0 0 0 calc(var(--stroke) + var(--hairline)) var(--action-text);
+}
+.ui-button--seal:active:not(:disabled) {
+  border-color: var(--action-press);
+  background: var(--action-press);
+}
+
+/* Ink: a hairline box for secondary actions on paper. */
+.ui-button--ink {
+  border-color: var(--line-strong);
+}
+.ui-button--ink:active:not(:disabled) {
+  background: var(--line-soft);
+}
+
+/* Text: no box; a brush stroke appears under it. */
+.ui-button--text {
+  padding-inline: var(--space-2);
+}
+
+.ui-button:disabled {
+  border-color: var(--line-soft);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+.ui-button--text:disabled {
+  border-color: transparent;
+}
+
+/* ── IconButton ── */
+.ui-icon-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--hit-min);
+  height: var(--hit-min);
+  margin: 0;
+  padding: 0;
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-cut);
+  background: transparent;
+  color: var(--text-strong);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color var(--dur-quick) var(--ease-ink),
+    color var(--dur-quick) var(--ease-ink),
+    transform var(--dur-instant) var(--ease-ink);
+}
+.ui-icon-button__icon {
+  display: inline-grid;
+  place-items: center;
+  width: var(--space-5);
+  height: var(--space-5);
+}
+.ui-icon-button__icon > svg {
+  width: 100%;
+  height: 100%;
+}
+.ui-icon-button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.ui-icon-button[aria-pressed='true'],
+.ui-icon-button[aria-expanded='true'] {
+  color: var(--focus);
+}
+.ui-icon-button:disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+.ui-icon-button__tip {
+  display: none;
+}
+
+/* ── Seal (印) ── */
+.ui-seal {
+  --seal-size: var(--space-6);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--seal-size);
+  height: var(--seal-size);
+  border: var(--hairline) solid transparent;
+  border-radius: var(--radius-cut);
+  font-family: var(--font-glyph);
+  font-weight: 400;
+  line-height: 1;
+  user-select: none;
+}
+.ui-seal--xs { --seal-size: var(--space-4); }
+.ui-seal--sm { --seal-size: var(--space-5); }
+.ui-seal--lg { --seal-size: var(--space-7); }
+.ui-seal--round { border-radius: var(--radius-round); }
+.ui-seal--cinnabar {
+  border-color: var(--action);
+  background: var(--action);
+  color: var(--action-text);
+}
+.ui-seal--ink {
+  border-color: var(--text-strong);
+  background: var(--text-strong);
+  color: var(--surface-page);
+}
+.ui-seal--paper {
+  border-color: var(--line-strong);
+  background: var(--surface-raised);
+  color: var(--text-strong);
+}
+.ui-seal__glyph {
+  font-size: calc(var(--seal-size) * 0.64);
+}
+.ui-seal--pair .ui-seal__glyph {
+  writing-mode: vertical-rl;
+  font-size: calc(var(--seal-size) * 0.42);
+}
+
+/* ── Panel (纸) ── */
+.ui-panel {
+  padding: var(--space-5);
+  border: var(--hairline) solid var(--line-soft);
+  border-radius: var(--radius-none);
+  background: var(--surface-paper);
+  color: var(--text-strong);
+}
+.ui-panel--raised {
+  background: var(--surface-raised);
+}
+
+/* ── Plaque (牌匾): a place label on the painting ── */
+.ui-plaque {
+  position: relative;
+  display: inline-flex;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-none);
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Lamplight at night, an ink pool by day; behind the board, never over text. */
+.ui-plaque__halo {
+  position: absolute;
+  inset: calc(var(--space-5) * -1);
+  background: radial-gradient(closest-side, var(--halo), transparent);
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity var(--dur-quick) var(--ease-ink),
+    transform var(--dur-quick) var(--ease-ink);
+  pointer-events: none;
+}
+.ui-plaque__board {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--hit-min);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-none);
+  background: var(--surface-paper);
+  transition:
+    border-color var(--dur-quick) var(--ease-ink),
+    transform var(--dur-instant) var(--ease-ink);
+}
+.ui-plaque__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.ui-plaque__name {
+  font-family: var(--font-ink-brush);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 400;
+}
+.ui-plaque__sub {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-muted);
+}
+.ui-plaque:focus-visible .ui-plaque__halo {
+  opacity: 1;
+  transform: scale(1);
+}
+.ui-plaque:focus-visible .ui-plaque__board {
+  border-color: var(--focus);
+}
+.ui-plaque:active .ui-plaque__board {
+  transform: translateY(1px);
+}
+
+/* ── ScrollMount (立轴装裱) ──
+   Proportions are in cqi so the mount scales with the painting. Structure is
+   carried by tone, not lines: silk for 天头/地头, lighter trim for 隔水 and
+   the 惊燕 ribbons, one hairline round the painting. The image is never
+   cropped or masked: 3:4, object-fit contain. */
+.ui-scroll {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: var(--scroll-width, 100%);
+  max-width: 100%;
+  margin: 0;
+}
+.ui-scroll__hang {
+  width: 100%;
+}
+/* The mount is inset so the roller ends show on both sides. */
+.ui-scroll__mount {
+  margin-inline: 3cqi;
+  border: var(--hairline) solid var(--mount-edge);
+  border-top: 1.2cqi solid var(--mount-rod);
+  border-radius: var(--radius-none);
+  background: var(--mount-silk);
+}
+.ui-scroll__heaven {
+  position: relative;
+  height: 17cqi;
+}
+.ui-scroll__ribbon {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.8cqi;
+  background: var(--mount-trim);
+}
+.ui-scroll__ribbon:first-child { left: 31%; }
+.ui-scroll__ribbon:last-child { right: 31%; }
+.ui-scroll__surround {
+  margin-inline: 3.6cqi;
+  padding: 2.6cqi 1.4cqi;
+  background: var(--mount-trim);
+}
+.ui-scroll__frame {
+  border: var(--hairline) solid var(--mount-line);
+  line-height: 0;
+}
+.ui-scroll__image {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  object-fit: contain;
+}
+.ui-scroll__sheet {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 4;
+  background: var(--surface-raised);
+  color: var(--text-strong);
+  line-height: normal;
+}
+.ui-scroll__earth {
+  height: 9cqi;
+}
+.ui-scroll__roller {
+  height: 2.6cqi;
+  margin-top: -1.3cqi;
+  border-radius: var(--radius-cut);
+  background: var(--mount-rod);
+}
+.ui-scroll__caption {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  color: var(--text-muted);
+}
+
+/* ── Tabs (brush underline) ── */
+.ui-tabs__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-5);
+  border-bottom: var(--hairline) solid var(--line-soft);
+}
+.ui-tabs__tab {
+  min-height: var(--hit-min);
+  margin: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-radius: var(--radius-cut);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--dur-quick) var(--ease-ink);
+}
+.ui-tabs__tab[aria-selected='true'] {
+  color: var(--text-strong);
+}
+.ui-tabs__panel {
+  padding-top: var(--space-5);
+}
+
+/* ── Segmented (radio strip) ── */
+.ui-segmented {
+  display: inline-flex;
+  max-width: 100%;
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-cut);
+}
+.ui-segmented__option {
+  min-height: var(--hit-min);
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  border-radius: var(--radius-none);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-quick) var(--ease-ink),
+    color var(--dur-quick) var(--ease-ink);
+}
+.ui-segmented__option + .ui-segmented__option {
+  border-left: var(--hairline) solid var(--line-soft);
+}
+/* Selected = lantern light along the bottom edge. */
+.ui-segmented__option[aria-checked='true'] {
+  background: var(--surface-raised);
+  color: var(--text-strong);
+  box-shadow: inset 0 calc(var(--stroke) * -1) 0 var(--focus);
+}
+
+/* ── Drawer (right-edge paper over a still scene) ── */
+.ui-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-panel);
+  display: flex;
+  justify-content: flex-end;
+}
+.ui-drawer__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  animation: ui-fade-in var(--dur-panel) var(--ease-ink) both;
+}
+.ui-drawer__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, var(--drawer-width, 24rem));
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding:
+    max(var(--space-5), env(safe-area-inset-top, 0px))
+    max(var(--space-5), env(safe-area-inset-right, 0px))
+    max(var(--space-5), env(safe-area-inset-bottom, 0px))
+    var(--space-5);
+  border-left: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-none);
+  background: var(--surface-paper);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  animation: ui-drawer-in var(--dur-panel) var(--ease-ink) both;
+}
+.ui-drawer__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--hairline) solid var(--line-soft);
+}
+.ui-drawer__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
+}
+.ui-drawer__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+@keyframes ui-drawer-in {
+  from { transform: translateX(var(--panel-shift)); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes ui-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ── Hover (pointer devices only) ── */
+@media (hover: hover) {
+  .ui-button--seal:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 var(--stroke) var(--action), inset 0 0 0 calc(var(--stroke) + var(--hairline)) var(--action-text);
+  }
+  .ui-button--ink:hover:not(:disabled) {
+    border-color: var(--focus);
+  }
+  .ui-button--text:hover:not(:disabled) .ui-brush::after,
+  .ui-plaque:hover .ui-brush::after {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  .ui-icon-button:hover:not(:disabled) {
+    border-color: var(--line-soft);
+    color: var(--focus);
+  }
+  .ui-plaque:hover .ui-plaque__halo {
+    opacity: 1;
+    transform: scale(1);
+  }
+  .ui-plaque:hover .ui-plaque__board {
+    border-color: var(--focus);
+  }
+  .ui-tabs__tab:hover,
+  .ui-segmented__option:hover {
+    color: var(--text-strong);
+  }
+}
+
+/* Tooltip: only where hover is precise; touch users read the label elsewhere. */
+@media (hover: hover) and (pointer: fine) {
+  .ui-icon-button__tip {
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    left: 50%;
+    z-index: var(--z-toast);
+    display: block;
+    padding: var(--space-1) var(--space-2);
+    border: var(--hairline) solid var(--line-soft);
+    border-radius: var(--radius-cut);
+    background: var(--surface-raised);
+    color: var(--text-strong);
+    font-family: var(--font-ui);
+    font-size: var(--fs-meta);
+    line-height: var(--lh-meta);
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate(-50%, calc(var(--space-1) * -1));
+    transition:
+      opacity var(--dur-quick) var(--ease-ink),
+      transform var(--dur-quick) var(--ease-ink);
+    pointer-events: none;
+  }
+  .ui-icon-button:hover .ui-icon-button__tip {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  /* At the right edge (the drawer's close button) the tip hangs leftwards so it stays on screen. */
+  .ui-drawer__header .ui-icon-button__tip {
+    left: auto;
+    right: 0;
+    transform: translateY(calc(var(--space-1) * -1));
+  }
+  .ui-drawer__header .ui-icon-button:hover .ui-icon-button__tip {
+    transform: none;
+  }
+}

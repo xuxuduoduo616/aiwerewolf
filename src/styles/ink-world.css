@@ -156,7 +156,7 @@
     linear-gradient(180deg, rgba(6, 8, 11, 0.48) 0%, rgba(6, 8, 11, 0.16) 24%, rgba(6, 8, 11, 0.24) 76%, rgba(5, 7, 10, 0.72) 100%);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .ink-world-still {
     object-position: var(--ink-focal-mobile, 50% 50%);
   }
@@ -179,16 +179,96 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ink-world-still {
+  html:not([data-motion='full']) .ink-world-still {
     transform: none;
   }
 
-  .ink-world-mist,
-  .ink-world-layer {
+  html:not([data-motion='full']) .ink-world-mist,
+  html:not([data-motion='full']) .ink-world-layer {
     animation: none;
   }
 
-  .ink-world-mist {
+  html:not([data-motion='full']) .ink-world-mist {
     opacity: 0.08;
   }
+}
+html[data-motion='reduced'] .ink-world-still {
+    transform: none;
+  }
+html[data-motion='reduced'] .ink-world-mist,
+  html[data-motion='reduced'] .ink-world-layer {
+    animation: none;
+  }
+html[data-motion='reduced'] .ink-world-mist {
+    opacity: 0.08;
+  }
+
+/* ─── Village lobby: one drifting painting, lamps in register ───────────────
+   The WebGL layer draws the painting 1/0.988 larger about the centre (its
+   overscan); the still and the inked copy are scaled to match, so the place
+   lamps (villageGeometry.ts) sit on the same buildings whichever is showing.
+   Pointer parallax is CSS here (the shader's stays at rest): painting 4px,
+   foreground pine and bamboo 12px. `translate` composes with the sway
+   animations, which own `transform`. --village-px/py are set by
+   VillageParallax and stay 0 for touch and reduced motion. */
+.ink-world[data-ink-scene='lobby'] .ink-world-still,
+.ink-world-inked {
+  scale: 1.0121;
+}
+
+.ink-world[data-ink-scene='lobby'] :is(.ink-world-still, .ink-world-webgl, .ink-world-inked) {
+  translate: calc(var(--village-px, 0) * -4px) calc(var(--village-py, 0) * -4px);
+  transition: translate var(--dur-quick) var(--ease-ink);
+}
+
+.ink-world[data-ink-scene='lobby'] .ink-world-layer {
+  translate: calc(var(--village-px, 0) * -12px) calc(var(--village-py, 0) * -12px);
+  transition: translate var(--dur-quick) var(--ease-ink);
+}
+
+/* Village Day, pain point A: an inked copy of the lobby painting multiplied
+   over the foreground only (墨分五色: near = scorched and sharp, far = clear).
+   Masks: the front houses and stairs, and the middle cluster under the
+   Village Folk lamp (kept below 55% of the height so the far peaks stay
+   pale). The shader sways the painted pine and bamboo and ripples the water,
+   so those stay unmasked (the full-ink foreground layers ink them instead). */
+.ink-world-inked {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: var(--ink-focal-desktop, 50% 50%);
+  filter: contrast(1.5) brightness(0.9) saturate(0.6);
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  --inked-mask:
+    radial-gradient(ellipse 22% 34% at 88% 66%, black 30%, transparent 100%),
+    radial-gradient(ellipse 14% 30% at 84% 92%, black 20%, transparent 100%),
+    radial-gradient(ellipse 13% 9% at 61% 64%, color-mix(in srgb, black 85%, transparent) 40%, transparent 100%),
+    radial-gradient(ellipse 7% 6% at 55% 66%, color-mix(in srgb, black 70%, transparent) 30%, transparent 100%);
+  -webkit-mask-image: var(--inked-mask);
+  mask-image: var(--inked-mask);
+}
+
+/* Village Day: the two foreground layers at full ink. */
+:root[data-village-time='day'] .ink-world[data-ink-scene='lobby'] .ink-world-layer.ink-world-layer {
+  opacity: 1;
+}
+
+@media (max-width: 767px) {
+  .ink-world-inked {
+    object-position: var(--ink-focal-mobile, 50% 50%);
+    /* Phones crop to the village: ink the houses across the lower right. */
+    --inked-mask:
+      radial-gradient(ellipse 46% 30% at 78% 70%, black 30%, transparent 100%);
+  }
+}
+
+/* Phone sign-in: the pass sheet covers the lower half, so the painting rides
+   up and leans right; the swordsman's hat, face and shoulders and most of the
+   moon sit above the sheet instead of a hat alone. Static, no motion. */
+@media (max-width: 767px) {
+  .ink-world[data-ink-scene='sign-in'] { transform: translateY(-14vh); }
 }

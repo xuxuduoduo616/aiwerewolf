@@ -201,13 +201,15 @@ const WOLF_HEAD: readonly number[] = [
 /** Slanted eyes, outer corners raised; the right one, mirrored for the left. */
 const WOLF_EYE: readonly number[] = [0.08, 0.03, 0.2, -0.07, 0.38, -0.14, 0.32, -0.02, 0.2, 0.05];
 const WOLF_NOSE: readonly number[] = [-0.09, 0.6, 0.09, 0.6, 0, 0.7];
-const WOLF_SCALE = 0.92;
+const WOLF_SCALE = 1.12;
+/** Shift the head up inside the glass so the muzzle stays visible while the pointer stirs the ink. */
+const WOLF_RISE = -0.1;
 
 const place = (shape: readonly number[], ball: CrystalBall, mirror = false): number[] => {
   const s = ball.inner * WOLF_SCALE;
   const out: number[] = [];
   for (let i = 0; i < shape.length; i += 2) {
-    out.push(ball.cx + (mirror ? -shape[i] : shape[i]) * s, ball.cy + 0.04 * ball.inner + shape[i + 1] * s);
+    out.push(ball.cx + (mirror ? -shape[i] : shape[i]) * s, ball.cy + WOLF_RISE * ball.inner + shape[i + 1] * s);
   }
   return out;
 };

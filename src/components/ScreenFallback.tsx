@@ -1,5 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
+import { readMotionAllowed } from './village/villageCue';
+import { inPlacePortal } from './village/placePortal';
+import '../styles/village/polish.css';
 
 interface Props {
   label?: string;
@@ -15,15 +18,36 @@ const ScreenFallback: React.FC<Props> = ({ label = 'Loading...', inline = false 
   </div>
 );
 
+/** Longest the curtain may stay mounted: --dur-panel (280 ms) plus a margin for a slow first paint. */
+export const CURTAIN_MAX_MS = 700;
+
 /**
- * Mount-only dark unveil: covers the first frames of a freshly mounted
- * screen and fades out (opacity only), then removes itself. Purely
- * decorative and pointer-transparent; skipped under reduced motion via CSS.
+ * Mount-only ink unveil into the village: one paper-coloured sheet that lifts
+ * (opacity only, --dur-panel) and removes itself. It portals to
+ * document.body at --z-curtain so it covers the HUD and the places, which
+ * also portal there, at every width. The lift starts with the shell's
+ * first frame: a CSS animation on the compositor, so the village's own
+ * start-up work (WebGL, particles) cannot hold it back as a scripted start did.
+ * Pointer-transparent and decorative; none at all under reduced motion.
  */
-export const ScreenCurtain: React.FC = () => {
-  const [done, setDone] = useState(false);
+export const ScreenCurtain: React.FC<{ motion?: boolean }> = ({ motion }) => {
+  const [enabled] = useState(() => motion ?? readMotionAllowed());
+  const [done, setDone] = useState(!enabled);
+
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined') return undefined;
+    const fallback = window.setTimeout(() => setDone(true), CURTAIN_MAX_MS);
+    return () => window.clearTimeout(fallback);
+  }, [enabled]);
+
   if (done) return null;
-  return <div className="screen-curtain" aria-hidden="true" onAnimationEnd={() => setDone(true)} />;
+  return inPlacePortal(
+    <div
+      className="ink-curtain"
+      aria-hidden="true"
+      onAnimationEnd={() => setDone(true)}
+    />,
+  );
 };
 
 export default ScreenFallback;

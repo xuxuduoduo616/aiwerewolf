@@ -162,10 +162,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wuxia-avatar,
-  .wuxia-avatar--premium::before,
-  .wuxia-avatar-frame,
-  .wuxia-avatar-frame--crimson-moon {
+  html:not([data-motion='full']) .wuxia-avatar,
+  html:not([data-motion='full']) .wuxia-avatar--premium::before,
+  html:not([data-motion='full']) .wuxia-avatar-frame,
+  html:not([data-motion='full']) .wuxia-avatar-frame--crimson-moon {
     animation: none !important;
     transition: none !important;
     transform: none !important;

@@ -1,0 +1,405 @@
+/* ─── The village home: one painting, three lit places (DESIGN.md §1–§8) ────
+   Tokens only (zero-tolerance zone). The painting is the hero: text lives in
+   the liubai column on the left, the places hang on the painted buildings,
+   and the one cinnabar seal in view is Start Game. */
+
+.village-home {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-scene-fg);
+  pointer-events: none;
+  color: var(--text-strong);
+  font-family: var(--font-ink-brush);
+}
+.village-home :is(h1, p, button, span, .ui-button, .ui-plaque, .ui-plaque__name, .ui-plaque__sub, .ui-button__label, .ui-button__sub, .t-h1, .t-lead, .t-ui, .t-body) {
+  font-family: var(--font-ink-brush);
+}
+.village-home :is(.ui-seal, .ui-seal__glyph) {
+  font-family: var(--font-glyph);
+}
+.village-home :is(.vhud-music__title, .vhud-music__subtitle) {
+  font-family: var(--font-ink-brush);
+}
+.village-home > :not(.village-scene) { pointer-events: auto; }
+
+/* ── Music sits in the HUD row, left of the shell's time and menu buttons ── */
+.village-home__music {
+  position: fixed;
+  top: max(var(--space-5), env(safe-area-inset-top, 0px));
+  right: calc(max(var(--vhud-margin, var(--space-5)), env(safe-area-inset-right, 0px)) + var(--hit-min) * 2 + var(--space-2) * 2);
+  z-index: var(--z-hud);
+}
+
+/* ── The liubai column ── */
+.village-column {
+  /* The column scrolls inside the band between the HUD rows rather than
+     overflowing under the wordmark or the identity row (Largest text on a
+     short screen). The left padding keeps the plaque halo and the focus
+     ring inside the scroll box; the left edge moves out by the same amount,
+     so the right edge the anchors measure is unchanged. */
+  --village-column-pad: var(--space-4);
+  position: absolute;
+  top: var(--vhud-row, var(--space-9));
+  bottom: var(--vhud-row, var(--space-9));
+  left: calc(max(var(--vhud-margin, var(--space-7)), env(safe-area-inset-left, 0px)) - var(--village-column-pad));
+  /* Columns 1–5 of 12 by DESIGN.md; up to half the screen on mid widths so the
+     H1 holds two lines. Anchors measure this box and stay clear of it. */
+  width: calc(clamp(20rem, calc(100vw / 2 - var(--vhud-margin, var(--space-7))), 36rem) + var(--village-column-pad));
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: var(--space-7);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: var(--space-1) 0 var(--space-1) var(--village-column-pad);
+}
+/* The H1 is capped by the screen's height too, so three lines of Largest
+   text still leave the hook, the seal and the places in view. */
+.village-title.t-h1 {
+  --village-title-fit: min(var(--fs-h1), 9vh);
+  font-size: var(--village-title-fit);
+}
+.village-column__lead {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.village-title {
+  margin: 0;
+  color: var(--moon);
+  font-family: var(--font-ink-brush);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  white-space: pre-line;
+  text-wrap: balance;
+}
+.village-start {
+  margin-top: var(--space-6);
+  min-width: 14rem;
+  font-family: var(--font-ink-brush);
+}
+
+/* The places legend: rows, not cards. The names are the accessible names. */
+.village-places ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 26rem;
+}
+.village-places li + li { border-top: var(--hairline) solid var(--line-soft); }
+.village-place.ui-plaque { display: flex; width: 100%; }
+.village-place .ui-plaque__board {
+  width: 100%;
+  padding: var(--space-2) 0;
+  border-color: transparent;
+  background: transparent;
+}
+.village-place .ui-plaque__halo { inset: 0 calc(var(--space-4) * -1); }
+
+/* ── Identity, bottom left ── */
+.village-identity {
+  position: fixed;
+  left: max(var(--vhud-margin, var(--space-7)), env(safe-area-inset-left, 0px));
+  bottom: max(var(--space-5), env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.village-identity__self {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--hit-min);
+  margin: 0;
+  padding: 0 var(--space-3) 0 0;
+  border: 0;
+  border-radius: var(--radius-cut);
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-ink-brush);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+  cursor: pointer;
+}
+.village-identity__self:focus-visible {
+  outline: var(--stroke) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.village-identity__signin.ui-button { font-size: var(--fs-ui); }
+
+/* ── The painting layer: lamps, plaques, the moon ── */
+.village-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.village-scene__drift {
+  position: absolute;
+  inset: 0;
+  translate: calc(var(--village-px, 0) * -4px) calc(var(--village-py, 0) * -4px);
+  transition: translate var(--dur-quick) var(--ease-ink);
+}
+.village-moon {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--moon-r) * 2);
+  height: calc(var(--moon-r) * 2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  transform: translate(calc(var(--moon-x) - var(--moon-r)), calc(var(--moon-y) - var(--moon-r)));
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.village-anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform: translate(var(--ax), var(--ay));
+}
+/* The ink pool (day) or lamplight (night) behind the building. */
+.village-anchor__pool {
+  position: absolute;
+  left: calc(var(--space-9) * -0.75);
+  top: calc(var(--space-9) * -0.75);
+  width: calc(var(--space-9) * 1.5);
+  height: calc(var(--space-9) * 1.5);
+  border-radius: var(--radius-round);
+  background: radial-gradient(closest-side, var(--halo), transparent);
+  opacity: 0;
+  transform: scale(0.8);
+  transition:
+    opacity var(--dur-quick) var(--ease-ink),
+    transform var(--dur-quick) var(--ease-ink);
+  pointer-events: none;
+}
+.village-anchor__lamp {
+  position: absolute;
+  left: calc(var(--space-3) * -0.5);
+  top: calc(var(--space-3) * -0.5);
+  width: var(--space-3);
+  height: var(--space-3);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-round);
+  background: var(--moon);
+}
+/* The hanging cord from the lamp to its plaque. */
+.village-anchor::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: calc(var(--space-3) * 0.5);
+  width: var(--hairline);
+  height: var(--space-3);
+  background: var(--line-strong);
+}
+.village-anchor__plaque.ui-plaque {
+  position: absolute;
+  bottom: var(--space-3);
+  left: 0;
+  white-space: nowrap;
+  pointer-events: auto;
+  transform: translateX(-50%);
+}
+.village-anchor[data-align='end'] .village-anchor__plaque.ui-plaque {
+  left: auto;
+  right: calc(var(--space-5) * -1);
+  transform: none;
+}
+
+/* Lit: hovering the plaque, or hovering or focusing the matching legend row. */
+.village-anchor:has(.village-anchor__plaque:hover) .village-anchor__pool,
+.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible)) .village-anchor[data-place='terrace'] .village-anchor__pool,
+.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible)) .village-anchor[data-place='folk'] .village-anchor__pool,
+.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible)) .village-anchor[data-place='lodging'] .village-anchor__pool {
+  opacity: 1;
+  transform: scale(1);
+}
+.village-anchor[data-place='folk']:has(.village-anchor__plaque:hover) .village-anchor__pool,
+.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible)) .village-anchor[data-place='folk'] .village-anchor__pool {
+  background: radial-gradient(closest-side, var(--halo-bright), transparent);
+  transform: scale(1.2);
+}
+.village-place[data-place='folk']:is(:hover, :focus-visible) .ui-plaque__halo,
+.village-anchor[data-place='folk'] .village-anchor__plaque:is(:hover, :focus-visible) .ui-plaque__halo {
+  opacity: 1;
+  background: radial-gradient(closest-side, var(--halo-bright), transparent);
+  transform: scale(1.2);
+}
+.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible)) .village-anchor[data-place='terrace'] .ui-plaque__board,
+.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible)) .village-anchor[data-place='folk'] .ui-plaque__board,
+.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible)) .village-anchor[data-place='lodging'] .ui-plaque__board {
+  border-color: var(--focus);
+}
+.village-home:has(.village-place[data-place='terrace']:is(:hover, :focus-visible)) .village-anchor[data-place='terrace'] .ui-brush::after,
+.village-home:has(.village-place[data-place='folk']:is(:hover, :focus-visible)) .village-anchor[data-place='folk'] .ui-brush::after,
+.village-home:has(.village-place[data-place='lodging']:is(:hover, :focus-visible)) .village-anchor[data-place='lodging'] .ui-brush::after {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+/* First visit: the Star Terrace lamp breathes a little brighter until a first match is done. */
+.village-anchor[data-cue='true'] .village-anchor__pool {
+  animation: village-lamp-breathe var(--dur-breath) var(--ease-brush) infinite alternate;
+}
+.village-anchor[data-cue='true'] .village-anchor__lamp {
+  animation: village-lamp-swell var(--dur-breath) var(--ease-brush) infinite alternate;
+}
+@keyframes village-lamp-breathe {
+  from { opacity: 0.3; transform: scale(0.85); }
+  to { opacity: 0.85; transform: scale(1); }
+}
+@keyframes village-lamp-swell {
+  from { transform: scale(1); }
+  to { transform: scale(1.3); }
+}
+
+/* ── Village Night: deeper ink under the liubai column only (day: village-day.css) ── */
+:root:not([data-village-time='day']) .wol-shell:has(.village-home) .ink-world[data-ink-scene='lobby'] .ink-world-scrim {
+  background:
+    linear-gradient(90deg,
+      color-mix(in srgb, var(--surface-page) 74%, transparent) 0%,
+      color-mix(in srgb, var(--surface-page) 56%, transparent) 34%,
+      color-mix(in srgb, var(--surface-page) 12%, transparent) 50%,
+      transparent 60%),
+    linear-gradient(180deg, color-mix(in srgb, var(--surface-page) 30%, transparent) 0%, transparent 16%, transparent 84%, color-mix(in srgb, var(--surface-page) 40%, transparent) 100%);
+}
+
+/* ── Village Day: 白描 contours, not glass ── */
+:root[data-village-time='day'] .village-anchor__lamp {
+  border-color: var(--text-strong);
+  background: var(--text-strong);
+}
+:root[data-village-time='day'] .village-anchor__plaque .ui-plaque__board {
+  border-color: var(--line-strong);
+  background: var(--surface-paper);
+}
+
+/* ── Reduced motion: no breathing (durations are already 1ms via tokens) ── */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .village-anchor[data-cue='true'] :is(.village-anchor__pool, .village-anchor__lamp) {
+    animation: none;
+  }
+}
+html[data-motion='reduced'] .village-anchor[data-cue='true'] :is(.village-anchor__pool, .village-anchor__lamp) {
+  animation: none;
+}
+
+/* ── Short desktop screens: tighten the column rhythm ── */
+@media (min-width: 768px) and (max-height: 760px) {
+  .village-column { gap: var(--space-6); }
+  .village-start { margin-top: var(--space-5); }
+}
+/* Large and Largest text on a short screen: the hook keeps its first
+   sentence and the places sit in one row of three, as on phones. */
+@media (min-width: 768px) and (max-height: 800px) {
+  html:is([data-text-size='large'], [data-text-size='largest']) .village-place .ui-plaque__sub { display: none; }
+  html:is([data-text-size='large'], [data-text-size='largest']) .village-column { gap: var(--space-5); }
+  html:is([data-text-size='large'], [data-text-size='largest']) .village-places ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    max-width: none;
+  }
+  html:is([data-text-size='large'], [data-text-size='largest']) .village-places li + li { border-top: 0; }
+  html:is([data-text-size='large'], [data-text-size='largest']) .village-place .ui-plaque__board {
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border-color: var(--line-strong);
+    background: var(--surface-paper);
+    text-align: center;
+  }
+  html:is([data-text-size='large'], [data-text-size='largest']) .village-place .ui-plaque__name {
+    font-size: var(--fs-ui);
+    line-height: var(--lh-ui);
+  }
+  html:is([data-text-size='large'], [data-text-size='largest']) .village-place .ui-plaque__text { align-items: center; }
+}
+
+/* ── Phones: painting on top, a paper sheet below ── */
+@media (max-width: 767px) {
+  .wol-shell:has(.village-home) .ink-world[data-ink-scene='lobby'] {
+    bottom: 50dvh;
+  }
+  /* The HUD row sits where the pine bough hangs; on a phone the bough would sit behind the wordmark. */
+  .wol-shell:has(.village-home) .ink-world[data-ink-scene='lobby'] .ink-world-layer--pine {
+    display: none;
+  }
+  .wol-shell:has(.village-home) .ink-world[data-ink-scene='lobby'] .ink-world-scrim,
+  :root[data-village-time='day'] .wol-shell:has(.village-home) .ink-world[data-ink-scene='lobby'] .ink-world-scrim {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface-page) 56%, transparent) 0%, transparent 24%);
+  }
+
+  .village-column {
+    position: fixed;
+    inset: auto 0 0;
+    width: auto;
+    min-height: 50dvh;
+    max-height: 72dvh;
+    overflow-y: auto;
+    justify-content: flex-start;
+    gap: var(--space-4);
+    padding:
+      var(--space-5)
+      max(var(--space-5), env(safe-area-inset-right, 0px))
+      max(var(--space-5), env(safe-area-inset-bottom, 0px))
+      max(var(--space-5), env(safe-area-inset-left, 0px));
+    border-top: var(--hairline) solid var(--line-strong);
+    background: var(--surface-page);
+  }
+  .village-title.t-h1 {
+    font-size: var(--fs-h2);
+    line-height: var(--lh-h2);
+    font-weight: 600;
+  }
+  .village-start.ui-button {
+    align-self: stretch;
+    width: 100%;
+    margin-top: var(--space-4);
+  }
+
+  .village-places ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    max-width: none;
+  }
+  .village-places li + li { border-top: 0; }
+  .village-place .ui-plaque__board {
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-1);
+    padding: var(--space-2);
+    border-color: var(--line-strong);
+    background: var(--surface-paper);
+    text-align: center;
+  }
+  .village-place .ui-plaque__name {
+    font-size: var(--fs-ui);
+    line-height: var(--lh-ui);
+  }
+  .village-place .ui-plaque__sub { display: none; }
+  .village-place .ui-plaque__text { align-items: center; }
+
+  .village-identity {
+    position: static;
+    gap: var(--space-2);
+  }
+  /* The name takes the room the sign-in seal leaves, so "Wandering guest" fits. */
+  .village-identity__self { flex: 1 1 auto; min-width: 0; padding-right: 0; }
+  .village-identity__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .village-identity__signin.ui-button { flex: 0 1 auto; padding-inline: var(--space-2); }
+}

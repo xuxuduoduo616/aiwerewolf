@@ -1,0 +1,210 @@
+/* ─── Menu drawer and utility pages (lane L1b) ─────────────────────────────
+   Tokens only. The drawer is the Drawer atom (src/ui); this file draws the
+   grouped rows inside it and the paper sheet the panels open on. */
+
+/* ── Drawer: grouped rows, not cards ── */
+.vm-drawer {
+  --drawer-width: 26rem;
+}
+.vm-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.vm-menu__group-title {
+  margin: 0 0 var(--space-1);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.vm-menu__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--hairline) solid var(--line-soft);
+}
+.vm-menu__rows > li {
+  border-bottom: var(--hairline) solid var(--line-soft);
+}
+
+.vm-row {
+  display: grid;
+  grid-template-columns: var(--space-6) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--hit-min);
+  margin: 0;
+  padding: var(--space-3) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-none);
+  background: transparent;
+  color: var(--text-strong);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-quick) var(--ease-ink);
+}
+.vm-row:focus-visible {
+  outline: var(--stroke) solid var(--focus);
+  outline-offset: calc(var(--stroke) * -1);
+}
+.vm-row__seal {
+  transition: border-color var(--dur-quick) var(--ease-ink), color var(--dur-quick) var(--ease-ink);
+}
+.vm-row__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vm-row__label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+}
+.vm-row__line {
+  color: var(--text-muted);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  text-wrap: pretty;
+}
+/* Unread: a cinnabar dot plus the count in words, never colour alone. */
+.vm-row__dot {
+  display: inline-block;
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-inline: var(--space-2) 0;
+  border-radius: var(--radius-round);
+  background: var(--action);
+}
+.vm-row__count {
+  margin-inline-start: var(--space-1);
+  color: var(--text-strong);
+  font-size: var(--fs-ui);
+  font-weight: 400;
+}
+/* Unavailable rows stay readable and say why on their sub line. */
+.vm-row:disabled {
+  cursor: not-allowed;
+}
+.vm-row:disabled .vm-row__label {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+.vm-row:disabled .vm-row__seal {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+/* The row being touched is lit: lamplight under it, a lantern edge on its seal. */
+.vm-row:focus-visible .vm-row__seal {
+  border-color: var(--focus);
+  color: var(--focus);
+}
+@media (hover: hover) {
+  .vm-row:hover:not(:disabled) {
+    background: var(--halo);
+  }
+  .vm-row:hover:not(:disabled) .vm-row__seal {
+    border-color: var(--focus);
+    color: var(--focus);
+  }
+}
+
+/* ── Utility pages: one paper sheet over the scene ── */
+.vm-page {
+  width: min(100%, 48rem);
+  min-width: 0;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-5) var(--space-7);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+}
+.vm-page__sheet {
+  padding: var(--space-6);
+}
+.vm-page__header {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-5);
+  border-bottom: var(--hairline) solid var(--line-soft);
+}
+.vm-page__back {
+  margin-inline-start: calc(var(--space-2) * -1);
+}
+.vm-page__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.vm-page__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
+}
+.vm-page__subtitle,
+.vm-page__later {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  text-wrap: pretty;
+}
+
+/* Panel content keeps its markup; on this sheet its cards become square
+   paper sections instead of rounded glass. */
+.vm-page .utility-panel {
+  max-width: none;
+  padding: 0;
+  color: var(--text-strong);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-body);
+}
+.vm-page .utility-panel h2,
+.vm-page .utility-panel legend {
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+}
+.vm-page .utility-card,
+.vm-page .utility-panel details,
+.vm-page .about-flow {
+  border-color: var(--line-soft);
+  border-radius: var(--radius-none);
+  background: transparent;
+}
+.vm-page .utility-panel > .utility-lead,
+.vm-page .utility-panel > .utility-note {
+  padding-inline: 0;
+  border-radius: var(--radius-none);
+  background: transparent;
+}
+
+@media (max-width: 40rem) {
+  .vm-page {
+    padding: var(--space-4) max(var(--space-4), env(safe-area-inset-right, 0px)) var(--space-7) max(var(--space-4), env(safe-area-inset-left, 0px));
+  }
+  .vm-page__sheet {
+    padding: var(--space-5) var(--space-4);
+  }
+}
+
+/* The drawer paper is opaque: night paper is 88% ink, so lay it over the page
+   colour or the HUD buttons under the drawer header show through. */
+.vm-drawer .ui-drawer__panel {
+  background: linear-gradient(var(--surface-paper), var(--surface-paper)), var(--surface-page);
+}

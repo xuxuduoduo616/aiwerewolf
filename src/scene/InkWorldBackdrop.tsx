@@ -14,24 +14,12 @@ interface Props {
   className?: string;
 }
 
-export const useReducedMotion = (): boolean => {
-  const [reduced, setReduced] = useState(() =>
-    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      : false,
-  );
+// Honours both prefers-reduced-motion and the player's Motion setting.
+export { useReducedMotion } from '../settings/displaySettings';
+import { useReducedMotion } from '../settings/displaySettings';
 
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => setReduced(mq.matches);
-    update();
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
-  }, []);
-
-  return reduced;
-};
+/** Scenes whose painting drifts through CSS (village.css) rather than the shader. */
+const CSS_PARALLAX_SCENES: ReadonlySet<InkSceneId> = new Set<InkSceneId>(['lobby']);
 
 const prefetchedUrls = new Set<string>();
 
@@ -52,10 +40,15 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
   const { time } = useDisplaySettings();
   const spec = resolveInkScene(sceneId, time);
   const onPaper = time === 'day' && sceneId !== 'game-night';
+  const inkedForeground = time === 'day' && sceneId === 'lobby';
   const reducedMotion = useReducedMotion();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<InkWebGLRenderer | null>(null);
   const [webglReady, setWebglReady] = useState(false);
+  // The village lobby drifts as one CSS layer (painting, lamps, inked copy), so
+  // the shader's own parallax stays at rest there to keep them in register.
+  const shaderParallaxRef = useRef(true);
+  shaderParallaxRef.current = !CSS_PARALLAX_SCENES.has(sceneId);
 
   // Initialize WebGL renderer once when motion is allowed.
   useEffect(() => {
@@ -78,8 +71,15 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
     renderer.start();
 
     const onResize = () => renderer.resize();
+    // The box can change without a window resize (the village sheet on phones).
+    const boxObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(onResize) : null;
+    boxObserver?.observe(canvas);
     const onPointerMove = (event: PointerEvent) => {
       if (event.pointerType === 'touch') return;
+      if (!shaderParallaxRef.current) {
+        renderer.setParallax(0, 0);
+        return;
+      }
       const nx = (event.clientX / Math.max(window.innerWidth, 1) - 0.5) * 2;
       const ny = (event.clientY / Math.max(window.innerHeight, 1) - 0.5) * 2;
       renderer.setParallax(nx, ny);
@@ -95,6 +95,7 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
 
     return () => {
       window.removeEventListener('resize', onResize);
+      boxObserver?.disconnect();
       window.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('webglcontextlost', onContextLost);
       renderer.dispose();
@@ -185,6 +186,12 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
           ref={canvasRef}
           className={`ink-world-webgl${webglReady ? ' is-ready' : ''}`}
         />
+      )}
+
+      {/* Village Day lobby: an inked copy of the painting, multiplied over the
+          foreground only, so near things read dark and sharp and far things pale. */}
+      {inkedForeground && (
+        <img className="ink-world-inked" src={spec.imageSrc} alt="" decoding="async" />
       )}
 
       {/* Subtle ambient drifting CSS mist veil (enhances depth & supports non-WebGL fallback) */}

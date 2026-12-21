@@ -147,8 +147,8 @@ describe('ReplayReview 9-player panel', () => {
     expect(countOf(markup, 'data-testid="replay-suspicion-line"')).toBe(9);
     expect(countOf(markup, 'data-human-seat="true"')).toBeGreaterThanOrEqual(1);
     expect(countOf(markup, 'data-testid="replay-suspicion-legend-item"')).toBe(9);
-    expect(markup).toContain('Seat 1 (you) · AI avg');
-    expect(markup).toContain('8 AI lines + your highlighted average');
+    expect(markup).toContain('Seat 1 (you), AI average');
+    expect(markup).toContain('8 AI lines and your highlighted average');
     // A 9-seat chart, not a 12-seat one.
     expect(markup).toContain('data-seat="9"');
     expect(markup).not.toContain('data-seat="10"');
@@ -199,7 +199,7 @@ describe('ReplayReview 12-player panel', () => {
     expect(countOf(markup, 'data-testid="replay-suspicion-legend-item"')).toBe(12);
     expect(countOf(markup, 'data-testid="replay-final-ranking-row"')).toBe(12);
     expect(markup).toContain('12-Player Standard');
-    expect(markup).toContain('11 AI lines + your highlighted average');
+    expect(markup).toContain('11 AI lines and your highlighted average');
     expect(markup).toContain('data-seat="12"');
   });
 

@@ -1,13 +1,18 @@
 import React from 'react';
-import BottomNav from './BottomNav';
-import TopStatusBar from './TopStatusBar';
 import InkWorldBackdrop from '../scene/InkWorldBackdrop';
 import type { InkSceneId } from '../scene/inkSceneConfig';
+import {
+  getDisplaySettings,
+  updateDisplaySettings,
+  useDisplaySettings,
+  type VillageTime,
+} from '../settings/displaySettings';
+import VillageHud from './village/VillageHud';
 import '../styles/mobile-shell.css';
 import '../styles/app-integration.css';
 import '../styles/lobby-refinement.css';
 import '../styles/utility.css';
-import { UI_PRESENTATION } from '../uiPresentation';
+import '../styles/village/hud.css';
 
 export type ShellView = 'home' | 'friends' | 'wolfvillage' | 'shop' | 'profile';
 
@@ -19,7 +24,7 @@ interface Props {
   fullscreen?: boolean;
   /** Active ink-wash world backdrop scene for the current page. */
   sceneId?: InkSceneId;
-  /** Live wallet balances from useWallet hook. */
+  /** Wallet balances; the HUD no longer shows them (the shop and lodging do). */
   coins?: number;
   coupons?: number;
   crystals?: number;
@@ -28,40 +33,51 @@ interface Props {
   hasUnreadMail?: boolean;
 }
 
-const GlobalShell: React.FC<Props> = ({
+/** Classes of the shell root. `wol-shell` stays: shop and profile rules hang off it. */
+export const SHELL_CLASS = 'wol-shell wol-shell--refined wol-shell--hud';
+
+/** Flips Village Night and Village Day (the HUD time button). */
+export const toggleVillageTime = (): void =>
+  updateDisplaySettings({ time: getDisplaySettings().time === 'night' ? 'day' : 'night' });
+
+type ShellFrameProps = Omit<Props, 'fullscreen' | 'coins' | 'coupons' | 'crystals'> & { villageTime: VillageTime };
+
+/** The shell without hooks, so tests can read its tree. */
+export const ShellFrame: React.FC<ShellFrameProps> = ({
   activeView,
   onNavigate,
   children,
-  fullscreen,
   sceneId = 'lobby',
-  coins = 0,
-  coupons = 0,
-  crystals = 0,
   onOpenUtilityMenu,
   utilityTriggerRef,
   hasUnreadMail,
-}) => {
-  if (fullscreen) return <>{children}</>;
+  villageTime,
+}) => (
+  <div className={SHELL_CLASS} data-shell-view={activeView}>
+    <InkWorldBackdrop sceneId={sceneId} />
+    <VillageHud
+      villageTime={villageTime}
+      onHome={() => onNavigate('home')}
+      onToggleVillageTime={toggleVillageTime}
+      onOpenMenu={onOpenUtilityMenu}
+      menuRef={utilityTriggerRef}
+      hasUnreadMail={hasUnreadMail}
+    />
+    <main className="wol-shell-content" id="shell-content">
+      {children}
+    </main>
+  </div>
+);
 
-  return (
-    <div className={`wol-shell${UI_PRESENTATION.showLegacyLobby ? '' : ' wol-shell--refined'}`}>
-      <InkWorldBackdrop sceneId={sceneId} />
-      <TopStatusBar
-        quiet={!UI_PRESENTATION.showLegacyLobby}
-        coins={coins}
-        coupons={coupons}
-        crystals={crystals}
-        onNavigateToShop={() => onNavigate('shop')}
-        onOpenUtilityMenu={onOpenUtilityMenu}
-        utilityTriggerRef={utilityTriggerRef}
-        hasUnreadMail={hasUnreadMail}
-      />
-      <main className="wol-shell-content" id="shell-content">
-        {children}
-      </main>
-      <BottomNav activeView={activeView} onNavigate={onNavigate} />
-    </div>
-  );
+/**
+ * The application shell in HUD mode: the painting full-bleed, the edge HUD on
+ * top, no rail and no bottom nav. Navigation is the HUD brand (home), each
+ * view's own "← Village" back, and Esc.
+ */
+const GlobalShell: React.FC<Props> = ({ fullscreen, coins: _coins, coupons: _coupons, crystals: _crystals, ...rest }) => {
+  const { time } = useDisplaySettings();
+  if (fullscreen) return <>{rest.children}</>;
+  return <ShellFrame {...rest} villageTime={time} />;
 };
 
 export default GlobalShell;

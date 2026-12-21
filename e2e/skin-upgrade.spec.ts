@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { leaveGameToLobby, passIntro, skipMatchIntro } from './helpers/game';
+import { chooseTerraceRadio, leaveGameToLobby, openStarTerrace, passIntro, skipMatchIntro, terraceStartButton, villageStartButton } from './helpers/game';
 
 const LEGACY_AVATAR_HOST = ['api', ['dice', 'bear'].join(''), 'com'].join('.');
 const LEGACY_PROMPT_LABEL = ['Art', 'prompt', 'metadata'].join(' ');
@@ -216,14 +216,6 @@ async function assertAllVisibleImagesLoaded(page: Page): Promise<void> {
   expect(broken, 'all visible <img> elements must finish loading with naturalWidth > 0').toEqual([]);
 }
 
-async function dismissOnboardingIfPresent(page: Page): Promise<void> {
-  const panel = page.locator('.onboarding-panel');
-  if (await panel.isVisible().catch(() => false)) {
-    await panel.getByRole('button', { name: 'Skip', exact: true }).click().catch(() => undefined);
-    await expect(panel).toHaveCount(0);
-  }
-}
-
 async function enterSeededGuestLobby(page: Page, principalId: string, streakDays: number): Promise<void> {
   const ledger = buildValidGuestLedger(principalId, streakDays);
   await page.goto('/');
@@ -234,8 +226,6 @@ async function enterSeededGuestLobby(page: Page, principalId: string, streakDays
         JSON.stringify({ schema: 'aiwerewolf.guest-identity', version: 1, id }),
       );
       localStorage.setItem(`aiwerewolf:economy:v1:${id}:ledger`, JSON.stringify(ledgerData));
-      localStorage.setItem(`aiwerewolf:first-start-guide:v1:${id}`, 'seen');
-      localStorage.setItem(`aiwerewolf:game-controls-guide:v2:${id}`, 'seen');
     },
     { id: principalId, ledgerData: ledger },
   );
@@ -244,23 +234,42 @@ async function enterSeededGuestLobby(page: Page, principalId: string, streakDays
   const guestButton = page.getByRole('button', { name: 'Play as Guest', exact: true });
   await expect(guestButton).toBeVisible();
   await guestButton.click();
-  await dismissOnboardingIfPresent(page);
-  await expect(page.locator('[data-tour-target="start-game"]')).toBeVisible();
+  await expect(villageStartButton(page)).toBeVisible();
+}
+
+const VILLAGE_HEADING = { name: 'Night falls. Close your eyes.', level: 1 } as const;
+
+/** Village → Your Lodging → Wardrobe tab. */
+async function openWardrobe(page: Page): Promise<void> {
+  await page.getByRole('navigation', { name: 'Village places' }).getByRole('button', { name: 'Your Lodging' }).click();
+  await expect(page.getByRole('heading', { name: 'Your Lodging', level: 1 })).toBeVisible();
+  const tab = page.getByRole('tablist', { name: 'Lodging sections' }).getByRole('tab', { name: 'Wardrobe' });
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+}
+
+/** The shop has no nav button any more: Lodging → Wardrobe → Tailor’s catalogue. */
+async function openSkinStore(page: Page): Promise<void> {
+  await openWardrobe(page);
+  await page.getByRole('button', { name: 'Tailor’s catalogue', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Wuxia Skin Store', exact: true })).toBeVisible();
+}
+
+/** Back to the village: the lodging's own "← Village", or the HUD brand from other pages. */
+async function returnToVillage(page: Page): Promise<void> {
+  const lodgingBack = page.locator('.lodging').getByRole('button', { name: 'Back to the village' });
+  if (await lodgingBack.isVisible()) await lodgingBack.click();
+  else await page.getByRole('button', { name: 'AI Werewolf', exact: true }).click();
+  await expect(page.getByRole('heading', VILLAGE_HEADING)).toBeVisible();
+  await expect(villageStartButton(page)).toBeVisible();
 }
 
 async function startMatchWithPlayerCount(page: Page, count: 9 | 12): Promise<void> {
-  await page.locator('[data-tour-target="start-game"]').click();
-  await dismissOnboardingIfPresent(page);
-  await page.getByRole('button', { name: /Single-Player/ }).click();
-  await dismissOnboardingIfPresent(page);
-  await expect(page.getByRole('heading', { name: /Choose Board, Difficulty/ })).toBeVisible();
-  const boardRadio = page.getByRole('radio', { name: count === 12 ? /12-Player Standard/ : /9-Player Standard/ });
-  await boardRadio.check();
-  await expect(boardRadio).toBeChecked();
-  await page.getByRole('button', { name: 'Start Game', exact: true }).click();
+  await openStarTerrace(page);
+  await chooseTerraceRadio(page.getByRole('radio', { name: count === 12 ? /12-Player Standard/ : /9-Player Standard/ }));
+  await terraceStartButton(page).click();
   await expect(page.locator('.game-room')).toBeVisible();
   await skipMatchIntro(page);
-  await dismissOnboardingIfPresent(page);
   await expect(page.getByLabel('Werewolf seats and action console')).toBeVisible();
 }
 
@@ -302,8 +311,7 @@ for (const viewport of VIEWPORTS) {
       await enterSeededGuestLobby(page, principalId, 7);
       await assertNoHorizontalOverflow(page, `Lobby ${viewport.name}`);
 
-      await page.getByRole('button', { name: 'Shop', exact: true }).click();
-      await expect(page.getByRole('heading', { name: 'Wuxia Skin Store', exact: true })).toBeVisible();
+      await openSkinStore(page);
       await assertNoHorizontalOverflow(page, `Skin Store ${viewport.name}`);
 
       // Zero prompt metadata elements or text.
@@ -327,13 +335,13 @@ for (const viewport of VIEWPORTS) {
         await expect(page.locator(`.skin-artwork[data-skin-id="${skinId}"]`)).toHaveCount(1);
       }
 
-      await filterGroup.getByRole('button', { name: 'Basic · Coins', exact: true }).click();
+      await filterGroup.getByRole('button', { name: 'Basic, for coins', exact: true }).click();
       await expect(cards).toHaveCount(BASIC_SKIN_IDS.length);
       for (const skinId of BASIC_SKIN_IDS) {
         await expect(page.locator(`.skin-artwork[data-skin-id="${skinId}"]`)).toHaveCount(1);
       }
 
-      await filterGroup.getByRole('button', { name: 'Premium · Crystals', exact: true }).click();
+      await filterGroup.getByRole('button', { name: 'Premium, for crystals', exact: true }).click();
       await expect(cards).toHaveCount(PREMIUM_SKIN_IDS.length);
       for (const skinId of PREMIUM_SKIN_IDS) {
         await expect(page.locator(`.skin-artwork[data-skin-id="${skinId}"]`)).toHaveCount(1);
@@ -378,17 +386,17 @@ for (const viewport of VIEWPORTS) {
       const day7Principal = 'guest:22222222-2222-4222-8222-222222222222';
       await enterSeededGuestLobby(page, day7Principal, 7);
 
-      const lobbyAvatar = page.locator('.night-identity-trigger .wuxia-avatar');
+      const lobbyAvatar = page.locator('.village-identity__self .wuxia-avatar');
       await expect(lobbyAvatar).toHaveAttribute('data-avatar-frame', 'ink-ring');
       await assertImageLoaded(lobbyAvatar.locator('img'), '/assets/skins/default/avatar.webp', 512);
 
-      await page.getByRole('button', { name: 'Profile', exact: true }).click();
-      const profileAvatar = page.locator('.wol-profile-header .wuxia-avatar');
+      await openWardrobe(page);
+      const profileAvatar = page.locator('.lodging__identity .wuxia-avatar');
       await expect(profileAvatar).toHaveAttribute('data-avatar-frame', 'ink-ring');
       await assertImageLoaded(profileAvatar.locator('img'), '/assets/skins/default/avatar.webp', 512);
       await assertNoHorizontalOverflow(page, `Profile Day 7 ${viewport.name}`);
 
-      await page.getByRole('button', { name: 'Home', exact: true }).click();
+      await returnToVillage(page);
       await startMatchWithPlayerCount(page, 9);
       await verifyMatchSeats(page, 9, 'default', 'ink-ring');
       await assertNoHorizontalOverflow(page, `9-player match Day 7 ${viewport.name}`);
@@ -403,7 +411,7 @@ for (const viewport of VIEWPORTS) {
       await assertImageLoaded(lobbyAvatar.locator('img'), '/assets/skins/default/avatar.webp', 512);
 
       // Unlock Bamboo Vigil (1,400 Coins) and Equip in Skin Store.
-      await page.getByRole('button', { name: 'Shop', exact: true }).click();
+      await openSkinStore(page);
       const bambooCard = page.locator('.skin-card').filter({ has: page.locator('.skin-artwork[data-skin-id="bamboo-vigil"]') });
       const unlockButton = bambooCard.getByRole('button', { name: /Unlock Bamboo Vigil/ });
       await unlockButton.scrollIntoViewIfNeeded();
@@ -415,56 +423,47 @@ for (const viewport of VIEWPORTS) {
       await equipButton.click();
       await expect(bambooCard.getByRole('button', { name: /Equipped/ })).toBeDisabled();
 
-      // Return to Lobby and verify the outfit preview and unobstructed layout.
-      await page.getByRole('button', { name: 'Home', exact: true }).click();
+      // Return to the village and verify the outfit and an unobstructed Start Game.
+      await returnToVillage(page);
       await expect(lobbyAvatar).toHaveAttribute('data-avatar-frame', 'crimson-moon');
       await assertImageLoaded(lobbyAvatar.locator('img'), '/assets/skins/bamboo-vigil/avatar.webp', 512);
       await assertNoHorizontalOverflow(page, `Lobby Day 90 equipped ${viewport.name}`);
 
-      const scrollCard = page.locator('.night-scroll-card');
-      const identityTrigger = page.locator('.night-identity-trigger');
-      const startGameButton = page.locator('[data-tour-target="start-game"]');
-
-      await expect(scrollCard).toHaveCount(0);
+      const identityTrigger = page.locator('.village-identity__self');
+      const startGameButton = villageStartButton(page);
       await expect(identityTrigger).toBeVisible();
+      const triggerBox = (await identityTrigger.boundingBox())!;
+      // DESIGN.md: --hit-min (40px) is the smallest touch target.
+      expect(triggerBox.height, 'village identity height >= 40px').toBeGreaterThanOrEqual(40);
 
-      if (viewport.desktopStage) {
-        // Clicking the top-left identity avatar trigger opens HD preview dialog; clicking Open Wardrobe navigates to Profile.
-        await identityTrigger.click();
-        const hdDialog = page.getByRole('dialog', { name: 'Bamboo Vigil' });
-        await expect(hdDialog).toBeVisible();
-        await assertImageLoaded(hdDialog.locator('.night-outfit-preview-portrait img'), '/assets/skins/bamboo-vigil/portrait.webp');
-        await hdDialog.getByRole('button', { name: 'Open Wardrobe', exact: true }).click();
-        await expect(page.locator('.wol-profile-view')).toBeVisible();
-      } else {
-        const triggerBox = (await identityTrigger.boundingBox())!;
-        expect(triggerBox.width, '.night-identity-trigger width >= 44px').toBeGreaterThanOrEqual(44);
-        expect(triggerBox.height, '.night-identity-trigger height >= 44px').toBeGreaterThanOrEqual(44);
-
-        await expect(startGameButton).toBeVisible();
-        const startBox = (await startGameButton.boundingBox())!;
-        const bgmBox = (await page.locator('[data-tour-target="bgm-player"]').boundingBox())!;
+      await expect(startGameButton).toBeVisible();
+      const startBox = (await startGameButton.boundingBox())!;
+      const bgm = page.locator('[data-tour-target="bgm-player"]');
+      if (await bgm.isVisible()) {
+        const bgmBox = (await bgm.boundingBox())!;
         expect(boxesOverlap(startBox, bgmBox), 'Start Game must not be overlapped by BGM player').toBe(false);
-        const startCenterHit = await page.evaluate(({ x, y }) => {
-          const el = document.elementFromPoint(x, y);
-          return Boolean(el?.closest('[data-tour-target="start-game"]'));
-        }, { x: startBox.x + startBox.width / 2, y: startBox.y + startBox.height / 2 });
-        expect(startCenterHit, 'Start Game button center must be unobstructed').toBe(true);
-
-        await page.getByRole('button', { name: 'Profile', exact: true }).click();
-        await expect(page.locator('.wol-profile-view')).toBeVisible();
       }
+      const startCenterHit = await page.evaluate(({ x, y }) => {
+        const el = document.elementFromPoint(x, y);
+        return Boolean(el?.closest('.village-start'));
+      }, { x: startBox.x + startBox.width / 2, y: startBox.y + startBox.height / 2 });
+      expect(startCenterHit, 'Start Game button center must be unobstructed').toBe(true);
+
+      // The village identity opens Your Lodging with the equipped outfit.
+      await identityTrigger.click();
+      await expect(page.getByRole('heading', { name: 'Your Lodging', level: 1 })).toBeVisible();
+      await assertImageLoaded(page.locator('.lodging__identity .wuxia-avatar img'), '/assets/skins/bamboo-vigil/avatar.webp', 512);
 
       // ── Phase 3: 12-player match with equipped skin & crimson-moon ─────
-      await page.getByRole('button', { name: 'Home', exact: true }).click();
+      await returnToVillage(page);
       await startMatchWithPlayerCount(page, 12);
       await verifyMatchSeats(page, 12, 'bamboo-vigil', 'crimson-moon');
       await assertAllVisibleImagesLoaded(page);
       await assertNoHorizontalOverflow(page, `12-player match equipped ${viewport.name}`);
       await leaveGameToLobby(page);
 
-      // ── Phase 4: Profile Outfits & Skins tabs + Equip Default ──────────
-      await page.getByRole('button', { name: 'Profile', exact: true }).click();
+      // ── Phase 4: Wardrobe Outfits & Skins tabs + Equip Default ─────────
+      await openWardrobe(page);
       await expect(profileAvatar).toHaveAttribute('data-avatar-frame', 'crimson-moon');
       await assertImageLoaded(profileAvatar.locator('img'), '/assets/skins/bamboo-vigil/avatar.webp', 512);
 
@@ -499,18 +498,10 @@ for (const viewport of VIEWPORTS) {
       await expect(profileAvatar).toHaveAttribute('data-avatar-frame', 'crimson-moon');
       await assertNoHorizontalOverflow(page, `Profile post-Equip Default ${viewport.name}`);
 
-      // Verify Lobby updates back to Default Outfit.
-      await page.getByRole('button', { name: 'Home', exact: true }).click();
+      // Verify the village updates back to Default Outfit.
+      await returnToVillage(page);
       await expect(lobbyAvatar).toHaveAttribute('data-avatar-frame', 'crimson-moon');
       await assertImageLoaded(lobbyAvatar.locator('img'), '/assets/skins/default/avatar.webp', 512);
-      if (viewport.desktopStage) {
-        await identityTrigger.click();
-        const defaultPreview = page.getByRole('dialog', { name: 'Default Outfit · Lone Wanderer' });
-        await expect(defaultPreview).toBeVisible();
-        await assertImageLoaded(defaultPreview.locator('.night-outfit-preview-portrait img'), '/assets/skins/default/portrait.webp');
-        await page.keyboard.press('Escape');
-        await expect(defaultPreview).toHaveCount(0);
-      }
 
       // Verify Match Seat 1 updates back to Default Outfit (9-player match).
       await startMatchWithPlayerCount(page, 9);

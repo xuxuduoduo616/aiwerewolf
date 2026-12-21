@@ -31,20 +31,6 @@
   height: 28px;
 }
 
-/* Mount-only unveil after login, sign-out and returning from a match. */
-.screen-curtain {
-  position: fixed;
-  inset: 0;
-  z-index: 1200;
-  pointer-events: none;
-  background: #050505;
-  animation: screenCurtainLift 420ms var(--ease-out-soft) forwards;
-}
-@keyframes screenCurtainLift {
-  from { opacity: 1; }
-  to   { opacity: 0; }
-}
-
 /* Lobby subview swap. The wrapper is layout-neutral (display: contents), so
    only its children fade. Opacity only: a transform would make every
    position:fixed descendant relative to the child for the duration. */
@@ -57,28 +43,28 @@
   to   { opacity: 1; }
 }
 
-/* ─── Match opening ceremony ───────────────────────────────────────────── */
+/* ─── Match opening ceremony ───────────────────────────────────────────
+   The full-screen sumi night behind the role reveal (RoleShowcaseModal).
+   Exempt from the 600ms rule (DESIGN.md §7) because any key or tap skips it. */
 .match-intro {
   position: fixed;
   inset: 0;
-  z-index: 1100;
+  z-index: var(--z-curtain);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 24px;
+  gap: var(--space-3);
+  padding: var(--space-5);
   text-align: center;
-  color: #f4f4f5;
+  color: var(--text-strong);
+  font-family: var(--font-ui);
   cursor: pointer;
-  background:
-    radial-gradient(ellipse at 50% 30%, rgba(76, 29, 149, 0.28), transparent 60%),
-    radial-gradient(ellipse at 50% 110%, rgba(127, 29, 29, 0.22), transparent 55%),
-    #030305;
-  animation: matchIntroIn 380ms ease-out;
+  background: var(--surface-page);
+  animation: matchIntroIn var(--dur-cover) var(--ease-ink);
 }
 .match-intro.is-leaving {
-  animation: matchIntroOut 450ms ease-in forwards;
+  animation: matchIntroOut var(--dur-cover) var(--ease-brush) forwards;
   pointer-events: none;
 }
 @keyframes matchIntroIn {
@@ -89,87 +75,23 @@
   from { opacity: 1; }
   to   { opacity: 0; }
 }
-.match-intro-moon {
-  color: #e4e4e7;
-  opacity: 0;
-  animation: matchIntroMoon 900ms var(--ease-out-soft) 80ms forwards;
-}
-@keyframes matchIntroMoon {
-  from { opacity: 0; transform: translateY(18px) scale(0.85); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
-}
-.match-intro-kicker,
-.match-intro-title,
-.match-intro-subtitle,
-.match-intro-role,
-.match-intro-skip {
-  opacity: 0;
-  animation: matchIntroRise 600ms var(--ease-out-soft) forwards;
-}
-.match-intro-kicker {
-  font-size: 0.75rem;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: #a1a1aa;
-  animation-delay: 220ms;
-}
-.match-intro-title {
-  font-family: var(--font-ink-brush);
-  font-size: clamp(2.25rem, 8vw, 3.75rem);
-  font-weight: 400;
-  letter-spacing: 0.05em;
-  animation-delay: 320ms;
-}
-.match-intro-subtitle {
-  color: #a1a1aa;
-  font-size: 0.95rem;
-  animation-delay: 460ms;
-}
-.match-intro-role {
-  margin-top: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 28px;
-  border: 1px solid rgba(244, 244, 245, 0.18);
-  border-radius: 10px;
-  background: rgba(10, 10, 12, 0.72);
-  animation-name: matchIntroCard;
-  animation-duration: 700ms;
-  animation-delay: 700ms;
-}
-.match-intro-role span {
-  font-size: 0.7rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: #a1a1aa;
-}
-.match-intro-role strong {
-  font-family: var(--font-ink-brush);
-  font-size: 1.35rem;
-}
-.match-intro-skip {
-  position: absolute;
-  bottom: max(24px, env(safe-area-inset-bottom));
-  font-size: 0.75rem;
-  color: #71717a;
-  animation-delay: 900ms;
-}
+.match-intro-skip:focus-visible { outline-color: var(--focus); }
 
-/* ─── Role showcase modal ─────────────────────────────────────────────── */
+/* ─── Role showcase modal ─────────────────────────────────────────────────
+   The card has the portrait's own 3:4 shape, so the painting shows whole:
+   the moon and the figure are never cropped. */
 .role-showcase-dialog {
-  padding: 16px;
-  background: rgba(3, 3, 5, 0.92);
+  padding: var(--space-4);
+  background: var(--surface-page);
 }
 .role-showcase-card {
   position: relative;
-  width: min(92vw, 460px);
-  height: min(84dvh, 660px);
-  border: 1px solid rgba(244, 244, 245, 0.2);
-  border-radius: 14px;
+  width: min(92vw, 28.75rem, calc(88dvh * 0.75));
+  aspect-ratio: 3 / 4;
+  border: var(--hairline) solid var(--mount-line);
+  border-radius: var(--radius-none);
   overflow: hidden;
-  background: #070709;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+  background: var(--surface-page);
   cursor: default;
 }
 .role-showcase-dialog[data-showcase-mode='initial'] .role-showcase-card {
@@ -205,25 +127,49 @@
 .role-showcase-still.is-visible {
   opacity: 1;
 }
+/* The entrance clips carry a baked flat-grey strip along their top edge: about
+   9% of the height as the clip starts, 3% from 2.2s on (measured in all six;
+   the painting grows into it). An ink edge covers it and draws back at the same
+   pace, so the moon is never cut. Only while the clip plays: the poster before
+   it and the still after it show the whole portrait. */
+.role-showcase-stage[data-clip='playing']::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: 10%;
+  background: linear-gradient(to bottom, var(--surface-page) 88%, transparent 100%);
+  pointer-events: none;
+  transform-origin: top;
+  animation: role-clip-edge 2200ms linear forwards;
+  transition: opacity var(--dur-quick) var(--ease-ink);
+}
+@keyframes role-clip-edge {
+  to { transform: scaleY(0.36); }
+}
+.role-showcase-stage:has(> .role-showcase-still.is-visible)::after {
+  opacity: 0;
+}
 .role-showcase-fallback {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #d4d4d8;
-  background: radial-gradient(circle at 50% 35%, rgba(63, 63, 70, 0.28), #070709 72%);
+  color: var(--text-muted);
+  background: var(--surface-raised);
 }
+/* Ink settles at the foot of the painting only, under the caption. */
 .role-showcase-scrim {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background: linear-gradient(
     to top,
-    rgba(3, 3, 5, 0.96) 0%,
-    rgba(3, 3, 5, 0.8) 42%,
-    rgba(3, 3, 5, 0.16) 76%,
-    rgba(3, 3, 5, 0.35) 100%
+    var(--surface-page) 0%,
+    color-mix(in srgb, var(--surface-page) 82%, transparent) 30%,
+    var(--scrim) 44%,
+    transparent 62%
   );
 }
 .role-showcase-content {
@@ -232,95 +178,76 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 24px 22px 22px;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-5) var(--space-5);
   text-align: center;
+  color: var(--text-strong);
+  font-family: var(--font-ui);
 }
+/* Moon-coloured, not muted: on a narrow card the kicker rides up into the
+   painting (a lit lantern measured 3.7:1 against --text-muted). */
 .role-showcase-kicker {
   margin: 0;
-  font-size: 0.72rem;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: #a1a1aa;
+  color: var(--text-strong);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
 }
 .role-showcase-title {
   margin: 0;
-  font-family: var(--font-ink-brush);
-  font-size: clamp(1.75rem, 6vw, 2.5rem);
-  font-weight: 400;
-  letter-spacing: 0.06em;
-  color: #fafafa;
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
 }
 .role-showcase-subtitle {
   margin: 0;
   max-width: 34ch;
-  font-size: 0.95rem;
-  line-height: 1.55;
-  color: #e4e4e7;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  text-wrap: pretty;
 }
 .role-showcase-actions {
-  margin-top: 8px;
+  margin-top: var(--space-2);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: var(--space-3);
 }
-.role-showcase-voice-btn {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border: 1px solid rgba(244, 244, 245, 0.36);
-  border-radius: 999px;
-  background: rgba(24, 24, 27, 0.9);
-  color: #fafafa;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.role-showcase-voice-btn:hover {
-  background: rgba(39, 39, 42, 0.96);
-}
+.role-showcase-voice-btn,
 .role-showcase-actions .role-showcase-skip {
-  position: static;
-  bottom: auto;
-  min-height: 44px;
+  min-height: var(--hit-min);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 8px 16px;
-  border: 1px solid rgba(244, 244, 245, 0.24);
-  border-radius: 999px;
-  background: rgba(9, 9, 11, 0.78);
-  color: #e4e4e7;
-  font-size: 0.8rem;
-  opacity: 1;
-  animation: none;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-cut);
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--dur-quick) var(--ease-ink);
 }
-.role-showcase-actions .role-showcase-skip:hover {
-  background: rgba(24, 24, 27, 0.92);
-  color: #fafafa;
-}
+.role-showcase-voice-btn:hover,
+.role-showcase-actions .role-showcase-skip:hover { border-color: var(--focus); }
 
 @media (max-width: 640px) {
   .role-showcase-dialog {
     padding:
-      max(8px, env(safe-area-inset-top, 0px))
-      max(8px, env(safe-area-inset-right, 0px))
-      max(8px, env(safe-area-inset-bottom, 0px))
-      max(8px, env(safe-area-inset-left, 0px));
+      max(var(--space-2), env(safe-area-inset-top, 0px))
+      max(var(--space-2), env(safe-area-inset-right, 0px))
+      max(var(--space-2), env(safe-area-inset-bottom, 0px))
+      max(var(--space-2), env(safe-area-inset-left, 0px));
   }
-  .role-showcase-card {
-    width: 100%;
-    height: 100%;
-    max-height: 100%;
-    border-radius: 12px;
-  }
+  .role-showcase-card { width: min(100%, calc(96dvh * 0.75)); }
   .role-showcase-content {
-    padding: 20px 18px max(20px, env(safe-area-inset-bottom, 0px));
+    padding: var(--space-4) var(--space-4) max(var(--space-4), env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -343,7 +270,7 @@
 .night-skill-card {
   width: min(76vw, 40vh, 300px);
   border: 1px solid rgba(244, 244, 245, 0.24);
-  border-radius: 14px;
+  border-radius: var(--radius-none);
   overflow: hidden;
   background: rgba(6, 6, 9, 0.9);
   box-shadow: 0 20px 56px rgba(0, 0, 0, 0.65);
@@ -387,14 +314,6 @@
   font-size: 0.75rem;
   color: #a1a1aa;
 }
-@keyframes matchIntroRise {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes matchIntroCard {
-  from { opacity: 0; transform: perspective(600px) rotateY(80deg); }
-  to   { opacity: 1; transform: perspective(600px) rotateY(0deg); }
-}
 
 /* ─── Day / night atmosphere ──────────────────────────────────────────── */
 /* A single fixed veil whose opacity crossfades. The centre stays clear so
@@ -405,21 +324,24 @@
   z-index: 5;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(49, 46, 129, 0.32), transparent 55%),
-    radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(0, 0, 0, 0.55) 100%);
+    radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--surface-page) 32%, transparent), transparent 55%),
+    radial-gradient(ellipse at 50% 50%, transparent 45%, color-mix(in srgb, var(--surface-page) 55%, transparent) 100%);
   opacity: 0;
   transition: opacity 900ms ease;
 }
 .phase-veil[data-time='night'] { opacity: 1; }
 
+/* PhaseAtmosphere measures the spot: the middle of the round table, or the
+   header band where there is no table. Never over the panel, a seat or the
+   timer, and never in the way of a click. */
 .phase-banner-region {
   position: fixed;
-  top: max(100px, calc(env(safe-area-inset-top) + 88px));
-  left: 50%;
-  z-index: 60;
-  transform: translateX(-50%);
+  top: var(--banner-y, 2.5rem);
+  left: var(--banner-x, 50%);
+  z-index: var(--z-toast);
+  transform: translate(-50%, -50%);
   pointer-events: none;
-  width: min(92vw, 420px);
+  width: var(--banner-width, 92vw);
   display: flex;
   justify-content: center;
 }
@@ -427,29 +349,35 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: 10px 26px;
-  border-radius: 999px;
-  border: 1px solid rgba(244, 244, 245, 0.16);
-  background: rgba(6, 6, 8, 0.86);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-  color: #f4f4f5;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-6);
+  border-radius: var(--radius-none);
+  border: var(--hairline) solid var(--line-strong);
+  background: linear-gradient(var(--surface-paper), var(--surface-paper)), var(--surface-page);
+  color: var(--text-strong);
   text-align: center;
   animation: phaseBanner 1900ms var(--ease-out-soft) forwards;
 }
 .phase-banner strong {
-  font-family: var(--font-ink-brush);
-  font-size: 1.12rem;
-  font-weight: 400;
-  letter-spacing: 0.08em;
+  font-family: var(--font-display);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
 }
 .phase-banner span {
-  font-size: 0.75rem;
-  color: #a1a1aa;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-muted);
 }
-.phase-banner--nightfall { border-color: rgba(129, 140, 248, 0.35); }
-.phase-banner--daybreak  { border-color: rgba(251, 191, 36, 0.35); }
-.phase-banner--vote      { border-color: rgba(244, 63, 94, 0.4); }
+/* On the header band the slip stays within the band's height. */
+.phase-banner-region[data-place='header'] .phase-banner {
+  gap: 0;
+  padding: var(--space-1) var(--space-4);
+}
+/* A paper slip with a drawn ink edge; the vote carries a cinnabar line. */
+.phase-banner--daybreak  { border-color: var(--focus); }
+.phase-banner--vote      { border-color: var(--danger); }
 @keyframes phaseBanner {
   0%   { opacity: 0; transform: translateY(-10px); }
   14%  { opacity: 1; transform: translateY(0); }
@@ -471,55 +399,42 @@
    inner stamp and a box-shadow ring on the card. */
 .game-player-seat.is-fallen > :first-child {
   animation: seatFallenRing 1.1s ease-out 2;
-  border-radius: 12px;
+  border-radius: var(--radius-none);
 }
 @keyframes seatFallenRing {
-  0%   { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.7); }
-  100% { box-shadow: 0 0 0 12px rgba(225, 29, 72, 0); }
+  0%   { box-shadow: 0 0 0 0 var(--danger); }
+  100% { box-shadow: 0 0 0 var(--space-2) transparent; }
 }
 /* Responsive seats are forced static; relative keeps the same flow box but
-   anchors the stamp to its own seat. Desktop seats are already absolute. */
+   anchors the stamp (village/votes.css) to its own seat. */
 @media (max-width: 1023px) {
   .game-player-seat.is-fallen { position: relative !important; }
 }
-.seat-fallen-stamp {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  z-index: 20;
-  margin: -22px 0 0 -22px;
-  width: 44px;
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 999px;
-  border: 2px solid rgba(225, 29, 72, 0.85);
-  background: rgba(20, 0, 4, 0.82);
-  color: #fda4af;
-  pointer-events: none;
-}
 
 @media (prefers-reduced-motion: reduce) {
-  .screen-curtain { display: none; }
-  .view-swap > *,
-  .phase-label-in,
-  .match-intro,
-  .match-intro-moon,
-  .match-intro-kicker,
-  .match-intro-title,
-  .match-intro-subtitle,
-  .match-intro-role,
-  .match-intro-skip,
-  .game-player-seat.is-fallen > :first-child,
-  .seat-fallen-stamp {
+  html:not([data-motion='full']) .view-swap > *,
+  html:not([data-motion='full']) .phase-label-in,
+  html:not([data-motion='full']) .match-intro,
+  html:not([data-motion='full']) .game-player-seat.is-fallen > :first-child {
     animation: none;
     opacity: 1;
   }
-  .match-intro.is-leaving { animation: none; opacity: 0; }
-  .phase-veil,
-  .role-showcase-still { transition: none; }
+  html:not([data-motion='full']) .match-intro.is-leaving { animation: none; opacity: 0; }
+  html:not([data-motion='full']) .phase-veil,
+  html:not([data-motion='full']) .role-showcase-still { transition: none; }
   /* Keep the banner as a static, timed notice. */
-  .phase-banner,
-  .night-skill-overlay { animation: none; }
+  html:not([data-motion='full']) .phase-banner,
+  html:not([data-motion='full']) .night-skill-overlay { animation: none; }
 }
+html[data-motion='reduced'] .view-swap > *,
+  html[data-motion='reduced'] .phase-label-in,
+  html[data-motion='reduced'] .match-intro,
+  html[data-motion='reduced'] .game-player-seat.is-fallen > :first-child {
+    animation: none;
+    opacity: 1;
+  }
+html[data-motion='reduced'] .match-intro.is-leaving { animation: none; opacity: 0; }
+html[data-motion='reduced'] .phase-veil,
+  html[data-motion='reduced'] .role-showcase-still { transition: none; }
+html[data-motion='reduced'] .phase-banner,
+  html[data-motion='reduced'] .night-skill-overlay { animation: none; }

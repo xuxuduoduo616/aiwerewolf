@@ -84,7 +84,7 @@ export const INK_SCENES: Record<InkSceneId, InkSceneSpec> = {
     label: 'Moonlit mountain pass overlooking the misty Jianghu valley',
     imageSrc: '/assets/scenes/sign-in-bg.webp?v=hd3k',
     desktopFocal: [0.58, 0.48],
-    mobileFocal: [0.72, 0.44],
+    mobileFocal: [0.8, 0.44],
     fallbackGradient:
       'radial-gradient(circle at 70% 24%, rgba(185, 195, 206, 0.14), transparent 36%), linear-gradient(180deg, #0b0d11 0%, #151920 55%, #090b0e 100%)',
     moon: { x: 0.695, y: 0.24, radius: 0.17, crimsonRim: 0.34, pulse: 0.08 },
@@ -318,10 +318,11 @@ export const resolveShellSceneId = (
   if (activeView === 'profile') return 'profile';
   if (activeView === 'wolfvillage' || activeView === 'friends') return 'village';
   switch (lobbySubview) {
-    case 'mode-choice':
     case 'match-setup':
     case 'online-qualifier':
       return 'match-setup';
+    case 'lodging':
+      return 'profile';
     case 'daily-check-in':
     case 'economy-history':
       return 'shop';
@@ -329,6 +330,7 @@ export const resolveShellSceneId = (
     case 'faction-support':
     case 'battle-pass':
       return 'village';
+    case 'folk':
     case 'home':
     default:
       return 'lobby';

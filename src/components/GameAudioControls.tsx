@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Power, Volume2, VolumeX } from 'lucide-react';
+import { IconButton } from '../ui';
 
-interface Props {
+export interface GameAudioControlsProps {
   voiceEnabled: boolean;
   volume: number;
   rate: number;
@@ -12,11 +13,16 @@ interface Props {
   onMuteChange: (muted: boolean) => void;
 }
 
-export default function GameAudioControls({
+/**
+ * The four match audio controls: AI voice, volume, speech rate and mute. Same
+ * names, values and callbacks as before they moved into the Sound popover; the
+ * preferences they drive keep their storage (useGameState owns it).
+ */
+export function GameSoundControls({
   voiceEnabled, volume, rate, muted, onVoiceChange, onVolumeChange, onRateChange, onMuteChange,
-}: Props) {
+}: GameAudioControlsProps) {
   return (
-    <div className="game-room-audio-controls" role="group" aria-label="Audio settings">
+    <>
       <button type="button" className="game-audio-switch" data-tour-target="game-voice"
         onClick={() => onVoiceChange(!voiceEnabled)} aria-pressed={voiceEnabled}
         title="Toggle AI voice" aria-label="Toggle AI voice">
@@ -48,6 +54,61 @@ export default function GameAudioControls({
           {muted ? 'Muted' : 'On'}
         </span>
       </button>
+    </>
+  );
+}
+
+type PopoverKeyEvent = Pick<KeyboardEvent, 'key' | 'isComposing'>;
+
+/** Esc inside the Sound popover closes it (and goes no further). */
+export const closesSoundPopover = (event: PopoverKeyEvent, open: boolean): boolean =>
+  open && event.key === 'Escape' && !event.isComposing;
+
+/**
+ * One Sound button in the match header. It opens a paper popover with the four
+ * audio controls. Esc or a press outside closes it; Esc returns focus to Sound.
+ */
+export default function GameAudioControls(props: GameAudioControlsProps) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverId = `game-sound-${useId().replace(/:/g, '')}`;
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutsidePress = (event: PointerEvent) => {
+      if (event.target instanceof Node && rootRef.current?.contains(event.target)) return;
+      setOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsidePress);
+    return () => document.removeEventListener('pointerdown', closeOnOutsidePress);
+  }, [open]);
+
+  return (
+    <div
+      ref={rootRef}
+      className="game-sound"
+      onKeyDown={event => {
+        if (!closesSoundPopover(event.nativeEvent, open)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }}
+    >
+      <IconButton
+        ref={triggerRef}
+        label="Sound"
+        className="game-header-button"
+        aria-expanded={open}
+        aria-controls={popoverId}
+        onClick={() => setOpen(current => !current)}
+      >
+        {props.muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+      </IconButton>
+      <div id={popoverId} className="game-sound__popover game-room-audio-controls" role="group" aria-label="Audio settings" hidden={!open}>
+        <GameSoundControls {...props} />
+      </div>
     </div>
   );
 }

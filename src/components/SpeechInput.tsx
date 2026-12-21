@@ -4,6 +4,7 @@ import type { DisplayLanguage } from '../i18n';
 import type { Player } from '../types';
 import { MAX_WOLF_CHAT_LENGTH } from '../constants';
 import WolfStrategyChips from './WolfStrategyChips';
+import { forPointer, usePointerKind } from '../hooks/pointerKind';
 import {
   MAX_RECORDING_MS,
   SttError,
@@ -555,6 +556,7 @@ const SpeechInput = ({
   onCompose?: () => void;
 }) => {
   const [pendingTemplate, setPendingTemplate] = useState<QuickSpeechPreset | null>(null);
+  const pointer = usePointerKind();
   const [voice, setVoice] = useState<VoiceViewState>({ status: 'idle', message: null });
   const [voiceSupported] = useState(() => voiceInputSupported());
   const onChangeRef = useRef(onChange);
@@ -663,6 +665,7 @@ const SpeechInput = ({
         {speeches.map((preset, i) => (
           <button
             key={i}
+            data-tone={preset.tone === 'neutral' ? undefined : preset.tone}
             onClick={() => handlePresetClick(preset)}
             className={`game-quick-speech-button px-2.5 py-1 text-xs rounded-full border transition-colors ${
               preset.tone === 'suspicion'
@@ -680,7 +683,7 @@ const SpeechInput = ({
       {/* Pending-target hint */}
       {showPendingHint && (
         <div className="text-xs text-amber-400">
-          Tap a player card to fill in the number
+          {forPointer('Tap a player card to fill in the number', pointer)}
         </div>
       )}
 
@@ -706,7 +709,7 @@ const SpeechInput = ({
         {wolfPlayers && voiceControl}
       </div>
       {wolfPlayers && <span className={`text-[10px] ${value.length > MAX_WOLF_CHAT_LENGTH ? 'text-amber-400' : 'text-zinc-500'}`} role="status">
-        {value.length > MAX_WOLF_CHAT_LENGTH ? 'Shorten your draft before sending. ' : ''}{value.length}/{MAX_WOLF_CHAT_LENGTH} · Enter to send, Shift+Enter for a new line
+        {value.length > MAX_WOLF_CHAT_LENGTH ? 'Shorten your draft before sending. ' : ''}{value.length} of {MAX_WOLF_CHAT_LENGTH} characters. Enter sends, Shift+Enter starts a new line.
       </span>}
 
       {wolfPlayers ? <span className="text-[10px] text-zinc-500">Voice audio is sent to our speech service for transcription.</span> : voiceControl}

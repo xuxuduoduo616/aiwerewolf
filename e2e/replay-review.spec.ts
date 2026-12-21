@@ -416,7 +416,7 @@ test.describe('post-game replay review', () => {
 
     await page.getByRole('button', { name: 'Close replay review' }).click();
     await expect(page.getByTestId('replay-review-panel')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Return to Lobby', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Return to the village', exact: true })).toBeVisible();
 
     // The same GAME_OVER button reads the latest saved record on every open.
     // Replay an archived Chinese match verbatim through that storage boundary.

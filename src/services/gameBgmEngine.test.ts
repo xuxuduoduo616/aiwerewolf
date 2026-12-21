@@ -261,6 +261,15 @@ describe('GameBgmEngine', () => {
     expect(resolveGameBgmMix({ ...all, overlayActive: false, speechDucked: false }).gain).toBe(0.45);
   });
 
+  it('scales the bus by the Settings music volume', () => {
+    const base = { ...MIX, volume: 0.8, overlayActive: false, speechDucked: false, isPaused: false };
+    expect(resolveGameBgmMix(base).gain).toBeCloseTo(0.8);
+    expect(resolveGameBgmMix({ ...base, musicVolume: 0.5 }).gain).toBeCloseTo(0.4);
+    expect(resolveGameBgmMix({ ...base, musicVolume: 0.5, speechDucked: true }).gain).toBeCloseTo(0.8 * 0.5 * 0.26);
+    expect(resolveGameBgmMix({ ...base, musicVolume: 0 }).gain).toBeCloseTo(0.0001);
+    expect(resolveGameBgmMix({ ...base, musicVolume: 3 }).gain).toBeCloseTo(0.8);
+  });
+
   it('loops exactly one composed body, inside the rendered padding', () => {
     expect(Object.keys(GAME_TRACKS).sort()).toEqual(['day', 'night', 'night-clock', 'vote']);
     for (const track of Object.keys(GAME_TRACKS) as GameBgmTrack[]) {

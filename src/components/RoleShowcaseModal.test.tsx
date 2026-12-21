@@ -11,7 +11,6 @@ import NightSkillEffectOverlay from './NightSkillEffectOverlay';
 
 const transitionsCss = readFileSync(new URL('../styles/transitions.css', import.meta.url), 'utf8');
 const responsiveCss = readFileSync(new URL('../styles/game-responsive.css', import.meta.url), 'utf8');
-const economyCss = readFileSync(new URL('../styles/economy.css', import.meta.url), 'utf8');
 const gameScreenSource = readFileSync(new URL('../screens/GameScreen.tsx', import.meta.url), 'utf8');
 
 describe('RoleShowcaseModal, RoleIdentityBadge & NightSkillEffectOverlay', () => {
@@ -111,15 +110,14 @@ describe('RoleShowcaseModal, RoleIdentityBadge & NightSkillEffectOverlay', () =>
     expect(transitionsCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.role-showcase-still\s*\{\s*transition:\s*none;\s*\}/);
     expect(transitionsCss).toMatch(/\.night-skill-overlay\s*\{[\s\S]*?pointer-events:\s*none;/);
     expect(transitionsCss).toContain('@media (max-width: 640px)');
-    expect(responsiveCss).toMatch(/\.role-identity-badge\s*\{[\s\S]*?position:\s*fixed;[\s\S]*?min-height:\s*44px;/);
-    expect(responsiveCss).toMatch(/@media \(min-width: 1024px\)\s*\{[\s\S]*?\.game-room-role-dock\s*\{\s*display:\s*contents;/);
+    // In the header's flow on a desktop, so it can never cover a seat, the panel or a control.
+    expect(responsiveCss).toMatch(/\n\.role-identity-badge\s*\{[^}]*min-height:\s*44px;/);
+    expect(responsiveCss).not.toMatch(/\n\.role-identity-badge\s*\{[^}]*position:\s*fixed;/);
+    expect(gameScreenSource).toMatch(/\{desktopRoom && roleDock\}\s*<div className="game-room-header-controls">/);
     expect(responsiveCss).toMatch(/@media \(max-width: 1023px\)[\s\S]*?\.game-room\.sketch-scene::before,\s*\.game-room\.sketch-scene::after\s*\{\s*position:\s*fixed;\s*inset:\s*0;/);
     expect(responsiveCss).toMatch(/@media \(max-width: 1023px\)[\s\S]*?\.game-room-layout\s*\{[\s\S]*?overflow-x:\s*clip;/);
     expect(responsiveCss).toMatch(/@media \(max-width: 1023px\)[\s\S]*?\.game-room\.sketch-scene:has\(~ \.game-room-role-dock\)/);
     expect(responsiveCss).toMatch(/@media \(max-width: 1023px\)[\s\S]*?\.game-room-role-dock\s*\{[\s\S]*?position:\s*fixed;[\s\S]*?bottom:\s*0;/);
-    expect(responsiveCss).toMatch(/@media \(max-width: 1023px\)[\s\S]*?\.game-room-role-dock \.role-identity-badge\s*\{[\s\S]*?position:\s*static;/);
-    expect(economyCss).toMatch(/@media \(min-width: 1024px\)\s*\{[\s\S]*?\.economy-global-feedback--game\s*\{[\s\S]*?calc\(100vw - 190px\)/);
-    expect(economyCss).toMatch(/@media \(max-width: 1023px\)\s*\{[\s\S]*?\.economy-global-feedback--game\s*\{[\s\S]*?calc\(68px \+ env\(safe-area-inset-bottom, 0px\)\)/);
     expect(gameScreenSource).toContain('className="game-room-role-dock" role="region" aria-label="Player role badge"');
   });
 });

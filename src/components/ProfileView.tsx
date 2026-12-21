@@ -1,16 +1,15 @@
-import React, { useMemo, useState } from 'react';
-import { CalendarDays, History } from 'lucide-react';
+import React, { useState } from 'react';
 import type { UseEconomyResult } from '../hooks/useEconomy';
 import type { GameRecord } from '../types';
 import OutfitsPanel from './OutfitsPanel';
 import SkinCollectionPanel from './SkinCollectionPanel';
-import RecordsPanel from './RecordsPanel';
-import ReplayReview from './ReplayReview';
+import ProfileHistoryPanel from './ProfileHistoryPanel';
 import ProfileSubTabs, { type ProfileSubTab } from './ProfileSubTabs';
 import { getTabId, getTabPanelId } from './TabBar';
 import WuxiaAvatar from './WuxiaAvatar';
+import { Button } from '../ui';
+import '../styles/village/lodging.css';
 import { resolveEquippedAvatarFrame, resolveEquippedSkinProduct } from '../economy/equippedSkin';
-import { listReplays } from '../replay/replayStore';
 
 const PROFILE_TABS: readonly ProfileSubTab[] = ['outfits', 'skins', 'history'];
 
@@ -26,6 +25,10 @@ interface Props {
   isGuest: boolean;
   onSignIn: () => void;
   onSignOut?: () => void;
+  /** Tabs to offer; the first one opens. Defaults to every profile tab. */
+  tabs?: readonly ProfileSubTab[];
+  /** Leave the identity header out where the surrounding screen shows it (the lodging header). */
+  showIdentity?: boolean;
 }
 
 const ProfileView: React.FC<Props> = ({
@@ -39,17 +42,12 @@ const ProfileView: React.FC<Props> = ({
   onOpenDailyCheckIn,
   records = [],
   recordsError,
+  tabs = PROFILE_TABS,
+  showIdentity = true,
 }) => {
-  const [subTab, setSubTab] = useState<ProfileSubTab>('outfits');
+  const [subTab, setSubTab] = useState<ProfileSubTab>(tabs[0] ?? 'outfits');
   const equippedSkin = economy ? resolveEquippedSkinProduct(economy) : null;
   const equippedFrame = economy ? resolveEquippedAvatarFrame(economy) : null;
-  const savedReplays = useMemo(() => {
-    try {
-      return listReplays();
-    } catch {
-      return [];
-    }
-  }, [subTab]);
 
   const renderPanel = () => {
     switch (subTab) {
@@ -58,62 +56,7 @@ const ProfileView: React.FC<Props> = ({
       case 'skins':
         return <SkinCollectionPanel economy={economy} onOpenStore={onOpenStore} />;
       case 'history':
-        return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: '8px 4px 20px' }}>
-            <RecordsPanel
-              records={records}
-              show
-              error={recordsError}
-              compact
-              isGuest={isGuest}
-            />
-            <section
-              aria-label="Local match replays"
-              style={{
-                borderRadius: 10,
-                border: '1px solid rgb(var(--veil, 255 255 255) / 0.1)',
-                background: 'var(--day-card, rgba(12,12,16,0.65))',
-                padding: 14,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-                <History size={15} aria-hidden="true" />
-                <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--day-ink, #f4f4f5)' }}>
-                  Recent Replays (This Browser)
-                </h3>
-              </div>
-              {savedReplays.length === 0 ? (
-                <p style={{ margin: 0, fontSize: 12, color: 'rgb(var(--veil, 255 255 255) / max(0.45, var(--veil-text-min, 0)))' }}>
-                  Complete a match to inspect AI suspicion curves, vote reasons, and wolf night chat here.
-                </p>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {savedReplays.map(item => (
-                    <div
-                      key={item.gameId}
-                      style={{
-                        borderRadius: 8,
-                        border: '1px solid rgb(var(--veil, 255 255 255) / 0.08)',
-                        background: 'rgb(var(--veil, 255 255 255) / 0.03)',
-                        padding: '10px 12px',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12 }}>
-                        <span style={{ fontWeight: 700, color: item.outcome.winner === 'VILLAGERS' ? 'var(--day-jade, #6ee7b7)' : 'var(--day-red, #fca5a5)' }}>
-                          {item.outcome.winner === 'VILLAGERS' ? 'Village Wins' : 'Werewolves Win'}
-                        </span>
-                        <span style={{ color: 'rgb(var(--veil, 255 255 255) / max(0.45, var(--veil-text-min, 0)))', fontSize: 11 }}>
-                          {item.boardId === '12-standard' ? '12P' : '9P'} · {item.outcome.rounds} rounds
-                        </span>
-                      </div>
-                      <ReplayReview isGameOver replay={item} />
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          </div>
-        );
+        return <ProfileHistoryPanel records={records} recordsError={recordsError} isGuest={isGuest} />;
       default:
         return null;
     }
@@ -121,74 +64,36 @@ const ProfileView: React.FC<Props> = ({
 
   return (
     <section className="wol-profile-view" aria-label="Profile">
-      {/* Profile header */}
-      <div className="wol-profile-header" style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-        padding: '16px 12px 12px', flexWrap: 'wrap',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-          <div style={{ position: 'relative', flexShrink: 0 }}>
+      {/* Profile header: identity, sign in or out, and the daily seal shortcut */}
+      {showIdentity && (
+        <div className="wol-profile-header wardrobe__identity">
+          <div className="wardrobe__who">
             <WuxiaAvatar
               skin={equippedSkin}
               frame={equippedFrame}
               size="seat-compact"
               alt={`${identityName} avatar`}
             />
-          </div>
-          <div style={{ minWidth: 0 }}>
-            <div className="wol-break-text" style={{ fontSize: 16, fontWeight: 700, color: 'var(--day-ink, #fff)' }}>{identityName}</div>
-            <div className="wol-break-text" style={{ fontSize: 11, color: 'rgb(var(--veil, 255 255 255) / max(0.48, var(--veil-text-min, 0)))', marginTop: 2 }}>
-              {identityHandle} · {isGuest ? 'Guest Trial' : 'Account'}
+            <div className="wardrobe__names">
+              <p className="wol-break-text wardrobe__name t-body">{identityName}</p>
+              <p className="wol-break-text wardrobe__handle t-meta">
+                {isGuest ? 'Guest Trial' : 'Account'}: {identityHandle}
+              </p>
+              {isGuest && <Button variant="text" className="wardrobe__account" onClick={onSignIn}>Sign in or create account</Button>}
+              {!isGuest && onSignOut && <Button variant="text" className="wardrobe__account" onClick={onSignOut}>Sign out</Button>}
             </div>
-            {isGuest && (
-              <button
-                type="button"
-                onClick={onSignIn}
-                style={{ minHeight: 44, marginTop: 4, color: 'var(--day-ink, #d4d4d8)', fontSize: 11, textDecoration: 'underline' }}
-              >
-                Sign in or create account
-              </button>
-            )}
-            {!isGuest && onSignOut && (
-              <button
-                type="button"
-                onClick={onSignOut}
-                style={{ minHeight: 44, marginTop: 4, color: 'var(--day-ink, #d4d4d8)', fontSize: 11, textDecoration: 'underline' }}
-              >
-                Sign out
-              </button>
-            )}
           </div>
+          {onOpenDailyCheckIn && (
+            <Button variant="ink" onClick={onOpenDailyCheckIn}>Daily Check-In</Button>
+          )}
         </div>
-        {onOpenDailyCheckIn && (
-          <button
-            type="button"
-            onClick={onOpenDailyCheckIn}
-            style={{
-              minHeight: 44,
-              padding: '0 14px',
-              borderRadius: 999,
-              border: '1px solid rgba(214,165,92,0.4)',
-              background: 'rgba(214,165,92,0.1)',
-              color: 'var(--day-gold, #f3d59b)',
-              fontSize: 12,
-              fontWeight: 600,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-            }}
-          >
-            <CalendarDays size={15} aria-hidden="true" />
-            Daily Check-In
-          </button>
-        )}
-      </div>
+      )}
 
       {/* Sub-tabs */}
-      <ProfileSubTabs active={subTab} onSelect={setSubTab} />
+      <ProfileSubTabs active={subTab} onSelect={setSubTab} tabs={tabs} />
 
       {/* Panel content */}
-      {PROFILE_TABS.filter(tab => tab !== subTab).map(tab => (
+      {tabs.filter(tab => tab !== subTab).map(tab => (
         <div
           key={tab}
           id={getTabPanelId('profile', tab)}

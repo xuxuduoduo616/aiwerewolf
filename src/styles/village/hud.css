@@ -1,0 +1,173 @@
+/* ─── Village HUD and the shell in HUD mode (DESIGN.md §1, §2, §8) ──────────
+   Tokens only. The HUD sits at the edges of the painting: no band, no rail,
+   no bottom nav. Two-class selectors (.wol-shell.wol-shell--hud) win over the
+   single-class legacy grid in mobile-shell.css whatever the load order. */
+
+.wol-shell.wol-shell--hud {
+  --vhud-margin: var(--space-5);
+  --vhud-row: calc(var(--hit-min) + var(--space-5) * 2);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    "top"
+    "content";
+}
+
+@media (min-width: 768px) {
+  .wol-shell.wol-shell--hud { --vhud-margin: var(--space-6); }
+}
+@media (min-width: 1024px) {
+  .wol-shell.wol-shell--hud { --vhud-margin: var(--space-7); }
+}
+@media (min-width: 1280px) {
+  .wol-shell.wol-shell--hud { --vhud-margin: var(--space-8); }
+}
+
+/* ── The top row: brand left, time and menu right ── */
+.vhud {
+  grid-area: top;
+  position: relative;
+  z-index: var(--z-hud);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--vhud-row);
+  padding:
+    max(var(--space-5), env(safe-area-inset-top, 0px))
+    max(var(--vhud-margin), env(safe-area-inset-right, 0px))
+    var(--space-5)
+    max(var(--vhud-margin), env(safe-area-inset-left, 0px));
+  pointer-events: none;
+}
+.vhud > * { pointer-events: auto; }
+
+.vhud-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--hit-min);
+  margin: 0;
+  padding: 0 var(--space-2) 0 0;
+  border: 0;
+  border-radius: var(--radius-cut);
+  background: transparent;
+  color: var(--text-strong);
+  cursor: pointer;
+}
+.vhud-brand__name {
+  font-family: var(--font-ink-brush);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
+  font-weight: 400;
+  letter-spacing: var(--tracking-title);
+  white-space: nowrap;
+}
+.vhud-brand:focus-visible {
+  outline: var(--stroke) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+.vhud-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* HUD buttons over the painting: a paper chip with a 白描 hairline, never glass. */
+.vhud .ui-icon-button,
+.vhud-music .ui-icon-button.vhud-music__trigger {
+  border-color: var(--line-soft);
+  background: var(--surface-paper);
+}
+
+/* Unread letters: a small cinnabar-ringed notch on the menu; the text note is for screen readers. */
+.vhud-menu[data-unread='true']::after {
+  content: '';
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  width: var(--space-2);
+  height: var(--space-2);
+  border: var(--hairline) solid var(--surface-page);
+  border-radius: var(--radius-round);
+  background: var(--danger);
+}
+.vhud-unread-note {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ── Music: one button, a paper popover below it ── */
+.vhud-music {
+  position: relative;
+}
+.vhud-music__panel {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  z-index: var(--z-panel);
+  display: grid;
+  gap: var(--space-3);
+  width: max-content;
+  min-width: 14rem;
+  max-width: calc(100vw - var(--space-5) * 2);
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border-color: var(--line-strong);
+  animation: vhud-panel-in var(--dur-panel) var(--ease-ink);
+}
+.vhud-music__panel[hidden] { display: none; }
+.vhud-music__now {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+.vhud-music__title {
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.vhud-music__subtitle {
+  font-family: var(--font-ui);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-muted);
+}
+.vhud-music__controls {
+  display: flex;
+  gap: var(--space-2);
+}
+.vhud-music__controls .ui-icon-button { border-color: var(--line-soft); }
+
+@keyframes vhud-panel-in {
+  from { opacity: 0; transform: translateY(calc(var(--panel-shift) * -1)); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Day: paper chips with a scorched-ink line (白描), DESIGN.md §6. */
+:root[data-village-time='day'] .vhud .ui-icon-button,
+:root[data-village-time='day'] .vhud-music .ui-icon-button.vhud-music__trigger {
+  border-color: var(--line-strong);
+}
+
+/* The legacy shell paints a 3px white ring and a 44px floor on every button
+   (mobile-shell.css). Atoms in the HUD shell keep their own lantern ring and
+   their 40px (--hit-min) size. */
+.wol-shell.wol-shell--hud :is(.ui-button, .ui-icon-button, .ui-plaque, .ui-tabs__tab, .ui-segmented__option, .vhud-brand, .village-identity__self):focus-visible {
+  outline: var(--stroke) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.wol-shell.wol-shell--hud :is(.ui-button, .ui-icon-button, .ui-plaque) {
+  min-width: var(--hit-min);
+  min-height: var(--hit-min);
+}
+
+/* The tooltip would sit on the open popover. */
+.vhud-music__trigger[aria-expanded='true'] .ui-icon-button__tip { display: none; }

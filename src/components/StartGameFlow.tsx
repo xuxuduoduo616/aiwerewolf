@@ -1,20 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  Bot,
-  ChevronRight,
-  Lock,
-  Monitor,
-  Play,
-  Users,
-} from 'lucide-react';
 import { DIFFICULTY_CONFIGS, type Difficulty } from '../types';
 import {
-  DEFAULT_EXPRESSION_MODEL,
   MIXED_POOL_MODEL_IDS,
   getExpressionModel,
   getAvailableExpressionModels,
-  getRecommendedExpressionModel,
   type AIExpressionModel,
   type AIExpressionModelId,
 } from '../ai/modelCatalog';
@@ -22,29 +11,20 @@ import { fetchAvailableExpressionModels } from '../ai/providerCapabilities';
 import {
   mapGameSetupToConfig,
   type GameSetup,
-  type LobbySubview,
 } from '../lobbyFeatures';
+import { Button, Panel, Segmented } from '../ui';
 import AccessibleDialog from './AccessibleDialog';
-import UnavailableNotice from './UnavailableNotice';
+import { TERRACE_BOARDS, TerraceBoardChoice, getTerraceBoard } from './village/TerraceBoard';
+import { useEscapeKey } from './village/useEscapeKey';
+import { GUIDED_NIGHT_LABEL, GUIDED_NIGHT_LINE, readGuidedNight, writeGuidedNight } from './village/guidedNight';
+import '../styles/village/terrace.css';
 
 export type { GameSetup } from '../lobbyFeatures';
 
-export type StartGameFlowStep =
-  | 'mode-choice'
-  | 'match-setup'
-  | 'multiplayer-unavailable';
-
-export const START_GAME_STEPS = [
-  'Choose Mode',
-  'Board, Difficulty, and Model',
-] as const;
-
-export const getPreviousStartGameStep = (
-  step: StartGameFlowStep,
-): StartGameFlowStep | 'home' => {
-  if (step === 'match-setup' || step === 'multiplayer-unavailable') return 'mode-choice';
-  return 'home';
-};
+/** UI-only choices that travel with Start Game but never enter GameSetup or the engine. */
+export interface StartOptions {
+  guided: boolean;
+}
 
 export const createSinglePlayerConfirmation = (
   onConfirm: (setup: GameSetup) => void,
@@ -59,30 +39,80 @@ export const createSinglePlayerConfirmation = (
 };
 
 interface StartGameFlowProps {
-  initialStep?: StartGameFlowStep;
   initialSetup?: GameSetup;
-  onSubviewChange?: (subview: LobbySubview) => void;
+  /** Back (and the only way out besides starting) returns to the village. */
   onBackToLobby: () => void;
-  onConfirm: (setup: GameSetup, models?: readonly AIExpressionModel[]) => void;
+  onConfirm: (setup: GameSetup, models?: readonly AIExpressionModel[], options?: StartOptions) => void;
+  /** Whose "Guided first night" choice to read and store; null stores nothing. */
+  principalId?: string | null;
+  /** True once the player has a finished match on record. */
+  hasFinishedMatch?: boolean;
+  /** Opens the Village Folk "How to play" scroll. */
+  onOpenHowToPlay?: () => void;
 }
+
+interface GuidedNightSwitchProps {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}
+
+/** "Guided first night": a switch with its sub line kept out of the name. */
+export const GuidedNightSwitch: React.FC<GuidedNightSwitchProps> = ({ checked, onChange }) => (
+  <div className="terrace-guide">
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-describedby="terrace-guide-line"
+      className="terrace-guide__switch"
+      onClick={() => onChange(!checked)}
+    >
+      <span className="terrace-guide__track" aria-hidden="true"><span className="terrace-guide__knob" /></span>
+      <span className="terrace-guide__label">{GUIDED_NIGHT_LABEL}</span>
+    </button>
+    <p id="terrace-guide-line" className="t-ui terrace-guide__line">{GUIDED_NIGHT_LINE}</p>
+  </div>
+);
+
+/** New players open on Multi-AI Models. Single-model IDs stay available under More options. */
+export const DEFAULT_DIALOGUE_MODEL: AIExpressionModelId = 'multi-ai-model';
 
 const DEFAULT_SETUP: GameSetup = {
   mode: 'single',
   boardId: 'nine-player',
   difficulty: 'normal',
-  expressionModel: DEFAULT_EXPRESSION_MODEL,
+  expressionModel: DEFAULT_DIALOGUE_MODEL,
 };
 
-const BOARD_OPTIONS: readonly {
-  id: GameSetup['boardId'];
-  title: string;
-  summary: string;
-}[] = [
-  { id: 'nine-player', title: '9-Player Standard', summary: '3 Villagers / 3 Werewolves / Seer / Witch / Hunter' },
-  { id: 'twelve-player', title: '12-Player Standard', summary: '4 Villagers / 4 Werewolves / Seer / Witch / Hunter / Idiot' },
-] as const;
-
 const DIFFICULTIES = Object.values(DIFFICULTY_CONFIGS) as readonly (typeof DIFFICULTY_CONFIGS)[Difficulty][];
+
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+
+/** One plain line per level, shortened from DIFFICULTY_CONFIGS; numbers come from the config. */
+export const DIFFICULTY_LINES: Record<Difficulty, string> = {
+  easy: `AI players follow their plan ${percent(DIFFICULTY_CONFIGS.easy.actionAccuracy)} of the time and wolves rarely vote together. Best for a first match.`,
+  normal: `AI players follow their plan ${percent(DIFFICULTY_CONFIGS.normal.actionAccuracy)} of the time; wolves vote together about half the time.`,
+  hard: `AI players follow their plan ${percent(DIFFICULTY_CONFIGS.hard.actionAccuracy)} of the time; wolves usually vote together.`,
+};
+
+/**
+ * Start Game: confirm the current setup once. Marks the flow as starting so a
+ * late model fetch cannot change the setup, and unmarks it if confirmation fails.
+ */
+export const pressStart = (
+  setup: GameSetup,
+  confirmOnce: (candidate: unknown) => boolean,
+  starting: { current: boolean },
+): boolean => {
+  starting.current = true;
+  const accepted = confirmOnce(setup);
+  if (!accepted) starting.current = false;
+  return accepted;
+};
+
+/** The footer line: "9 players, Intermediate". */
+export const describeSetup = (setup: Pick<GameSetup, 'boardId' | 'difficulty'>): string =>
+  `${getTerraceBoard(setup.boardId).players} players, ${DIFFICULTY_CONFIGS[setup.difficulty].labelEn}`;
 
 interface ExpressionModelSelectorProps {
   models: readonly AIExpressionModel[];
@@ -96,64 +126,89 @@ export const ExpressionModelSelector: React.FC<ExpressionModelSelectorProps> = (
   onSelect,
 }) => {
   const renderChoice = (model: AIExpressionModel) => (
-    <label className={selectedModel === model.id ? 'is-selected' : ''} key={model.id}>
-      <input type="radio" name="expression-model" value={model.id} checked={selectedModel === model.id} onChange={() => onSelect(model.id)} />
-      <strong>{model.label}</strong><span>{model.description}</span>
+    <label className="terrace-model" data-selected={selectedModel === model.id || undefined} key={model.id}>
+      <input
+        className="terrace-model__input"
+        type="radio"
+        name="expression-model"
+        value={model.id}
+        checked={selectedModel === model.id}
+        onChange={() => onSelect(model.id)}
+      />
+      <span className="terrace-model__name">{model.label}</span>
+      <span className="terrace-model__line">{model.description}</span>
     </label>
   );
   const multiModel = models.find(model => model.id === 'multi-ai-model');
   const singleModels = models.filter(model => model.id !== 'multi-ai-model');
   const selectedSingleModel = singleModels.find(model => model.id === selectedModel)
     ?? (selectedModel !== 'multi-ai-model' ? getExpressionModel(selectedModel) : undefined);
-  return <fieldset className="start-game-fieldset">
-    <legend>Dialogue Model</legend>
-    <div className="start-model-top-grid">
-      {multiModel && renderChoice(multiModel)}
-      {singleModels.length > 0 && <details className={`start-single-models${selectedSingleModel ? ' is-selected' : ''}`}>
-        <summary className="start-single-models-summary">
-          <strong>Single-Model Options</strong>
-          <span>
-            {selectedSingleModel
-              ? `Selected: ${selectedSingleModel.label} · ${selectedSingleModel.description}`
-              : 'Choose one specific dialogue model for every AI seat.'}
-          </span>
-        </summary>
-        <div className="start-model-grid">{singleModels.map(renderChoice)}</div>
-      </details>}
-    </div>
-  </fieldset>;
-};
-
-const StartGameProgress: React.FC<{ step: StartGameFlowStep }> = ({ step }) => {
-  const activeIndex = step === 'mode-choice' || step === 'multiplayer-unavailable'
-    ? 0 : 1;
   return (
-    <ol className="start-game-progress" aria-label="Start game progress">
-      {START_GAME_STEPS.map((label, index) => (
-        <li key={label} className={index <= activeIndex ? 'is-active' : ''} aria-current={index === activeIndex ? 'step' : undefined}>
-          <span>{index + 1}</span>
-          <small>{label}</small>
-        </li>
-      ))}
-    </ol>
+    <fieldset className="terrace-fieldset">
+      <legend className="terrace-label">Dialogue model</legend>
+      <div className="terrace-models">
+        {multiModel && renderChoice(multiModel)}
+        {singleModels.length > 0 && (
+          <details className="terrace-single" data-selected={selectedSingleModel ? true : undefined}>
+            <summary className="terrace-single__summary">
+              <span className="terrace-model__name">Single-Model Options</span>
+              <span className="terrace-model__line">
+                {selectedSingleModel
+                  ? `Selected: ${selectedSingleModel.label}. ${selectedSingleModel.description}`
+                  : 'Choose one specific dialogue model for every AI seat.'}
+              </span>
+            </summary>
+            <div className="terrace-models terrace-models--single">{singleModels.map(renderChoice)}</div>
+          </details>
+        )}
+      </div>
+    </fieldset>
   );
 };
 
+/**
+ * Keeps the terrace inside the viewport whatever chrome sits above it, so the
+ * footer with Start Game never needs a scroll: the body scrolls instead. It
+ * writes one custom property, --terrace-top, the terrace's offset from the top
+ * of the document.
+ */
+export const useTerraceFit = (ref: React.RefObject<HTMLElement>): void => {
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof window === 'undefined') return;
+    const measure = () => {
+      const top = element.getBoundingClientRect().top + window.scrollY;
+      element.style.setProperty('--terrace-top', `${Math.max(0, Math.round(top))}px`);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [ref]);
+};
+
+/**
+ * The Star Terrace: fullscreen match setup under the armillary. One step only,
+ * since the only match type is single-player against AI. Start Game stays
+ * pinned in view.
+ */
 const StartGameFlow: React.FC<StartGameFlowProps> = ({
-  initialStep = 'mode-choice',
   initialSetup = DEFAULT_SETUP,
-  onSubviewChange,
   onBackToLobby,
   onConfirm,
+  principalId = null,
+  hasFinishedMatch = false,
+  onOpenHowToPlay,
 }) => {
-  const [step, setStep] = useState<StartGameFlowStep>(initialStep);
+  const [guided, setGuided] = useState(() => readGuidedNight(principalId, hasFinishedMatch));
+  const guidedRef = useRef(guided);
+  guidedRef.current = guided;
   const [isStarting, setIsStarting] = useState(false);
   const [showModels, setShowModels] = useState(false);
   const modelsButtonRef = useRef<HTMLButtonElement>(null);
   const [setup, setSetup] = useState<GameSetup>(() => (
-    initialSetup.expressionModel === DEFAULT_EXPRESSION_MODEL
+    initialSetup.expressionModel
       ? initialSetup
-      : { ...initialSetup, expressionModel: DEFAULT_EXPRESSION_MODEL }
+      : { ...initialSetup, expressionModel: DEFAULT_DIALOGUE_MODEL }
   ));
   const [availableExpressionModels, setAvailableExpressionModels] = useState<readonly AIExpressionModel[]>(
     getAvailableExpressionModels(null),
@@ -166,8 +221,12 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
   onConfirmRef.current = onConfirm;
   const confirmOnceRef = useRef<((candidate: unknown) => boolean) | null>(null);
   if (!confirmOnceRef.current) {
-    confirmOnceRef.current = createSinglePlayerConfirmation(candidate => onConfirmRef.current(candidate, modelsRef.current));
+    confirmOnceRef.current = createSinglePlayerConfirmation(candidate => onConfirmRef.current(candidate, modelsRef.current, { guided: guidedRef.current }));
   }
+  // The participating-models dialog takes Esc first (capture phase) and stops it.
+  useEscapeKey(onBackToLobby);
+  const terraceRef = useRef<HTMLElement>(null);
+  useTerraceFit(terraceRef);
 
   useEffect(() => {
     let active = true;
@@ -177,7 +236,7 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
       setSetup(current => (
         modelWasSelected.current
           ? current
-          : { ...current, expressionModel: getRecommendedExpressionModel(models) }
+          : { ...current, expressionModel: DEFAULT_DIALOGUE_MODEL }
       ));
     });
     return () => {
@@ -185,164 +244,81 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
     };
   }, []);
 
-  const moveTo = (nextStep: StartGameFlowStep) => {
-    setStep(nextStep);
-    if (nextStep === 'mode-choice') onSubviewChange?.('mode-choice');
-    if (nextStep === 'match-setup') {
-      onSubviewChange?.('match-setup');
-    }
-  };
-
-  const goBack = () => {
-    const previous = getPreviousStartGameStep(step);
-    if (previous === 'home') {
-      onBackToLobby();
-      return;
-    }
-    moveTo(previous);
-  };
-
-  if (step === 'multiplayer-unavailable') {
-    return (
-      <div className="start-game-page">
-        <StartGameProgress step={step} />
-        <UnavailableNotice
-          title="Live Multiplayer"
-          description="Multiplayer rooms belong to a later stage of ADR-003. This version starts only local single-player AI matches and does not create rooms or connect to live player services."
-          onBack={goBack}
-        />
-      </div>
-    );
-  }
-
   return (
-    <main className="start-game-page" aria-labelledby="start-game-title">
-      <header className="app-page-header">
-        <button className="app-page-back" type="button" onClick={goBack} aria-label="Go back one step">
-          <ArrowLeft aria-hidden="true" />
-          <span>Back</span>
-        </button>
-        <div>
-          <p className="app-page-kicker">Single-Player AI Match</p>
-          <h1 id="start-game-title">Start Game</h1>
-        </div>
-        <Play aria-hidden="true" />
-      </header>
-
-      <StartGameProgress step={step} />
-
-      {step === 'mode-choice' && (
-        <section className="start-game-panel" aria-labelledby="start-mode-title">
-          <div className="app-section-heading">
-            <div>
-              <p className="app-page-kicker">Step 1</p>
-              <h2 id="start-mode-title">Choose Mode</h2>
-            </div>
-            <span>Only single-player can start</span>
+    <main ref={terraceRef} className="terrace" aria-labelledby="start-game-title">
+      <Panel as="section" className="terrace__panel" aria-labelledby="start-game-title" data-tour-target="match-setup">
+        <header className="terrace__header">
+          <div className="terrace__nav">
+            <Button variant="text" className="terrace__back" onClick={onBackToLobby} aria-label="Go back one step to the Village">
+              <span aria-hidden="true">←</span> Village
+            </Button>
+            {onOpenHowToPlay && (
+              <Button variant="text" className="terrace__howto" onClick={onOpenHowToPlay}>How to play</Button>
+            )}
           </div>
-          <div className="start-mode-grid">
-            <button
-              className="start-mode-option is-enabled"
-              data-tour-target="single-player"
-              type="button"
-              onClick={() => {
-                modelWasSelected.current = false;
-                setSetup({ ...DEFAULT_SETUP, expressionModel: getRecommendedExpressionModel(availableExpressionModels) });
-                moveTo('match-setup');
-              }}
-            >
-              <Bot aria-hidden="true" />
-              <strong>Single-Player</strong>
-              <span>Play a complete match with AI players</span>
-              <ChevronRight aria-hidden="true" />
-            </button>
-            <button
-              className="start-mode-option"
-              type="button"
-              onClick={() => {
-                setSetup(DEFAULT_SETUP);
-                moveTo('multiplayer-unavailable');
-              }}
-              aria-label="Live multiplayer, currently unavailable"
-            >
-              <Users aria-hidden="true" />
-              <strong>Live Multiplayer</strong>
-              <span>Roadmap preview · Unavailable</span>
-              <Lock aria-hidden="true" />
-            </button>
-          </div>
-        </section>
-      )}
+          <h1 id="start-game-title" className="t-h2 terrace__title">Star Terrace</h1>
+          <p className="t-body terrace__lede">Choose tonight&rsquo;s table. The armillary does the rest.</p>
+        </header>
 
-      {step === 'match-setup' && (
-        <section className="start-game-panel" aria-labelledby="match-setup-title" data-tour-target="match-setup">
-          <div className="app-section-heading">
-            <div>
-              <p className="app-page-kicker">Step 2</p>
-              <h2 id="match-setup-title">Choose Board, Difficulty, and Dialogue Model</h2>
-            </div>
-            <span>Standard single-player match</span>
-          </div>
-
-          <fieldset className="start-game-fieldset">
-            <legend>Board</legend>
-            <div className="start-board-grid">
-              {BOARD_OPTIONS.map(board => (
-                <label className={setup.boardId === board.id ? 'is-selected' : ''} key={board.id}>
-                  <input
-                    type="radio"
-                    name="board"
-                    value={board.id}
-                    checked={setup.boardId === board.id}
-                    onChange={() => setSetup(current => ({ ...current, boardId: board.id }))}
-                  />
-                  <Monitor aria-hidden="true" />
-                  <strong>{board.title}</strong>
-                  <span>{board.summary}</span>
-                </label>
+        <div className="terrace__body">
+          <fieldset className="terrace-fieldset">
+            <legend className="terrace-label">Table</legend>
+            <div className="terrace-boards">
+              {TERRACE_BOARDS.map(board => (
+                <TerraceBoardChoice
+                  key={board.id}
+                  board={board}
+                  checked={setup.boardId === board.id}
+                  onSelect={boardId => setSetup(current => ({ ...current, boardId }))}
+                />
               ))}
             </div>
           </fieldset>
 
-          <fieldset className="start-game-fieldset">
-            <legend>Difficulty</legend>
-            <div className="start-difficulty-grid">
-              {DIFFICULTIES.map(difficulty => (
-                <label className={setup.difficulty === difficulty.id ? 'is-selected' : ''} key={difficulty.id}>
-                  <input
-                    type="radio"
-                    name="difficulty"
-                    value={difficulty.id}
-                    checked={setup.difficulty === difficulty.id}
-                    onChange={() => setSetup(current => ({ ...current, difficulty: difficulty.id }))}
-                  />
-                  <strong>{difficulty.labelEn}</strong>
-                  <span>{difficulty.descriptionEn}</span>
-                </label>
-              ))}
-            </div>
-            <p className="start-model-status">
-              Difficulty affects checks, night kills, Hunter shots, and votes. The Witch’s potions and the rules stay the same. Dialogue changes only with DeepSeek models: they think longer at higher levels.
-            </p>
-          </fieldset>
+          <div className="terrace-difficulty">
+            <p className="terrace-label">Difficulty</p>
+            <Segmented<Difficulty>
+              label="Difficulty"
+              className="terrace-difficulty__strip"
+              options={DIFFICULTIES.map(difficulty => ({ value: difficulty.id, label: difficulty.labelEn }))}
+              value={setup.difficulty}
+              onChange={difficulty => setSetup(current => ({ ...current, difficulty }))}
+            />
+            <p className="t-ui terrace-difficulty__line" aria-live="polite">{DIFFICULTY_LINES[setup.difficulty]}</p>
+            <GuidedNightSwitch
+              checked={guided}
+              onChange={next => {
+                setGuided(next);
+                writeGuidedNight(principalId, next);
+              }}
+            />
+          </div>
 
-          <ExpressionModelSelector
-            models={availableExpressionModels}
-            selectedModel={setup.expressionModel}
-            onSelect={expressionModel => {
-              modelWasSelected.current = true;
-              setSetup(current => ({ ...current, expressionModel }));
-            }}
-          />
-          <button ref={modelsButtonRef} className="start-model-details" type="button" onClick={() => setShowModels(true)}>
-            View participating AI models
-          </button>
-          <p className="start-model-status" role="status">
-            Models affect dialogue only.
-            {' '}{setup.expressionModel === 'multi-ai-model'
-              ? 'If no verified model gives a usable reply, that player uses a built-in line.'
-              : 'This single-model option uses local dialogue if the model cannot respond.'}
-          </p>
+          <details className="terrace-more">
+            <summary className="terrace-more__summary">More options</summary>
+            <div className="terrace-more__body">
+              <ExpressionModelSelector
+                models={availableExpressionModels}
+                selectedModel={setup.expressionModel}
+                onSelect={expressionModel => {
+                  modelWasSelected.current = true;
+                  setSetup(current => ({ ...current, expressionModel }));
+                }}
+              />
+              <Button ref={modelsButtonRef} variant="text" className="terrace-more__models" onClick={() => setShowModels(true)}>
+                View participating AI models
+              </Button>
+              <p className="t-ui terrace-more__note" role="status">
+                Models affect dialogue only.
+                {' '}{setup.expressionModel === 'multi-ai-model'
+                  ? 'If no verified model gives a usable reply, that player uses a built-in line.'
+                  : 'This single-model option uses local dialogue if the model cannot respond.'}
+              </p>
+              <p className="t-ui terrace-more__note">
+                Difficulty changes checks, night kills, Hunter shots and votes; the rules and the Witch&rsquo;s potions stay the same. With DeepSeek models, AI players also think longer at higher levels.
+              </p>
+            </div>
+          </details>
           <AccessibleDialog open={showModels} onClose={() => setShowModels(false)} title="Participating AI models"
             description="Each AI seat starts with a preferred model. If a reply fails, another verified model can take over. The seat shows the model that produced the accepted reply."
             closeLabel="Close participating AI models" returnFocusRef={modelsButtonRef}>
@@ -354,32 +330,28 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
             </ul>
             <p>Gemini 2.5 Flash can take over when verified and is also the default single-model option. If no verified model gives a usable reply, that player uses a built-in line.</p>
           </AccessibleDialog>
+        </div>
 
-          <section className="start-unavailable-routes" aria-label="Other matchmaking options">
-            <button type="button" disabled><Lock aria-hidden="true" />Multi-Board Match · Unavailable</button>
-            <button type="button" disabled><Lock aria-hidden="true" />12-Player Awakened Dreamweaver · Limited board unavailable</button>
-            <button type="button" disabled><Lock aria-hidden="true" />9-Player Blood Moon Demon Hunter · Limited board unavailable</button>
-          </section>
-
-          <button
-            className="app-primary-button"
-            type="button"
+        <footer className="terrace__footer">
+          <p className="t-ui terrace__summary">{describeSetup(setup)}</p>
+          <Button
+            variant="seal"
+            size="lg"
+            className="terrace__start"
             disabled={isStarting}
             onClick={event => {
-              startingRef.current = true;
-              const accepted = confirmOnceRef.current?.(setup) ?? false;
-              if (!accepted) startingRef.current = false;
+              const confirmOnce = confirmOnceRef.current;
+              const accepted = confirmOnce ? pressStart(setup, confirmOnce, startingRef) : false;
               if (accepted) {
                 event.currentTarget.disabled = true;
                 setIsStarting(true);
               }
             }}
           >
-            <Play aria-hidden="true" />
             {isStarting ? 'Starting game…' : 'Start Game'}
-          </button>
-        </section>
-      )}
+          </Button>
+        </footer>
+      </Panel>
     </main>
   );
 };

@@ -8,6 +8,7 @@ import type {
   ReplayWolfChatEntry,
 } from '../replay/replayTypes';
 import {
+  SHARE_CARD_FONT_FACES,
   SHARE_CARD_HEIGHT,
   SHARE_CARD_MAX_QUOTES,
   SHARE_CARD_QUOTE_MAX_CHARS,
@@ -18,6 +19,7 @@ import {
   drawShareCard,
   exportShareCardPng,
   isShareCardExportSupported,
+  loadShareCardFonts,
   truncateShareCardQuote,
   type ShareCardCanvasContextLike,
   type ShareCardCanvasLike,
@@ -199,10 +201,10 @@ describe('buildShareCardModel', () => {
     expect(model.title).toBe("AI's view of you");
     expect(model.boardLabel).toBe('9-Player Standard');
     expect(model.outcomeLabel).toBe('Village Wins');
-    expect(model.metaLine).toBe('9-Player Standard · 3 rounds · Village Wins');
+    expect(model.metaLine).toBe('9-Player Standard, 3 rounds, Village Wins');
     expect(model.humanSeat).toBe(1);
     expect(model.humanRole).toBe(Role.VILLAGER);
-    expect(model.seatLine).toBe('Seat 1 · Villager');
+    expect(model.seatLine).toBe('Seat 1, Villager');
 
     expect(model.suspicionAvailable).toBe(true);
     expect(model.finalRound).toBe(3);
@@ -214,11 +216,11 @@ describe('buildShareCardModel', () => {
     expect(model.mostSuspiciousSeat).toBe(2);
     expect(model.mostSuspiciousScore).toBeCloseTo(0.6);
     expect(model.mostSuspiciousPercent).toBe('60%');
-    expect(model.mostSuspiciousText).toBe('Seat 2 · 60%');
+    expect(model.mostSuspiciousText).toBe('Seat 2, 60%');
     expect(model.stats.map(stat => stat.key)).toEqual(['average', 'rank', 'most-suspicious']);
     expect(model.stats[0].value).toBe('60%');
     expect(model.stats[1].value).toBe('#2 of 9');
-    expect(model.stats[2].value).toBe('Seat 2 · 60%');
+    expect(model.stats[2].value).toBe('Seat 2, 60%');
 
     expect(model.quotes).toHaveLength(SHARE_CARD_MAX_QUOTES);
     expect(model.quotes[0]).toMatchObject({
@@ -226,7 +228,7 @@ describe('buildShareCardModel', () => {
       round: 1,
       speakerId: 4,
       targetId: 1,
-      label: 'Day 1 · Seat 4 voted for you',
+      label: 'Day 1: Seat 4 voted for you',
       text: 'Seat 4 says the human seat dodged every question.',
       truncated: false,
     });
@@ -237,7 +239,7 @@ describe('buildShareCardModel', () => {
       kind: 'wolf-chat',
       round: 1,
       speakerId: 7,
-      label: 'Night 1 · Seat 7 wolf chat',
+      label: 'Night 1: Seat 7 in wolf chat',
     });
     // Human votes, votes against other seats and empty reasons are excluded.
     expect(model.quotes.some(quote => quote.speakerId === 1)).toBe(false);
@@ -248,14 +250,14 @@ describe('buildShareCardModel', () => {
     const model = buildShareCardModel(makeReplay(12));
 
     expect(model.boardLabel).toBe('12-Player Standard');
-    expect(model.metaLine).toBe('12-Player Standard · 3 rounds · Village Wins');
+    expect(model.metaLine).toBe('12-Player Standard, 3 rounds, Village Wins');
     expect(model.rankedPlayerCount).toBe(12);
     expect(model.rankText).toBe('#2 of 12');
     expect(model.stats[1].detail).toBe('Among 12 living seats');
     expect(model.quotes).toHaveLength(SHARE_CARD_MAX_QUOTES);
   });
 
-  it('shows "final suspicion unavailable" when belief snapshots are missing', () => {
+  it('shows "Final suspicion unavailable" when belief snapshots are missing', () => {
     const model = buildShareCardModel(makeReplay(9, { beliefSnapshots: [] }));
 
     expect(model.suspicionAvailable).toBe(false);
@@ -269,7 +271,7 @@ describe('buildShareCardModel', () => {
     expect(model.finalRound).toBeNull();
     // The rest of the card still renders from the replay.
     expect(model.quotes).toHaveLength(SHARE_CARD_MAX_QUOTES);
-    expect(model.seatLine).toBe('Seat 1 · Villager');
+    expect(model.seatLine).toBe('Seat 1, Villager');
   });
 
   it('degrades to unavailable when snapshots never score the human seat', () => {
@@ -284,7 +286,7 @@ describe('buildShareCardModel', () => {
     expect(model.suspicionAvailable).toBe(false);
     expect(model.humanRank).toBeNull();
     expect(model.averageSuspicionPercent).toBeNull();
-    expect(model.suspicionUnavailableText).toBe('final suspicion unavailable');
+    expect(model.suspicionUnavailableText).toBe('Final suspicion unavailable');
   });
 
   it('truncates an overlong quote with an ellipsis and never exceeds the cap', () => {
@@ -475,5 +477,21 @@ describe('exportShareCardPng', () => {
       ok: false,
       reason: 'environment-unavailable',
     });
+  });
+});
+
+describe('share card fonts', () => {
+  it('names only the DESIGN.md families and loads them before drawing', async () => {
+    const loaded: string[] = [];
+    await loadShareCardFonts({ load: async (face: string) => { loaded.push(face); return []; } } as Pick<FontFaceSet, 'load'>);
+    expect(loaded).toEqual([...SHARE_CARD_FONT_FACES]);
+    expect(loaded.join(' ')).toContain('"Cormorant Garamond"');
+    expect(loaded.join(' ')).toContain('"Source Serif 4"');
+    expect(loaded.join(' ')).not.toMatch(/Inter|system-ui/);
+  });
+
+  it('is a no-op without document.fonts and never rejects on a failed face', async () => {
+    await expect(loadShareCardFonts(undefined)).resolves.toBeUndefined();
+    await expect(loadShareCardFonts({ load: () => Promise.reject(new Error('offline')) } as unknown as Pick<FontFaceSet, 'load'>)).resolves.toBeUndefined();
   });
 });

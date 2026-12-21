@@ -1,5 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
-import { enterGuestLobby, skipMatchIntro, startNinePlayerGame, watchProviderRequests } from './helpers/game';
+import {
+  enterGuestLobby, openStarTerrace, startNinePlayerGame, startTwelvePlayerGame, terraceStartButton, watchProviderRequests,
+} from './helpers/game';
 
 test.describe('guest start', () => {
   test('a guest can start a 9-player match and sees the role reveal and night phase', async ({ page }) => {
@@ -20,18 +22,27 @@ test.describe('guest start', () => {
 
     expect(providerRequests, 'the guest flow must not call external AI/TTS Functions').toEqual([]);
   });
+
+  test('a guest can start a 12-player match and sees all twelve seats', async ({ page }) => {
+    const providerRequests = watchProviderRequests(page);
+    await enterGuestLobby(page);
+    await startTwelvePlayerGame(page);
+    await expect(page.getByText(/Your role: (Werewolf|Villager|Seer|Witch|Hunter|Idiot)/)).toBeVisible();
+    await expect(page.locator('.game-player-seat')).toHaveCount(12);
+    expect(providerRequests).toEqual([]);
+  });
+
+  test('the Star Terrace Back returns to the village', async ({ page }) => {
+    await enterGuestLobby(page);
+    await openStarTerrace(page);
+    await page.getByRole('button', { name: 'Go back one step' }).click();
+    await expect(page.getByRole('heading', { name: 'Night falls. Close your eyes.', level: 1 })).toBeVisible();
+  });
 });
 
 test('the match intro holds keyboard focus until it closes', async ({ page }) => {
   await enterGuestLobby(page);
-  await page.evaluate(() => {
-    const { id } = JSON.parse(localStorage.getItem('aiwerewolf:identity:guest:v1')!);
-    localStorage.setItem(`aiwerewolf:game-controls-guide:v2:${id}`, 'seen');
-  });
-  await page.getByRole('button', { name: 'Start Game', exact: true }).click();
-  await page.getByRole('button', { name: /Single-Player/ }).click();
-  const guideSkip = page.locator('.onboarding-panel').getByRole('button', { name: 'Skip', exact: true });
-  if (await guideSkip.isVisible()) await guideSkip.click();
+  await openStarTerrace(page);
 
   // Control the avatar preload so the ceremony stays visible long enough to
   // exercise keyboard focus even when its other assets are already cached.
@@ -42,7 +53,7 @@ test('the match intro holds keyboard focus until it closes', async ({ page }) =>
     await route.abort();
   });
   try {
-    await page.getByRole('button', { name: 'Start Game', exact: true }).click();
+    await terraceStartButton(page).click();
     const intro = page.getByRole('dialog', { name: 'Match starting' });
     const skip = intro.getByRole('button', { name: 'Skip match intro' });
     await expect(skip).toBeFocused();
@@ -67,16 +78,7 @@ test('the match intro holds keyboard focus until it closes', async ({ page }) =>
 test('desktop phase panel moves, resizes and docks without hiding the seats', async ({ page }) => {
   await page.setViewportSize({ width: 1380, height: 650 });
   await enterGuestLobby(page);
-  await page.getByRole('button', { name: 'Start Game', exact: true }).click();
-  await page.getByRole('button', { name: /Single-Player/ }).click();
-  const guideSkip = page.locator('.onboarding-panel').getByRole('button', { name: 'Skip', exact: true });
-  if (await guideSkip.isVisible()) await guideSkip.click();
-  await page.getByRole('radio', { name: /12-Player Standard/ }).check();
-  await page.getByRole('button', { name: 'Start Game', exact: true }).click();
-  await expect(page.locator('.game-room')).toBeVisible();
-  await skipMatchIntro(page);
-  await expect(guideSkip).toBeVisible();
-  await guideSkip.click();
+  await startTwelvePlayerGame(page);
 
   const board = page.getByRole('region', { name: 'Werewolf seats and action console' });
   const stage = board.locator('.phase-stage');
@@ -112,24 +114,29 @@ test('desktop phase panel moves, resizes and docks without hiding the seats', as
     await page.mouse.up();
   };
 
+  // Every desktop table starts with the panel docked right, so its inner (west) edge resizes it.
+  await expect(stage).toHaveAttribute('data-phase-layout', 'right');
+  const inside = (await board.boundingBox())!;
   const initial = (await panel.boundingBox())!;
-  const handle = panel.locator('.phase-panel-resize[data-edge="e"]');
+  const handle = panel.locator('.phase-panel-resize[data-edge="w"]');
   const corner = (await handle.boundingBox())!;
-  // Shrink the visible edge of the initially full-width compact panel.
-  await drag(handle, { x: corner.x - 115, y: corner.y + corner.height / 2 });
-  await expect(stage).toHaveAttribute('data-phase-layout', 'floating');
+  await drag(handle, { x: corner.x + corner.width / 2 + 115, y: corner.y + corner.height / 2 });
+  await expect(stage).toHaveAttribute('data-phase-layout', 'right');
   const resized = (await panel.boundingBox())!;
   expect(resized.width).toBeLessThan(initial.width - 60);
+  // Dragging the grip away from the edge undocks the panel; a second drag moves it.
+  await drag(grip, { x: inside.x + 220, y: inside.y + 80 });
+  await expect(stage).toHaveAttribute('data-phase-layout', 'floating');
+  const undocked = (await panel.boundingBox())!;
   const gripBox = (await grip.boundingBox())!;
   await drag(grip, { x: gripBox.x + gripBox.width / 2 + 45, y: gripBox.y + gripBox.height / 2 });
   await expect(stage).toHaveAttribute('data-phase-layout', 'floating');
   const relocated = (await panel.boundingBox())!;
-  expect(relocated.x).toBeGreaterThan(resized.x + 20);
+  expect(relocated.x).toBeGreaterThan(undocked.x + 20);
 
   await grip.press('Shift+ArrowUp');
   expect((await panel.boundingBox())!.height).toBeLessThan(relocated.height);
 
-  const inside = (await board.boundingBox())!;
   await drag(grip, { x: inside.x + inside.width - 10, y: inside.y + 100 });
   await expect(stage).toHaveAttribute('data-phase-layout', 'right');
   let panelBox = (await panel.boundingBox())!;
@@ -158,7 +165,7 @@ test('desktop phase panel moves, resizes and docks without hiding the seats', as
   await expect.poll(() => board.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
   await expect(panel.getByRole('button', { name: 'Resume' })).toBeInViewport();
   await panel.getByRole('button', { name: 'Reset phase panel layout' }).click();
-  await expect(stage).toHaveAttribute('data-phase-layout', 'center');
+  await expect(stage).toHaveAttribute('data-phase-layout', 'right');
   await expect(opacityButton).toHaveText('100%');
 
   await page.getByRole('button', { name: 'Exit fullscreen' }).click();

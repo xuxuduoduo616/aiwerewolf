@@ -1,0 +1,17 @@
+/* Lane POLISH: integration fixes that need a class of their own. Tokens only. */
+
+/* The ink curtain into the village (ScreenFallback.tsx ScreenCurtain). It is
+   portalled to body, above the HUD and the places (--z-panel), and lifts with
+   the shell's first frame. Reduced motion never mounts it. */
+.ink-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-curtain);
+  pointer-events: none;
+  background: var(--surface-page);
+  animation: ink-curtain-lift var(--dur-panel) var(--ease-ink) both;
+}
+@keyframes ink-curtain-lift {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}

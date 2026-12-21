@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Maximize, Minimize } from 'lucide-react';
+import { IconButton } from '../ui';
 
 export default function MatchFullscreenButton() {
   const [fullscreen, setFullscreen] = useState(false);
@@ -37,10 +38,9 @@ export default function MatchFullscreenButton() {
   };
 
   return (
-    <button type="button" className="game-fullscreen-button icon-button" onClick={toggle}
-      aria-label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>
-      {fullscreen ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
-      <span>{fullscreen ? 'Window' : 'Fullscreen'}</span>
-    </button>
+    <IconButton className="game-fullscreen-button game-header-button" onClick={toggle}
+      label={fullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}>
+      {fullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
+    </IconButton>
   );
 }

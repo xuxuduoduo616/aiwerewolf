@@ -31,8 +31,9 @@ describe('lobby feature contracts', () => {
   it('exports the exact LobbySubview set in contract order', () => {
     expect(LOBBY_SUBVIEWS).toEqual([
       'home',
-      'mode-choice',
       'match-setup',
+      'folk',
+      'lodging',
       'activity',
       'faction-support',
       'battle-pass',

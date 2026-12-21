@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 /**
- * Shared browser-flow helpers for the three smoke specs.
+ * Shared browser-flow helpers for the smoke and deep specs.
  *
  * Everything here drives the real UI through visible state. No fixed
  * `waitForTimeout` is used for progression: the only waiting primitives are
@@ -37,8 +37,9 @@ export const watchProviderRequests = (page: Page): string[] => {
 };
 
 /**
- * A new tab opens on the intro page; its one action leads to the login page.
- * Later loads in the same tab skip the intro, so this waits for either screen.
+ * The sign-in scene opens on the ink wordmark ("Enter the Village") on the
+ * first visit of a tab; later loads go straight to the travel pass. Waits for
+ * either beat and leaves the page on the travel pass.
  */
 export async function passIntro(page: Page): Promise<void> {
   const enter = page.getByRole('button', { name: 'Enter the Village', exact: true });
@@ -49,65 +50,71 @@ export async function passIntro(page: Page): Promise<void> {
   await expect(guest).toBeVisible();
 }
 
-/** Intro → Login page → Guest Trial → Lobby, dismissing the auto-open first-run tour. */
+/** Wordmark → travel pass → Play as Guest → the village (no guide or modal on arrival). */
 export async function enterGuestLobby(page: Page): Promise<void> {
   await page.goto('/');
   await passIntro(page);
-  const guestButton = page.getByRole('button', { name: 'Play as Guest' });
-  await expect(guestButton).toBeVisible();
-  await guestButton.click();
-
-  // The first-run spotlight opens automatically and makes the lobby inert, so
-  // it must be gone before any lobby control can be located by role.
-  await dismissOnboardingIfPresent(page);
-  await expect(page.getByRole('button', { name: 'Start Game', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Play as Guest', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Night falls. Close your eyes.', level: 1 })).toBeVisible();
+  await expect(villageStartButton(page)).toBeVisible();
 }
+
+/** The village's primary "Start Game" seal (the terrace has its own). */
+export const villageStartButton = (page: Page): Locator =>
+  page.locator('.village-home').getByRole('button', { name: 'Start Game', exact: true });
+
+/** The Star Terrace's "Start Game" seal in its pinned footer. */
+export const terraceStartButton = (page: Page): Locator =>
+  page.locator('.terrace__footer').getByRole('button', { name: 'Start Game', exact: true });
 
 /**
- * The first-run spotlight locks the lobby behind a modal. It can also skip
- * itself when the highlighted target cannot be laid out, so treat it as
- * best-effort rather than a required step.
+ * The terrace's table and model radios are visually hidden native inputs
+ * (pointer-events: none) inside a clickable label, so choose one the way a
+ * player does: press its label, then confirm the radio is checked.
  */
-async function dismissOnboardingIfPresent(page: Page): Promise<void> {
-  const panel = page.locator('.onboarding-panel');
-  await panel.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => undefined);
-  if (!(await panel.isVisible().catch(() => false))) return;
-  await panel.getByRole('button', { name: 'Skip', exact: true }).click().catch(() => undefined);
-  await expect(panel).toHaveCount(0);
+export async function chooseTerraceRadio(radio: Locator): Promise<void> {
+  if (!(await radio.isChecked())) await radio.locator('xpath=ancestor::label[1]').click();
+  await expect(radio).toBeChecked();
 }
 
-/** Lobby → Single-Player → 9-Player Standard → Start Game → game room. */
-export async function startNinePlayerGame(page: Page, dismissControlsGuide = true): Promise<void> {
-  await page.getByRole('button', { name: 'Start Game', exact: true }).click();
-  await page.getByRole('button', { name: /Single-Player/ }).click();
-  // First-time players see a configuration spotlight before editing the form.
-  if (await page.locator('.onboarding-panel').isVisible()) {
-    await dismissOnboardingIfPresent(page);
-  }
-  await expect(page.getByRole('heading', { name: /Choose Board, Difficulty/ })).toBeVisible();
+/** Village → Star Terrace (the single setup step). */
+export async function openStarTerrace(page: Page): Promise<void> {
+  await villageStartButton(page).click();
+  await expect(page.getByRole('heading', { name: 'Star Terrace', level: 1 })).toBeVisible();
+}
 
-  const ninePlayerBoard = page.getByRole('radio', { name: /9-Player Standard/ });
-  await expect(ninePlayerBoard).toBeChecked();
-
-  await page.getByRole('button', { name: 'Start Game', exact: true }).click();
+/** Terrace → Start Game → game room, past the match intro, at the role reveal. */
+async function startFromTerrace(page: Page): Promise<void> {
+  await terraceStartButton(page).click();
   await expect(page.locator('.game-room')).toBeVisible();
   await skipMatchIntro(page);
-  if (dismissControlsGuide && await page.locator('.onboarding-panel').isVisible()) {
-    await dismissOnboardingIfPresent(page);
-  }
   await expect(page.getByText('Your role:')).toBeVisible();
   await expect(page.getByLabel('Werewolf seats and action console')).toBeVisible();
 }
 
+/** Village → Star Terrace → 9-Player Standard (the default) → Start Game → game room. */
+export async function startNinePlayerGame(page: Page): Promise<void> {
+  await openStarTerrace(page);
+  await expect(page.getByRole('radio', { name: /9-Player Standard/ })).toBeChecked();
+  await startFromTerrace(page);
+}
+
+/** Village → Star Terrace → 12-Player Standard → Start Game → game room. */
+export async function startTwelvePlayerGame(page: Page): Promise<void> {
+  await openStarTerrace(page);
+  await chooseTerraceRadio(page.getByRole('radio', { name: /12-Player Standard/ }));
+  await startFromTerrace(page);
+}
+
 /**
- * The opening ceremony holds the first night (and covers the room) until it
- * finishes or is tapped. Skip it through the UI so the in-game controls
- * guide, which mounts right after it, is present for the caller to inspect.
+ * The opening ceremony ("Match starting") holds the first night until it
+ * finishes or is skipped. Skip it through its own button when it is showing.
  */
 export async function skipMatchIntro(page: Page): Promise<void> {
   const intro = page.locator('.match-intro');
+  const skip = page.getByRole('button', { name: 'Skip match intro' });
   if (await intro.isVisible().catch(() => false)) {
-    await intro.click({ timeout: 2_000 }).catch(() => undefined);
+    await skip.click({ timeout: 2_000 }).catch(() => undefined);
   }
   await expect(intro).toHaveCount(0);
 }
@@ -121,7 +128,7 @@ export async function leaveGameToLobby(page: Page): Promise<void> {
     .then(() => true)
     .catch(() => false);
   if (dialogShown) await leaveButton.click();
-  await expect(page.getByRole('button', { name: 'Start Game', exact: true })).toBeVisible();
+  await expect(villageStartButton(page)).toBeVisible();
 }
 
 /**

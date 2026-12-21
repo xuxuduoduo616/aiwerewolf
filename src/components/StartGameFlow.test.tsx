@@ -11,11 +11,13 @@ import {
 } from '../ai/modelCatalog';
 import { mapGameSetupToConfig, type GameSetup } from '../lobbyFeatures';
 import StartGameFlow, {
+  DIFFICULTY_LINES,
   ExpressionModelSelector,
-  START_GAME_STEPS,
   createSinglePlayerConfirmation,
-  getPreviousStartGameStep,
+  describeSetup,
+  pressStart,
 } from './StartGameFlow';
+import { TerraceBoardChoice, boardSeatGlyphs, getTerraceBoard } from './village/TerraceBoard';
 
 describe('single-player setup mapping', () => {
   it.each([
@@ -94,68 +96,143 @@ describe('guarded confirmation', () => {
   });
 });
 
-describe('StartGameFlow surfaces and navigation', () => {
+type AnyElement = React.ReactElement<Record<string, unknown>>;
+
+/** Walk a React element tree, expanding hook-free function components. */
+const collect = (node: React.ReactNode, match: (element: AnyElement) => boolean, found: AnyElement[] = []): AnyElement[] => {
+  if (Array.isArray(node)) {
+    node.forEach(child => collect(child, match, found));
+    return found;
+  }
+  if (!React.isValidElement(node)) return found;
+  const element = node as AnyElement;
+  if (typeof element.type === 'function') {
+    return collect((element.type as (props: unknown) => React.ReactNode)(element.props), match, found);
+  }
+  if (match(element)) found.push(element);
+  collect(element.props.children as React.ReactNode, match, found);
+  return found;
+};
+
+describe('Star Terrace (StartGameFlow)', () => {
   const callbacks = {
     onBackToLobby: () => undefined,
     onConfirm: () => undefined,
   };
+  const page = () => renderToStaticMarkup(<StartGameFlow {...callbacks} />);
 
-  it('renders only the two real setup steps and mode choice', () => {
-    const html = renderToStaticMarkup(<StartGameFlow {...callbacks} />);
-    for (const label of START_GAME_STEPS) expect(html).toContain(label);
-    expect(START_GAME_STEPS).toHaveLength(2);
-    expect(html).toContain('Single-Player');
-    expect(html).toContain('Live Multiplayer');
-    expect(html).toContain('Roadmap preview · Unavailable');
-  });
-
-  it('renders both supported boards, every difficulty, and native-disabled routes', () => {
-    const html = renderToStaticMarkup(<StartGameFlow {...callbacks} initialStep="match-setup" />);
-    for (const label of ['9-Player Standard', '12-Player Standard', 'Beginner', 'Intermediate', 'Expert']) {
-      expect(html).toContain(label);
+  it('is a single step titled Star Terrace, with no mode choice, progress steps or review', () => {
+    const html = page();
+    expect(html).toMatch(/<h1[^>]*>Star Terrace<\/h1>/);
+    expect(html).toContain('Choose tonight’s table. The armillary does the rest.');
+    expect(html).toContain('data-tour-target="match-setup"');
+    for (const removed of ['Choose Mode', 'Live Multiplayer', 'Roadmap preview', 'data-tour-target="single-player"', 'start-game-progress', 'Step 2', 'Final Confirmation', 'Review Setup']) {
+      expect(html).not.toContain(removed);
     }
-    expect(html).toContain('Multi-Board Match · Unavailable');
-    expect(html).toContain('Limited board unavailable');
-    expect(html).toContain('Gemini 2.5 Flash');
-    expect(html).not.toContain('Optional OpenAI models');
-    expect(html.match(/disabled=""/g)).toHaveLength(3);
   });
 
-  it('offers direct start beside the selected setup without a review step', () => {
-    const html = renderToStaticMarkup(
-      <StartGameFlow
-        {...callbacks}
-        initialStep="match-setup"
-        initialSetup={{
-          mode: 'single',
-          boardId: 'twelve-player',
-          difficulty: 'hard',
-          expressionModel: DEFAULT_EXPRESSION_MODEL,
-        }}
-      />,
-    );
-    expect(html).not.toContain('Final Confirmation');
+  it('keeps one Back control (named for e2e and for its visible text) and exactly one Start Game seal', () => {
+    const html = page();
+    expect(html.match(/aria-label="Go back one step to the Village"/g)).toHaveLength(1);
+    expect(html.match(/<button[^>]*>(?:(?!<\/button>).)*Start Game(?:(?!<\/button>).)*<\/button>/g)).toHaveLength(1);
+    expect(html.match(/ui-button--seal/g)).toHaveLength(1);
+    expect(html).toMatch(/ui-button--seal ui-button--lg[^"]*"[^>]*>.*Start Game/);
+  });
+
+  it('removes the locked chips and the multiplayer card', () => {
+    const html = page();
+    for (const removed of ['Unavailable', 'Limited board', 'Multi-Board', 'Multiplayer', 'disabled=""']) {
+      expect(html).not.toContain(removed);
+    }
+  });
+
+  it('offers both tables as native radios in one group, each with seals and a plain role line', () => {
+    const html = page();
+    const radios = html.match(/<input[^>]*name="board"[^>]*>/g) ?? [];
+    expect(radios).toHaveLength(2);
+    expect(radios.every(radio => radio.includes('type="radio"') && !radio.includes('disabled'))).toBe(true);
+    expect(html).toContain('9-Player Standard');
     expect(html).toContain('12-Player Standard');
-    expect(html).toContain('Expert');
-    expect(html).toContain('Gemini 2.5 Flash');
-    expect(html).toMatch(/class="app-primary-button" type="button"[^>]*>.*Start Game<\/button>/);
-    expect(html).not.toContain('Review Setup');
-    expect(html).not.toContain('<dl>');
+    expect(html).toContain('3 werewolves, Seer, Witch, Hunter, 3 villagers');
+    expect(html).toContain('4 werewolves, Seer, Witch, Hunter, Idiot, 4 villagers');
+    expect(boardSeatGlyphs(getTerraceBoard('nine-player')).join('')).toBe('狼狼狼卜巫猎民民民');
+    expect(boardSeatGlyphs(getTerraceBoard('twelve-player')).join('')).toBe('狼狼狼狼卜巫猎痴民民民民');
   });
 
-  it('renders multiplayer as an unavailable preview without a start control', () => {
-    const html = renderToStaticMarkup(
-      <StartGameFlow {...callbacks} initialStep="multiplayer-unavailable" />,
+  it('selects a table through its radio (arrow keys move native radios in one name group)', () => {
+    const onSelect = vi.fn();
+    const board = getTerraceBoard('twelve-player');
+    const [input] = collect(<TerraceBoardChoice board={board} checked={false} onSelect={onSelect} />, element => element.type === 'input');
+    expect(input.props.name).toBe('board');
+    (input.props.onChange as () => void)();
+    expect(onSelect).toHaveBeenCalledWith('twelve-player');
+    expect(renderToStaticMarkup(<TerraceBoardChoice board={board} checked onSelect={onSelect} />)).toContain('data-selected="true"');
+  });
+
+  it('picks difficulty from one segmented strip and shows only the selected level\'s line', () => {
+    const html = page();
+    expect(html).toContain('role="radiogroup" aria-label="Difficulty"');
+    expect(html.match(/role="radio"/g)).toHaveLength(3);
+    expect(html).toMatch(/aria-checked="true"[^>]*>Intermediate</);
+    expect(html).toContain(DIFFICULTY_LINES.normal);
+    expect(html).not.toContain(DIFFICULTY_LINES.easy);
+    expect(html).not.toContain(DIFFICULTY_LINES.hard);
+    expect(DIFFICULTY_LINES.easy).toContain('45%');
+    expect(DIFFICULTY_LINES.easy).toContain('first match');
+    expect(DIFFICULTY_LINES.hard).toContain('92%');
+  });
+
+  it('opens a new player on Multi-AI Models', () => {
+    const html = page();
+    expect(html).toMatch(/<input[^>]*checked=""[^>]*value="multi-ai-model"|<input[^>]*value="multi-ai-model"[^>]*checked=""/);
+    expect(html).not.toMatch(/<input[^>]*checked=""[^>]*value="gemini-2.5-flash"|<input[^>]*value="gemini-2.5-flash"[^>]*checked=""/);
+  });
+
+  it('keeps the dialogue models behind a closed More options disclosure', () => {
+    const html = page();
+    expect(html).toMatch(/<details class="terrace-more"><summary[^>]*>More options<\/summary>/);
+    const more = html.slice(html.indexOf('terrace-more'));
+    expect(more).toContain('Multi-AI Models');
+    expect(more).toContain('Gemini 2.5 Flash');
+    expect(more).toContain('View participating AI models');
+    expect(more).toContain('Models affect dialogue only.');
+  });
+
+  it('still selects a dialogue model from inside More options', () => {
+    const onSelect = vi.fn();
+    const inputs = collect(
+      <ExpressionModelSelector models={AI_EXPRESSION_MODELS} selectedModel="multi-ai-model" onSelect={onSelect} />,
+      element => element.type === 'input',
     );
-    expect(html).toContain('Live Multiplayer');
-    expect(html).toContain('does not create rooms or connect to live player services');
-    expect(html).not.toContain('Confirm and Start');
+    const gemini = inputs.find(input => input.props.value === 'gemini-3.8-flash');
+    (gemini?.props.onChange as () => void)();
+    expect(onSelect).toHaveBeenCalledWith('gemini-3.8-flash');
   });
 
-  it('defines deterministic back navigation at every flow step', () => {
-    expect(getPreviousStartGameStep('mode-choice')).toBe('home');
-    expect(getPreviousStartGameStep('match-setup')).toBe('mode-choice');
-    expect(getPreviousStartGameStep('multiplayer-unavailable')).toBe('mode-choice');
+  it('summarises the choice in the footer', () => {
+    expect(page()).toContain('9 players, Intermediate');
+    expect(describeSetup({ boardId: 'twelve-player', difficulty: 'hard' })).toBe('12 players, Expert');
+    const html = renderToStaticMarkup(
+      <StartGameFlow {...callbacks} initialSetup={{ mode: 'single', boardId: 'twelve-player', difficulty: 'easy', expressionModel: DEFAULT_EXPRESSION_MODEL }} />,
+    );
+    expect(html).toContain('12 players, Beginner');
+    expect(html).toMatch(/<input[^>]*checked=""[^>]*value="twelve-player"/);
+  });
+
+  it('Start Game confirms the same setup shape once and guards a late model fetch', () => {
+    const onConfirm = vi.fn();
+    const confirmOnce = createSinglePlayerConfirmation(onConfirm);
+    const starting = { current: false };
+    const setup: GameSetup = { mode: 'single', boardId: 'nine-player', difficulty: 'normal', expressionModel: DEFAULT_EXPRESSION_MODEL };
+    expect(pressStart(setup, confirmOnce, starting)).toBe(true);
+    expect(starting.current).toBe(true);
+    expect(onConfirm).toHaveBeenCalledWith({ mode: 'single', boardId: 'nine-player', difficulty: 'normal', expressionModel: DEFAULT_EXPRESSION_MODEL });
+    expect(pressStart(setup, confirmOnce, starting)).toBe(false);
+    expect(onConfirm).toHaveBeenCalledOnce();
+
+    const rejected = { current: false };
+    expect(pressStart({ ...setup, boardId: 'limited' as GameSetup['boardId'] }, createSinglePlayerConfirmation(onConfirm), rejected)).toBe(false);
+    expect(rejected.current).toBe(false);
   });
 });
 
@@ -212,7 +289,7 @@ describe('expression model capability gating', () => {
     expect(html).toContain('Gemini 3.6 Flash');
     expect(html).toContain('Gemini 2.5 Flash');
     expect(html).toContain('Selected: Gemini 3.8 Flash');
-    expect(html).toMatch(/class="start-single-models is-selected"/);
+    expect(html).toMatch(/class="terrace-single" data-selected="true"/);
     expect(html).toMatch(/<input[^>]+checked=""[^>]+value="gemini-3\.8-flash"/);
   });
 });

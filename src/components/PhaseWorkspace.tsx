@@ -1,5 +1,7 @@
-import React, { useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GripHorizontal, RotateCcw } from 'lucide-react';
+import { seatColumns, layoutSeatRing, type Box, type SeatRing } from './seatRing';
+import { useDesktopRoom } from '../hooks/useDesktopRoom';
 
 type Dock = 'left' | 'right' | 'bottom';
 type Handle = 'n' | 'e' | 's' | 'w' | 'ne' | 'se' | 'sw' | 'nw';
@@ -14,7 +16,10 @@ interface Gesture {
   offsetY: number;
   nextDock?: Extract<Placement, { mode: Dock }>;
   handle?: Handle;
+  /** The player's own placement when the gesture began (null: never moved). */
   before: Placement | null;
+  /** What was on screen: `before`, or the default dock. */
+  base: Placement | null;
   moved: boolean;
 }
 
@@ -46,13 +51,32 @@ function resize(rect: Rect, edge: Handle, dx: number, dy: number, width: number,
   };
 }
 
+/**
+ * The panel's place before the player moves it. Beside the seats it can be as
+ * tall as the room, so on a desktop it starts docked right for every table: the
+ * timer, the hint and the active control all stay in view. Phones stack it
+ * under the seats. The player's own drag, resize and dock always win; Reset and
+ * Home come back here.
+ */
+export const defaultPlacement = (desktop: boolean): Extract<Placement, { mode: Dock }> | null =>
+  (desktop ? { mode: 'right', size: 0, restore: { x: 0, y: 0, width: 380, height: 520 } } : null);
+
+/** The docked stage's own margin, padding and column gap (game-responsive.css). */
+const DOCK_MARGIN = 16;
+const DOCK_INSET = 14;
+const SEAT_WIDTH = 108;
+
+const sameRing = (a: SeatRing | null, b: SeatRing | null): boolean => JSON.stringify(a) === JSON.stringify(b);
+
 interface Props {
   seats: React.ReactNode;
   className: string;
   children: React.ReactNode;
+  /** The player finished moving, resizing or resetting the panel. */
+  onSettled?: () => void;
 }
 
-export default function PhaseWorkspace({ seats, className, children }: Props) {
+export default function PhaseWorkspace({ seats, className, children, onSettled }: Props) {
   const stage = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
@@ -63,6 +87,18 @@ export default function PhaseWorkspace({ seats, className, children }: Props) {
   const [opacityOpen, setOpacityOpen] = useState(false);
   const opacityControlId = useId();
   const opacityButton = useRef<HTMLButtonElement>(null);
+  const desktop = useDesktopRoom();
+  const fallback = useMemo(() => defaultPlacement(desktop), [desktop]);
+  // null placement means "not moved by the player"; what shows is the default.
+  const shown: Placement | null = placement ?? fallback;
+
+  // A new size or place can scroll the active control out of the panel.
+  const settledPlacement = useRef(placement);
+  useEffect(() => {
+    if (active || settledPlacement.current === placement) return;
+    settledPlacement.current = placement;
+    onSettled?.();
+  }, [active, placement, onSettled]);
 
   // Measure against the stage, but detect docking against the visible board.
   // The latter stays in the same place while a tall board is scrolled.
@@ -95,6 +131,42 @@ export default function PhaseWorkspace({ seats, className, children }: Props) {
     return () => observer.disconnect();
   }, []);
 
+  // Beside a side dock the seats keep the round table for as long as the cards
+  // fit around it; otherwise the stage's plain grid takes over.
+  const [ring, setRing] = useState<SeatRing | null>(null);
+  const seatCount = React.Children.count(seats);
+  const sideDock = shown?.mode === 'left' || shown?.mode === 'right' ? shown.mode : null;
+  const [columns, setColumns] = useState(3);
+  useLayoutEffect(() => {
+    const s = stage.current;
+    const board = s?.closest('.game-room-board');
+    if (!s || !board || !sideDock || typeof ResizeObserver === 'undefined') {
+      setRing(null);
+      return undefined;
+    }
+    const cards = Array.from(s.querySelectorAll<HTMLElement>(':scope > .game-player-seat > button'));
+    const arrange = () => {
+      if (!desktop || !panel.current) { setRing(null); return; }
+      // Offsets, not the panel's animated rectangle; the board, not the stage, which a grid can stretch.
+      const dockWidth = panel.current.offsetWidth;
+      const width = s.clientWidth - DOCK_INSET * 3 - dockWidth;
+      const area: Box = {
+        left: sideDock === 'left' ? DOCK_INSET * 2 + dockWidth : DOCK_INSET,
+        top: DOCK_INSET,
+        width,
+        height: board.clientHeight - DOCK_MARGIN * 2 - DOCK_INSET * 2,
+      };
+      const height = Math.max(0, ...cards.map(card => card.offsetHeight));
+      const next = layoutSeatRing(seatCount, area, { width: SEAT_WIDTH, height });
+      setColumns(seatColumns(seatCount, width, SEAT_WIDTH, DOCK_INSET));
+      setRing(previous => (sameRing(previous, next) ? previous : next));
+    };
+    arrange();
+    const observer = new ResizeObserver(arrange);
+    [board, s, panel.current, ...cards].forEach(node => { if (node) observer.observe(node); });
+    return () => observer.disconnect();
+  }, [sideDock, seatCount, desktop]);
+
   const move = (event: React.PointerEvent<HTMLElement>) => {
     const drag = gesture.current;
     if (!drag || drag.id !== event.pointerId) return;
@@ -104,10 +176,10 @@ export default function PhaseWorkspace({ seats, className, children }: Props) {
     drag.moved = true;
     const measured = measure();
     const { clientWidth, clientHeight } = measured.stage;
-    if (isDocked(drag.before) && drag.handle) {
-      const dock = drag.before.mode;
+    if (isDocked(drag.base) && drag.handle) {
+      const dock = drag.base.mode;
       const size = dock === 'bottom' ? drag.rect.height - dy : drag.rect.width + (dock === 'left' ? dx : -dx);
-      setPlacement({ ...drag.before, size: Math.max(dock === 'bottom' ? MIN_HEIGHT : MIN_WIDTH, size) });
+      setPlacement({ ...drag.base, size: Math.max(dock === 'bottom' ? MIN_HEIGHT : MIN_WIDTH, size) });
       return;
     }
     if (drag.handle) {
@@ -115,7 +187,7 @@ export default function PhaseWorkspace({ seats, className, children }: Props) {
       setPlacement({ mode: 'floating', rect });
       return;
     }
-    const fromDock = isDocked(drag.before) ? drag.before.restore : null;
+    const fromDock = isDocked(drag.base) ? drag.base.restore : null;
     const rect = fit({
       width: fromDock?.width ?? drag.rect.width,
       height: fromDock?.height ?? drag.rect.height,
@@ -135,7 +207,7 @@ export default function PhaseWorkspace({ seats, className, children }: Props) {
     if (event.button !== 0 || !event.isPrimary || gesture.current || !stage.current || !panel.current) return;
     const { left, top, panel: bounds } = measure();
     gesture.current = {
-      id: event.pointerId, x: event.clientX, y: event.clientY, before: placement, handle, moved: false,
+      id: event.pointerId, x: event.clientX, y: event.clientY, before: placement, base: shown, handle, moved: false,
       offsetX: event.clientX - bounds.left, offsetY: event.clientY - bounds.top,
       rect: { x: bounds.left - left, y: bounds.top - top, width: bounds.width, height: bounds.height },
     };
@@ -186,16 +258,32 @@ export default function PhaseWorkspace({ seats, className, children }: Props) {
   };
   const style = {
     '--phase-panel-opacity': `${opacity}%`,
-    ...(placement?.mode === 'floating' && {
-      left: placement.rect.x, top: placement.rect.y, width: placement.rect.width, height: placement.rect.height,
+    ...(shown?.mode === 'floating' && {
+      left: shown.rect.x, top: shown.rect.y, width: shown.rect.width, height: shown.rect.height,
     }),
   } as React.CSSProperties;
-  const dockStyle = isDocked(placement) && placement.size > 0
-    ? { '--phase-dock-size': `${placement.size}px` } as React.CSSProperties : undefined;
+  const seatRing = sideDock ? ring : null;
+  const dockStyle = isDocked(shown) ? {
+    '--seat-columns': columns,
+    '--seat-rows': Math.ceil(seatCount / columns),
+    ...(shown.size > 0 && { '--phase-dock-size': `${shown.size}px` }),
+    ...(seatRing && {
+      '--table-left': `${seatRing.table.left}px`, '--table-top': `${seatRing.table.top}px`,
+      '--table-width': `${seatRing.table.width}px`, '--table-height': `${seatRing.table.height}px`,
+    }),
+  } as React.CSSProperties : undefined;
+  // Mapped in every layout: Children.map rewrites keys, so mapping only the ring
+  // would remount the cards, and their measured heights would fall to 0.
+  const placedSeats = React.Children.map(seats, (seat, index) => (React.isValidElement<{ desktopStyle?: React.CSSProperties }>(seat) && seatRing?.seats[index]
+    ? React.cloneElement(seat, {
+      desktopStyle: { left: seatRing.seats[index].x, top: seatRing.seats[index].y, transform: 'translate(-50%, -50%)' },
+    })
+    : seat));
 
   return (
-    <div ref={stage} className="seat-stage phase-stage" data-phase-layout={placement?.mode ?? 'center'} style={dockStyle}>
-      {seats}
+    <div ref={stage} className="seat-stage phase-stage" data-phase-layout={shown?.mode ?? 'center'}
+      data-seats={isDocked(shown) ? (seatRing ? 'ring' : 'grid') : undefined} style={dockStyle}>
+      {placedSeats}
       {snap && <div className="phase-dock-preview" data-edge={snap} aria-hidden="true" />}
       <div ref={panel} className={`${className} phase-panel`} data-interacting={active || undefined} style={style}>
         <div className="phase-panel-toolbar">

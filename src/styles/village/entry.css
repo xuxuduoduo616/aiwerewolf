@@ -1,0 +1,286 @@
+/* ─── Entry scene: the travel pass (路引) ───────────────────────────────────
+   Beat 2 of the entry ritual, on the live sign-in painting. A vertical sheet
+   of paper in the liubai column (columns 1 to 5) on desktop, a bottom sheet on
+   phones so the swordsman stays in view. Zero-tolerance zone of the style
+   budget: tokens only, transform/opacity motion, durations from tokens. */
+
+.entry {
+  position: fixed;
+  inset: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+}
+
+/* Lets clicks through to the arrival layer underneath while it is showing. */
+.entry__stage {
+  position: relative;
+  z-index: var(--z-panel);
+  display: flex;
+  align-items: center;
+  min-height: 100dvh;
+  padding: var(--space-7);
+  pointer-events: none;
+}
+.entry__stage > * { pointer-events: auto; }
+@media (min-width: 1280px) {
+  .entry__stage { padding-inline: var(--space-8); }
+}
+
+/* ── The pass ── */
+.entry-pass.ui-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  width: min(100%, 26rem);
+  padding: var(--space-5) var(--space-6);
+  border-color: var(--line-strong);
+  animation: entry-pass-in var(--dur-panel) var(--ease-ink) both;
+}
+.entry-pass--account.ui-panel { width: min(100%, 28rem); }
+.entry-pass--quiet.ui-panel { padding-block: var(--space-4); }
+
+.entry-pass__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--hairline) solid var(--line-soft);
+  color: var(--text-muted);
+}
+
+.entry-pass__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-5);
+  animation: entry-crossfade var(--dur-quick) var(--ease-ink) both;
+}
+
+.entry-pass__mark {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-weight: 600;
+}
+.entry-pass__mark--small { gap: var(--space-2); }
+/* Focus lands here after the arrival so screen readers start on the pass;
+   it is not a control, so it draws no ring. */
+.entry-pass__mark:focus { outline: none; }
+
+.entry-pass__lead {
+  margin: 0;
+  color: var(--text-strong);
+  text-wrap: pretty;
+}
+
+/* The seal and the stamp it leaves. */
+.entry-pass__seal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.entry-pass__guest { width: 100%; }
+.entry-pass__stamp {
+  position: absolute;
+  top: calc(var(--space-4) * -1);
+  inset-inline-end: calc(var(--space-3) * -1);
+  outline: var(--stroke) solid var(--surface-raised);
+  transform: rotate(-8deg);
+  animation: entry-stamp var(--dur-quick) var(--ease-ink) both;
+  pointer-events: none;
+}
+
+/* A short ink rule between the seal and the quieter way in. */
+.entry-pass__rule {
+  width: var(--space-8);
+  height: var(--hairline);
+  margin: 0;
+  border: 0;
+  background: var(--line-strong);
+}
+.entry-pass__account.ui-button {
+  align-self: flex-start;
+  padding-inline: 0;
+}
+.entry-pass__back.ui-button {
+  margin-inline-start: auto;
+  padding-inline: 0;
+}
+
+.entry-pass__foot {
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: var(--hairline) solid var(--line-soft);
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+
+.entry-pass__restoring {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  color: var(--text-muted);
+}
+
+/* ── Errors: danger text, a glyph, and the recovery step ── */
+.entry-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--danger);
+  text-wrap: pretty;
+}
+.entry-error__glyph {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  border: var(--hairline) solid var(--danger);
+  border-radius: var(--radius-cut);
+  font-family: var(--font-glyph);
+  font-size: var(--fs-ui);
+  line-height: 1;
+}
+
+/* ── The account side of the pass ── */
+.entry-account__tabs .ui-tabs__panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-5);
+}
+.entry-account__title {
+  margin: 0;
+}
+.entry-account__title:focus { outline: none; }
+.entry-account__title:focus-visible {
+  outline: var(--stroke) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.entry-account__desc,
+.entry-account__footer,
+.entry-account__wait {
+  margin: 0;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+.entry-account__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.entry-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.entry-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.entry-field > label { color: var(--text-muted); }
+.entry-field__optional { color: var(--text-muted); }
+.entry-field__help,
+.entry-field__note {
+  margin: 0;
+  color: var(--text-muted);
+}
+.entry-field__row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.entry-field__row .entry-input { flex: 1; min-width: 0; }
+.entry-field__toggle.ui-button { flex: none; }
+
+/* Inputs are writing lines on paper: label above, one hairline under. */
+.entry-input {
+  width: 100%;
+  min-height: var(--hit-min);
+  margin: 0;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-none);
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  transition: border-color var(--dur-quick) var(--ease-ink), box-shadow var(--dur-quick) var(--ease-ink);
+}
+.entry-input::placeholder { color: var(--text-muted); opacity: 0.8; }
+.entry-input:focus {
+  outline: none;
+  border-bottom-color: var(--focus);
+  box-shadow: inset 0 calc(var(--hairline) * -1) 0 var(--focus);
+}
+.entry-input[aria-invalid='true'] { border-bottom-color: var(--danger); }
+.entry-input[aria-invalid='true']:focus { box-shadow: inset 0 calc(var(--hairline) * -1) 0 var(--danger); }
+.entry-input:disabled { color: var(--text-muted); }
+
+.entry-account__turnstile { min-width: 0; }
+.turnstile-slot { min-height: calc(var(--space-8) + var(--hairline)); }
+.entry-account__submit { width: 100%; }
+.entry-account__secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.entry-account__code.ui-button {
+  align-self: flex-start;
+  padding-inline: 0;
+  font-weight: 400;
+  text-align: start;
+}
+
+/* ── Motion: paper slides in over a still scene; changes in place crossfade ── */
+@keyframes entry-pass-in {
+  from { opacity: 0; transform: translateX(calc(var(--panel-shift) * -1)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes entry-pass-rise {
+  from { opacity: 0; transform: translateY(var(--panel-shift)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes entry-crossfade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes entry-stamp {
+  from { opacity: 0; transform: rotate(-8deg) scale(1.08); }
+  to { opacity: 1; transform: rotate(-8deg) scale(1); }
+}
+
+/* ── Phones: a bottom sheet under the swordsman ── */
+@media (max-width: 640px) {
+  .entry__stage {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .entry-pass.ui-panel,
+  .entry-pass--account.ui-panel {
+    width: 100%;
+    padding: var(--space-5) var(--space-5) calc(var(--space-5) + env(safe-area-inset-bottom));
+    border-inline: 0;
+    border-bottom: 0;
+    animation-name: entry-pass-rise;
+  }
+  .entry-pass__body { gap: var(--space-4); }
+  .entry-pass__rule { display: none; }
+  /* Keep the sheet short so the swordsman stays in view above it. */
+  .entry-pass__mark .t-h2 { font-size: var(--fs-h3); line-height: var(--lh-h3); }
+  .entry-pass__lead.t-lead { font-size: var(--fs-body); line-height: var(--lh-body); }
+}

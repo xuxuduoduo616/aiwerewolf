@@ -1,0 +1,369 @@
+/* ─── Star Terrace (match setup) ────────────────────────────────────────────
+   DESIGN.md v2. Fullscreen selection, matching the live single-player setup:
+   a centred paper sheet over the painting, not a left-only panel.
+   One bold element: the table choice. One seal: Start Game, pinned in view.
+   Tokens only: this file is in the style budget's zero-tolerance zone. */
+
+.terrace {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  width: 100%;
+  /* Fit the viewport below whatever chrome sits above (measured in StartGameFlow). */
+  height: calc(100dvh - var(--terrace-top, 0px));
+  min-height: calc(var(--space-9) * 4);
+  padding: var(--space-5) var(--space-7);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+}
+
+.terrace__panel {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 64rem);
+  max-height: 100%;
+  padding: 0;
+}
+
+/* ── Header ── */
+.terrace__header {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6) 0;
+}
+.terrace__back {
+  margin-inline-start: calc(var(--space-2) * -1);
+  color: var(--text-muted);
+}
+.terrace__title {
+  margin: 0;
+  color: var(--text-strong);
+}
+.terrace__lede {
+  margin: 0;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+
+/* ── Body ── */
+.terrace__body {
+  display: grid;
+  align-content: start;
+  gap: var(--space-5);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-5) var(--space-6);
+}
+
+.terrace-fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.terrace-label {
+  display: block;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+}
+
+/* ── Table choice: the bold element. Selected = lantern contour, raised paper. ── */
+.terrace-boards {
+  display: grid;
+  gap: var(--space-3);
+}
+@media (min-width: 768px) {
+  .terrace-boards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.terrace-board {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: var(--hairline) solid var(--line-soft);
+  border-radius: var(--radius-none);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-quick) var(--ease-ink),
+    background-color var(--dur-quick) var(--ease-ink);
+}
+.terrace-board[data-selected] {
+  border-color: var(--focus);
+  background: var(--surface-raised);
+}
+
+/* The native radio stays focusable (arrow keys move between tables) but is drawn by its label. */
+.terrace-board__input,
+.terrace-model__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.terrace-board:has(.terrace-board__input:focus-visible),
+.terrace-model:has(.terrace-model__input:focus-visible) {
+  outline: var(--stroke) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+.terrace-board__title {
+  font-family: var(--font-ui);
+  font-size: var(--fs-lead);
+  line-height: var(--lh-lead);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+
+.terrace-board__seals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+.terrace-board__group {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.terrace-board__roles {
+  color: var(--text-muted);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  text-wrap: pretty;
+}
+
+/* ── Difficulty ── */
+.terrace-difficulty {
+  display: grid;
+  justify-items: start;
+}
+.terrace-difficulty__strip {
+  max-width: 100%;
+}
+.terrace-difficulty__line {
+  min-height: calc(var(--lh-ui) * 2);
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+
+/* ── More options (closed by default) ── */
+.terrace-more {
+  border-top: var(--hairline) solid var(--line-soft);
+}
+.terrace-more__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--hit-min);
+  padding-block: var(--space-2) 0;
+  color: var(--text-strong);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.terrace-more__summary::-webkit-details-marker { display: none; }
+.terrace-more__summary::before {
+  content: '';
+  width: var(--space-2);
+  height: var(--space-2);
+  border-right: var(--stroke) solid currentColor;
+  border-bottom: var(--stroke) solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--dur-quick) var(--ease-ink);
+}
+.terrace-more[open] > .terrace-more__summary::before {
+  transform: rotate(45deg);
+}
+.terrace-more__summary:focus-visible,
+.terrace-single__summary:focus-visible {
+  outline: var(--stroke) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.terrace-more__body {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+}
+.terrace-more__note {
+  margin: 0;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+
+.terrace-models {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+}
+.terrace-model,
+.terrace-single__summary {
+  position: relative;
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--line-soft);
+  border-radius: var(--radius-none);
+  cursor: pointer;
+}
+.terrace-single__summary { list-style: none; }
+.terrace-single__summary::-webkit-details-marker { display: none; }
+.terrace-model[data-selected],
+.terrace-single[data-selected] > .terrace-single__summary {
+  border-color: var(--focus);
+  background: var(--surface-raised);
+}
+.terrace-models--single {
+  padding: var(--space-2) 0 0 var(--space-4);
+}
+.terrace-model__name {
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.terrace-model__line {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--text-muted);
+}
+
+/* ── Footer: always in view; the body scrolls above it ── */
+.terrace__footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-6);
+  border-top: var(--hairline) solid var(--line-soft);
+  background: var(--surface-raised);
+}
+.terrace__summary {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+@media (hover: hover) {
+  .terrace-board:not([data-selected]):hover,
+  .terrace-model:not([data-selected]):hover {
+    border-color: var(--line-strong);
+  }
+}
+
+@media (min-width: 1280px) {
+  .terrace { padding-inline: var(--space-8); }
+}
+
+@media (max-width: 1023px) {
+  .terrace { padding: var(--space-4) var(--space-6); }
+}
+
+@media (max-width: 640px) {
+  .terrace { padding: var(--space-2) var(--space-4); }
+  .terrace__panel { width: 100%; }
+  .terrace-boards { grid-template-columns: minmax(0, 1fr); }
+  .terrace__header { padding: var(--space-3) var(--space-4) 0; }
+  .terrace__body { gap: var(--space-4); padding: var(--space-4); }
+  .terrace__footer { padding: var(--space-3) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom)); }
+  .terrace__start { padding-inline: var(--space-5); }
+}
+
+/* Short screens (1280×720 and similar): tighten the rhythm so the whole decision fits. */
+@media (min-width: 641px) and (max-height: 800px) {
+  .terrace { padding-block: var(--space-3); }
+  .terrace__header { gap: var(--space-1); padding-top: var(--space-3); }
+  .terrace__body { gap: var(--space-4); padding-block: var(--space-4); }
+  .terrace-board { gap: var(--space-1); padding-block: var(--space-2); }
+  .terrace-difficulty__line { min-height: 0; }
+}
+
+/* ── Header row: back on the left, How to play on the right ── */
+.terrace__nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  width: 100%;
+}
+.terrace__howto {
+  margin-inline-end: calc(var(--space-2) * -1);
+  color: var(--text-muted);
+}
+
+/* ── Guided first night: a square switch under Difficulty ── */
+.terrace-guide {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+.terrace-guide__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--hit-min);
+  margin: 0;
+  padding: 0 var(--space-2) 0 0;
+  border: 0;
+  border-radius: var(--radius-cut);
+  background: transparent;
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.terrace-guide__switch:focus-visible {
+  outline: var(--stroke) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.terrace-guide__track {
+  position: relative;
+  flex: none;
+  width: var(--space-7);
+  height: var(--space-5);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-cut);
+  background: var(--surface-raised);
+  transition: border-color var(--dur-instant) var(--ease-ink);
+}
+.terrace-guide__knob {
+  position: absolute;
+  top: var(--space-1);
+  left: var(--space-1);
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: var(--radius-cut);
+  background: var(--text-muted);
+  transition:
+    transform var(--dur-instant) var(--ease-ink),
+    background-color var(--dur-instant) var(--ease-ink);
+}
+.terrace-guide__switch[aria-checked='true'] .terrace-guide__track { border-color: var(--focus); }
+.terrace-guide__switch[aria-checked='true'] .terrace-guide__knob {
+  background: var(--focus);
+  transform: translateX(calc(var(--space-7) - var(--space-4) - var(--space-2) - var(--hairline) * 2));
+}
+.terrace-guide__line {
+  margin: 0;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}

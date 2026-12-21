@@ -1,0 +1,123 @@
+/* ─── Exile vote results and the ink marks on a seat ──────────────────────
+   The tally is one square sheet with hairline-ruled rows, not a stack of
+   cards. --danger belongs to the exiled row alone, and that row also carries
+   the 逐 seal, so the meaning never rests on colour. Tokens only. */
+
+.vote-results {
+  padding: var(--space-3);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-none);
+  background: var(--surface-paper);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+.vote-results p { margin: 0; }
+
+.vote-results__head,
+.vote-results__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.vote-results__title {
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+}
+.vote-results__count {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.vote-results__empty { color: var(--text-muted); }
+.vote-results__head + .vote-results__empty { margin-top: var(--space-2); }
+
+.vote-results__rows {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.vote-results__row {
+  padding: var(--space-2) 0;
+  border-top: var(--hairline) solid var(--line-soft);
+}
+.vote-results__name { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.vote-results__voters { color: var(--text-muted); }
+.vote-results__line + .vote-results__voters { margin-top: var(--space-1); }
+
+/* A brush line as long as the share of the votes. */
+.vote-results__bar {
+  height: var(--stroke);
+  margin: var(--space-2) 0;
+  background: var(--line-soft);
+}
+.vote-results__bar::before {
+  content: '';
+  display: block;
+  width: var(--vote-share);
+  height: 100%;
+  background: var(--text-muted);
+}
+
+.vote-results__row[data-exiled] {
+  padding-inline-start: var(--space-2);
+  border-inline-start: var(--stroke) solid var(--danger);
+}
+.vote-results__row[data-exiled] .vote-results__count { color: var(--danger); font-weight: 600; }
+.vote-results__row[data-exiled] .vote-results__bar::before { background: var(--danger); }
+
+.vote-results__verdict {
+  padding-top: var(--space-3);
+  border-top: var(--hairline) solid var(--line-strong);
+}
+.vote-results__verdict .vote-results__name {
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+}
+
+.vote-results__details {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  margin-inline-start: calc(var(--space-2) * -1);
+  color: var(--text-muted);
+}
+.vote-results__details > svg { width: var(--space-4); height: var(--space-4); transition: transform var(--dur-quick) var(--ease-ink); }
+.vote-results__details[aria-expanded='true'] > svg { transform: rotate(180deg); }
+@media (hover: hover) {
+  .vote-results__details:hover { color: var(--text-strong); }
+}
+.vote-results__pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-1) var(--space-5);
+  color: var(--text-muted);
+}
+.vote-results__pair { display: flex; justify-content: space-between; }
+
+/* ── Ink marks: one seal treatment for harm, wherever it lands ──
+   杀 on the pack's target, 亡 stamped on a seat that just fell, 逐 on the
+   exiled row. Cinnabar line and glyph on paper; never a filled seal. */
+.ink-mark.ui-seal {
+  border-color: var(--danger);
+  background: var(--surface-page);
+  color: var(--danger);
+}
+
+.seat-fallen-stamp {
+  position: absolute;
+  top: calc(var(--space-4) + var(--space-1));
+  left: 50%;
+  z-index: var(--z-hud);
+  margin-inline-start: calc(var(--space-7) / -2);
+  pointer-events: none;
+  animation: ink-stamp var(--dur-quick) var(--ease-ink);
+}
+@keyframes ink-stamp {
+  from { opacity: 0; transform: scale(1.08); }
+  to { opacity: 1; transform: none; }
+}

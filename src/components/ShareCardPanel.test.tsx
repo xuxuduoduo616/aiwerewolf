@@ -84,20 +84,20 @@ describe('ShareCardPanel', () => {
     expect(markup).toContain('data-testid="share-card-preview"');
     expect(markup).toContain('data-file-name="ai-view-of-you-panel-fixture-9.png"');
     expect(markup).toContain('data-testid="share-card-seat"');
-    expect(markup).toContain('Seat 1 · Villager');
-    expect(markup).toContain('9-Player Standard · 3 rounds · Village Wins');
+    expect(markup).toContain('Seat 1, Villager');
+    expect(markup).toContain('9-Player Standard, 3 rounds, Village Wins');
 
     expect(markup).toContain('data-testid="share-card-stat-average"');
     expect(markup).toContain('data-testid="share-card-stat-rank"');
     expect(markup).toContain('data-testid="share-card-stat-most-suspicious"');
     expect(markup).toContain('60%');
     expect(markup).toContain('#2 of 9');
-    expect(markup).toContain('Seat 2 · 60%');
-    expect(markup).not.toContain('final suspicion unavailable');
+    expect(markup).toContain('Seat 2, 60%');
+    expect(markup).not.toContain('Final suspicion unavailable');
 
     expect(countOf(markup, 'data-testid="share-card-quote"')).toBe(3);
-    expect(markup).toContain('Day 1 · Seat 4 voted for you');
-    expect(markup).toContain('Night 1 · Seat 7 wolf chat');
+    expect(markup).toContain('Day 1: Seat 4 voted for you');
+    expect(markup).toContain('Night 1: Seat 7 in wolf chat');
     expect(markup).not.toContain('undefined');
 
     expect(markup).toContain('data-testid="share-card-export"');
@@ -109,7 +109,7 @@ describe('ShareCardPanel', () => {
   it('scales the rank denominator to the 12-player board', () => {
     const markup = render(makeReplay(12));
 
-    expect(markup).toContain('12-Player Standard · 3 rounds · Village Wins');
+    expect(markup).toContain('12-Player Standard, 3 rounds, Village Wins');
     expect(markup).toContain('#2 of 12');
     expect(markup).toContain('Among 12 living seats');
     expect(markup).not.toContain('#2 of 9');
@@ -119,7 +119,7 @@ describe('ShareCardPanel', () => {
     const markup = render(makeReplay(9, { beliefSnapshots: [] }));
 
     expect(markup).toContain('data-testid="share-card-suspicion-unavailable"');
-    expect(markup).toContain('final suspicion unavailable');
+    expect(markup).toContain('Final suspicion unavailable');
     expect(markup).not.toContain('data-testid="share-card-stat-average"');
     expect(markup).not.toContain('60%');
     expect(markup).not.toContain('#2 of 9');

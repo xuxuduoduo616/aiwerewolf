@@ -1,26 +1,12 @@
 import React from 'react';
-import { readFileSync } from 'node:fs';
 import postcss from 'postcss';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import ActivityBanner, { ACTIVITY_BANNERS, activateActivityBanner } from './ActivityBanner';
 import CoinStore from './CoinStore';
 import DailyCheckInView from './DailyCheckInView';
 import EconomyBalances from './EconomyBalances';
 import OnlineQualifierView from './OnlineQualifierView';
 import SkinStore, { SkinPreviewContent, resolveSkinPresentation } from './SkinStore';
-import {
-  ONBOARDING_STEPS,
-  OnboardingSpotlightLayer,
-  acquireOnboardingModalBoundary,
-  findAvailableOnboardingStep,
-  getOnboardingArrowLayout,
-  getOnboardingFocusLoopTarget,
-  isOnboardingViewportPlanReady,
-  planOnboardingViewport,
-  scrollOnboardingDocumentTo,
-  type OnboardingModalDocument,
-} from './OnboardingSpotlight';
 import { CHECK_IN_MILESTONES, createEmptyGuestEconomyState } from '../economy/ledger';
 import { SKIN_CATALOG_BY_ID } from '../economy/catalog';
 import type { EconomyViewState } from '../hooks/useEconomy';
@@ -58,66 +44,7 @@ const collectButtons = (node: React.ReactNode): React.ReactElement[] => {
   return own.concat(children.flatMap(collectButtons));
 };
 
-const reducedMotionDeclarations = (css: string, selector: string): Record<string, string> => {
-  const declarations: Record<string, string> = {};
-  postcss.parse(css).walkAtRules('media', atRule => {
-    if (!atRule.params.includes('prefers-reduced-motion')) return;
-    atRule.walkRules(rule => {
-      if (!rule.selectors.includes(selector)) return;
-      rule.walkDecls(declaration => {
-        declarations[declaration.prop] = declaration.value;
-      });
-    });
-  });
-  return declarations;
-};
-
-const fakeElement = (
-  initialAttributes: Record<string, string> = {},
-  initialStyle: Partial<CSSStyleDeclaration> = {},
-) => {
-  const attributes = new Map(Object.entries(initialAttributes));
-  const focus = vi.fn();
-  const remove = vi.fn();
-  const element = {
-    style: { overflow: '', overscrollBehavior: '', touchAction: '', scrollBehavior: '', ...initialStyle },
-    isConnected: true,
-    focus,
-    hasAttribute: (name: string) => attributes.has(name),
-    getAttribute: (name: string) => attributes.get(name) ?? null,
-    setAttribute: (name: string, value: string) => { attributes.set(name, value); },
-    removeAttribute: (name: string) => { attributes.delete(name); },
-    remove,
-  };
-  return { element, attributes, focus, remove };
-};
-
 describe('economy entry surfaces', () => {
-  it('renders the three ordered promotions as native 44px-target buttons with exact names', () => {
-    const html = renderToStaticMarkup(
-      <ActivityBanner onOpenTidalStore={vi.fn()} onOpenQualifier={vi.fn()} onOpenDailyCheckIn={vi.fn()} />,
-    );
-    expect(ACTIVITY_BANNERS.map(item => item.title)).toEqual([
-      'Tidal Season Exclusive',
-      'Online Qualifier',
-      'Daily Check-In',
-    ]);
-    expect(html.match(/<button/g)).toHaveLength(3);
-    expect(html.indexOf('Tidal Season Exclusive')).toBeLessThan(html.indexOf('Online Qualifier'));
-    expect(html.indexOf('Online Qualifier')).toBeLessThan(html.indexOf('Daily Check-In'));
-    expect(html).toContain('data-tour-target="promotions"');
-    expect(html).toContain('height:72px');
-    expect(html.match(/class="wol-activity-dot(?: is-active)?"/g)).toHaveLength(3);
-
-    const handlers = { onOpenTidalStore: vi.fn(), onOpenQualifier: vi.fn(), onOpenDailyCheckIn: vi.fn() };
-    activateActivityBanner('tidal', handlers);
-    activateActivityBanner('qualifier', handlers);
-    activateActivityBanner('check-in', handlers);
-    expect(handlers.onOpenTidalStore).toHaveBeenCalledOnce();
-    expect(handlers.onOpenQualifier).toHaveBeenCalledOnce();
-    expect(handlers.onOpenDailyCheckIn).toHaveBeenCalledOnce();
-  });
-
   it('exposes exactly Coins Basic and Crystals Premium as named balances', () => {
     const balances = renderToStaticMarkup(<EconomyBalances coins={123} crystals={4} />);
     const store = renderToStaticMarkup(
@@ -161,6 +88,24 @@ describe('economy entry surfaces', () => {
     expect(html.match(/<progress/g)).toHaveLength(5);
   });
 
+  it('drops its own h1 and back button when embedded in the lodging sheet', () => {
+    const props = {
+      state: viewState,
+      coins: 0, crystals: 0, isGuest: true, ledgerCorrupt: false, phase: 'ready' as const, pendingAction: null,
+      mutationsDisabled: false, statusMessage: '', feedback: '', onCheckIn: noopMutation, onRefresh: vi.fn(),
+      onOpenHistory: vi.fn(), onBack: vi.fn(),
+    };
+    const page = renderToStaticMarkup(<DailyCheckInView {...props} />);
+    const embedded = renderToStaticMarkup(<DailyCheckInView {...props} embedded />);
+    expect(page).toContain('<h1 id="daily-check-in-title">Daily Check-In</h1>');
+    expect(page).toContain('aria-label="Back to lobby"');
+    expect(embedded).toContain('<h2 id="daily-check-in-title">Daily Check-In</h2>');
+    expect(embedded).toContain('<h3 id="milestone-title">Streak Milestones</h3>');
+    expect(embedded).not.toContain('<h1');
+    expect(embedded).not.toContain('aria-label="Back to lobby"');
+    expect(embedded).toContain('aria-label="Open economy history"');
+  });
+
   it('states that qualifier registration and every live service are unavailable', () => {
     const onBack = vi.fn();
     const view = OnlineQualifierView({ onBack });
@@ -198,7 +143,7 @@ describe('cosmetic and tutorial contracts', () => {
         onOpenHistory={vi.fn()}
       />,
     );
-    for (const label of ['Basic · Coins', 'Premium · Crystals', '800 Coins', '1,400 Coins', '2,200 Coins', '3,200 Coins', '20 Crystals', '40 Crystals', '80 Crystals']) {
+    for (const label of ['Basic, for coins', 'Premium, for crystals', '800 Coins', '1,400 Coins', '2,200 Coins', '3,200 Coins', '20 Crystals', '40 Crystals', '80 Crystals']) {
       expect(html).toContain(label);
     }
     expect(html).not.toContain('Art prompt metadata');
@@ -276,7 +221,7 @@ describe('cosmetic and tutorial contracts', () => {
       />,
     );
     expect(html).toContain('Server Mist Edition');
-    expect(html).toContain('Premium · Core Collection');
+    expect(html).toContain('Premium skin from the Core Collection');
     expect(html).toContain('37 Crystals');
     expect(html).toContain('Unlock Server Mist Edition for 37 crystals');
     expect(html).not.toContain('skin-earnability');
@@ -359,187 +304,4 @@ describe('cosmetic and tutorial contracts', () => {
       .toBe('Equipped cosmetic unavailable');
   });
 
-  it('renders bottom-aligned guidance with an enabled final Next and actionable target', () => {
-    expect(ONBOARDING_STEPS).toHaveLength(4);
-    expect(ONBOARDING_STEPS.map(step => step.id)).toEqual(['wallet', 'promotions', 'navigation', 'start-game']);
-    expect(findAvailableOnboardingStep(0, 1, selector => selector.includes('start-game'))).toBe(3);
-    expect(findAvailableOnboardingStep(3, -1, () => false)).toBeNull();
-
-    const handlers = { back: vi.fn(), next: vi.fn(), skip: vi.fn() };
-    const rect = { top: 180, left: 80, width: 160, height: 44 };
-    const layer = OnboardingSpotlightLayer({
-      step: ONBOARDING_STEPS[3],
-      stepIndex: 3,
-      rect,
-      viewportHeight: 700,
-      isFirst: false,
-      onBack: handlers.back,
-      onNext: handlers.next,
-      onSkip: handlers.skip,
-      onTargetAction: handlers.next,
-    });
-    const html = renderToStaticMarkup(layer);
-    const arrow = getOnboardingArrowLayout(rect, 700);
-    expect(html).toContain('role="dialog"');
-    expect(html).toContain('aria-modal="true"');
-    expect(html).toContain('data-target-step="start-game"');
-    expect(html).toContain('class="onboarding-direction-arrow onboarding-direction-arrow--above"');
-    expect(html).toContain('aria-label="Arrow pointing to Start Game"');
-    expect(html).toContain(`top:${arrow.top}px`);
-    expect(html).toContain(`left:${arrow.left}px`);
-
-    const buttons = collectButtons(layer);
-    expect(buttons.map(button => textContent(button))).toEqual(['', 'Back', 'Next', 'Skip']);
-    for (const label of ['Back', 'Next', 'Skip']) {
-      const button = buttons.find(candidate => textContent(candidate) === label);
-      (button?.props as { onClick?: () => void }).onClick?.();
-    }
-    expect(html).not.toContain('Finish');
-    expect(html).toContain('onboarding-panel--bottom');
-    expect((buttons.find(button => textContent(button) === 'Next')?.props as { disabled?: boolean }).disabled).toBe(false);
-    expect(handlers.back).toHaveBeenCalledOnce();
-    expect(handlers.next).toHaveBeenCalledOnce();
-    expect(handlers.skip).toHaveBeenCalledOnce();
-  });
-
-  it('establishes and exactly restores the tutorial modal boundary', () => {
-    const body = fakeElement({}, { overflow: 'scroll', overscrollBehavior: 'contain', touchAction: 'pan-y' });
-    const root = fakeElement({}, { overflow: 'clip', overscrollBehavior: 'auto', touchAction: 'manipulation' });
-    const shell = fakeElement({ 'aria-hidden': 'false', inert: 'legacy' });
-    const priorFocus = fakeElement();
-    const spacer = fakeElement();
-    const appendChild = vi.fn();
-    Object.assign(body.element, { appendChild });
-    const scrollState = { x: 17, y: 91 };
-    const scrollTo = vi.fn((options: ScrollToOptions) => {
-      scrollState.x = options.left ?? scrollState.x;
-      scrollState.y = options.top ?? scrollState.y;
-    });
-    const view = {
-      get scrollX() { return scrollState.x; },
-      get scrollY() { return scrollState.y; },
-      innerHeight: 844,
-      scrollTo,
-    };
-    const modalDocument = {
-      activeElement: priorFocus.element as unknown as Element,
-      body: body.element as unknown as HTMLElement,
-      documentElement: root.element as unknown as HTMLElement,
-      querySelector: () => shell.element,
-      defaultView: view,
-      createElement: () => spacer.element,
-    } as unknown as OnboardingModalDocument;
-    const restore = acquireOnboardingModalBoundary(modalDocument);
-
-    expect(shell.attributes.get('aria-hidden')).toBe('true');
-    expect(shell.attributes.get('inert')).toBe('');
-    expect(body.element.style).toMatchObject({ overflow: 'hidden', overscrollBehavior: 'none', touchAction: 'none' });
-    expect(root.element.style).toMatchObject({ overflow: 'hidden', overscrollBehavior: 'none', touchAction: 'none' });
-    expect(appendChild).toHaveBeenCalledWith(spacer.element);
-    expect(spacer.element.style.height).toBe('844px');
-
-    scrollOnboardingDocumentTo(modalDocument, 17, 388);
-    expect(scrollState).toEqual({ x: 17, y: 388 });
-    expect(body.element.style.overflow).toBe('hidden');
-    expect(root.element.style.overflow).toBe('hidden');
-
-    restore();
-    restore();
-    expect(shell.attributes.get('aria-hidden')).toBe('false');
-    expect(shell.attributes.get('inert')).toBe('legacy');
-    expect(body.element.style).toMatchObject({ overflow: 'scroll', overscrollBehavior: 'contain', touchAction: 'pan-y' });
-    expect(root.element.style).toMatchObject({ overflow: 'clip', overscrollBehavior: 'auto', touchAction: 'manipulation' });
-    expect(scrollState).toEqual({ x: 17, y: 91 });
-    expect(scrollTo).toHaveBeenLastCalledWith({ left: 17, top: 91, behavior: 'auto' });
-    expect(spacer.remove).toHaveBeenCalledOnce();
-    expect(priorFocus.focus).toHaveBeenCalledOnce();
-    expect(priorFocus.focus).toHaveBeenCalledWith({ preventScroll: true });
-
-    const absentShell = fakeElement();
-    const absentBody = fakeElement();
-    const absentSpacer = fakeElement();
-    Object.assign(absentBody.element, { appendChild: vi.fn() });
-    const absentDocument = {
-      activeElement: null,
-      body: absentBody.element as unknown as HTMLElement,
-      documentElement: fakeElement().element as unknown as HTMLElement,
-      querySelector: (() => absentShell.element) as unknown as OnboardingModalDocument['querySelector'],
-      defaultView: null,
-      createElement: () => absentSpacer.element,
-    } as unknown as OnboardingModalDocument;
-    const restoreAbsentAttributes = acquireOnboardingModalBoundary(absentDocument);
-    restoreAbsentAttributes();
-    expect(absentShell.attributes.has('aria-hidden')).toBe(false);
-    expect(absentShell.attributes.has('inert')).toBe(false);
-  });
-
-  it.each([
-    {
-      name: '390x844 long-page navigation',
-      viewportWidth: 390,
-      viewportHeight: 844,
-      target: { top: 1063, left: 234, width: 78, height: 64 },
-      panel: { top: 18, left: 15, width: 360, height: 286 },
-    },
-    {
-      name: '720x450 zoomed promotions',
-      viewportWidth: 720,
-      viewportHeight: 450,
-      target: { top: 577, left: 24, width: 672, height: 92 },
-      panel: { top: 6, left: 80, width: 560, height: 174 },
-    },
-    {
-      name: '720x450 zoomed start-game',
-      viewportWidth: 720,
-      viewportHeight: 450,
-      target: { top: 679, left: 24, width: 672, height: 158 },
-      panel: { top: 6, left: 80, width: 560, height: 174 },
-    },
-    {
-      name: '720x450 zoomed navigation control',
-      viewportWidth: 720,
-      viewportHeight: 450,
-      target: { top: 228, left: 8, width: 72, height: 64 },
-      panel: { top: 6, left: 80, width: 560, height: 174 },
-    },
-  ])('positions a target inside a panel-safe visible region: $name', ({
-    viewportWidth, viewportHeight, target, panel,
-  }) => {
-    const plan = planOnboardingViewport(target, panel, 'top', viewportWidth, viewportHeight);
-    if (target.top > viewportHeight) expect(plan.scrollDeltaY).toBeGreaterThan(0);
-    expect(isOnboardingViewportPlanReady(plan)).toBe(true);
-    expect(plan.targetRect.top).toBeGreaterThanOrEqual(plan.safeTop);
-    expect(plan.targetRect.top + plan.targetRect.height).toBeLessThanOrEqual(plan.safeBottom);
-    expect(plan.highlightRect.top).toBeGreaterThanOrEqual(0);
-    expect(plan.highlightRect.top + plan.highlightRect.height).toBeLessThanOrEqual(viewportHeight);
-    expect(plan.arrow.top).toBeGreaterThanOrEqual(0);
-    expect(plan.arrow.top + plan.arrow.height).toBeLessThanOrEqual(viewportHeight);
-    expect(plan.avoidsPanel).toBe(true);
-  });
-
-  it('loops tutorial focus at both modal edges and redirects outside focus', () => {
-    const first = fakeElement().element as unknown as HTMLElement;
-    const last = fakeElement().element as unknown as HTMLElement;
-    const outside = fakeElement().element as unknown as HTMLElement;
-    expect(getOnboardingFocusLoopTarget([first, last], last, false)).toBe(first);
-    expect(getOnboardingFocusLoopTarget([first, last], first, true)).toBe(last);
-    expect(getOnboardingFocusLoopTarget([first, last], outside, false)).toBe(first);
-  });
-
-  it('removes marquee, activity-dot, tutorial, and card motion under reduced motion', () => {
-    const css = readFileSync(new URL('../styles/economy.css', import.meta.url), 'utf8');
-    const shellCss = readFileSync(new URL('../styles/mobile-shell.css', import.meta.url), 'utf8');
-    expect(reducedMotionDeclarations(css, '.wol-activity-dot')).toMatchObject({
-      animation: 'none', transition: 'none',
-    });
-    expect(reducedMotionDeclarations(css, '.onboarding-spotlight *')).toMatchObject({
-      animation: 'none', transition: 'none',
-    });
-    expect(reducedMotionDeclarations(css, '.wol-activity-card')).toMatchObject({
-      animation: 'none', transition: 'none',
-    });
-    expect(reducedMotionDeclarations(shellCss, '.wol-marquee-track')).toMatchObject({
-      animation: 'none', transform: 'none',
-    });
-  });
 });

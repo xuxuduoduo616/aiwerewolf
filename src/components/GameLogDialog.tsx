@@ -49,16 +49,16 @@ export const GameLogFeed: React.FC<GameLogFeedProps> = ({
         className={`log-entry-in ${log.isSystem ? 'text-center' : log.speakerId === 1 ? 'text-right' : 'text-left'}`}
       >
         {log.isSystem ? (
-          <span className={`inline-block text-[10px] md:text-[11px] px-2 md:px-3 py-1 rounded-full border ${log.tone === 'wolf' ? 'border-red-900 bg-red-950/35 text-red-100' : 'border-zinc-800 bg-black/30 text-zinc-400'}`}>
+          <span className={`inline-block text-xs px-2 md:px-3 py-1 border ${log.tone === 'wolf' ? 'border-red-900 bg-red-950/35 text-red-100' : 'border-zinc-800 bg-black/30 text-zinc-400'}`}>
             <LogMessage log={log} language={language} />
           </span>
         ) : (
-          <div data-log-channel={log.tone === 'wolf' ? 'wolf' : 'public'} className={`inline-block max-w-full rounded-lg border p-1.5 md:p-2 text-xs leading-relaxed whitespace-pre-wrap break-words ${log.tone === 'wolf' ? 'border-red-900 bg-red-950/35 text-red-100' : log.speakerId === 1 ? 'bg-zinc-100 text-black border-zinc-200' : 'bg-zinc-900 border-zinc-700 text-zinc-200'}`}>
-            <div className="text-[10px] font-bold opacity-70 mb-1">
+          <div data-log-channel={log.tone === 'wolf' ? 'wolf' : 'public'} className={`inline-block max-w-full border p-1.5 md:p-2 text-xs leading-relaxed whitespace-pre-wrap break-words ${log.tone === 'wolf' ? 'border-red-900 bg-red-950/35 text-red-100' : log.speakerId === 1 ? 'bg-zinc-100 text-black border-zinc-200' : 'bg-zinc-900 border-zinc-700 text-zinc-200'}`}>
+            <div className="text-xs font-bold opacity-70 mb-1">
               {log.tone === 'wolf'
-                ? `Player ${log.speakerId} · ${players.find(player => player.id === log.speakerId)?.name || 'Packmate'}${log.speakerId === 1 ? ' (You)' : ''} · Private`
+                ? `Player ${log.speakerId} ${players.find(player => player.id === log.speakerId)?.name || 'Packmate'}${log.speakerId === 1 ? ' (You)' : ''}, private`
                 : log.speakerId === 1
-                ? 'YOU'
+                ? 'You'
                 : `PLAYER ${log.speakerId}`}
             </div>
             <LogMessage log={log} language={language} />

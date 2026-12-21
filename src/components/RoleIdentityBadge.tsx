@@ -2,7 +2,8 @@ import React from 'react';
 import type { DisplayLanguage } from '../i18n';
 import type { Role } from '../types';
 import { getRoleShowcaseSpec, getShowcaseText } from '../services/roleShowcaseConfig';
-import RoleBadgeIcon from './RoleBadgeIcon';
+import { Seal } from '../ui';
+import { ROLE_GLYPHS } from './PlayerCard';
 
 export interface RoleIdentityBadgeProps {
   role: Role;
@@ -12,7 +13,7 @@ export interface RoleIdentityBadgeProps {
 }
 
 /**
- * Compact bottom-left identity pill for human seat 1. Reopens the role showcase
+ * Compact identity tag for human seat 1: in the header on a desktop, docked under the room on a phone. Reopens the role showcase
  * in replay mode without modifying introPending or match timers.
  */
 const RoleIdentityBadge = React.forwardRef<HTMLButtonElement, RoleIdentityBadgeProps>(
@@ -31,7 +32,7 @@ const RoleIdentityBadge = React.forwardRef<HTMLButtonElement, RoleIdentityBadgeP
         aria-haspopup="dialog"
         data-role-slug={spec.slug}
       >
-        <RoleBadgeIcon role={role} size={18} />
+        <Seal glyph={ROLE_GLYPHS[role]} tone="paper" size="sm" />
         <span
           className="role-identity-badge__label"
           data-ui-copy-category="AI_OR_PLAYER_SPEECH_OR_CHAT"

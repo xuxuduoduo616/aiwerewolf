@@ -1,29 +1,36 @@
 import React from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { Button, Panel, Seal } from '../ui';
 import type { DisplayLanguage } from '../i18n';
 import type { MailAction } from '../mail/mailbox';
 import type { Mailbox } from '../mail/useMailbox';
-import { UTILITY_DESTINATIONS, type UtilityDestination } from './UtilityMenu';
+import { MENU_GROUPS, type UtilityDestination } from './UtilityMenu';
 import AboutPanel from './utility/AboutPanel';
 import AnnouncementsPanel from './utility/AnnouncementsPanel';
 import HelpPanel from './utility/HelpPanel';
 import MailPanel from './utility/MailPanel';
 import RedeemPanel from './utility/RedeemPanel';
-import SettingsPanel from './utility/SettingsPanel';
+import SettingsPanel, { type VoiceControls } from './utility/SettingsPanel';
 import SupportPanel from './utility/SupportPanel';
+import { useEscapeKey } from './village/useEscapeKey';
 
 /** User Center has no panel of its own: it opens the Profile page. */
 export type UtilityPanelId = Exclude<UtilityDestination, 'user-center'>;
 
-const KICKERS: Record<UtilityPanelId, string> = {
-  settings: 'Display and language',
+/** One quiet line under each panel title. */
+export const PANEL_SUBTITLES: Record<UtilityPanelId, string> = {
+  settings: 'Changes apply at once and are saved in this browser',
   announcements: 'Major news only',
-  mail: 'Account notices',
+  mail: 'Letters to your lodging',
   support: 'Star, join, or say hello',
   help: 'Report a problem',
-  'redeem-code': 'Coming later',
+  'redeem-code': 'No codes have been issued yet',
   about: 'How the AI works',
 };
+
+/** About says plainly what is not in the village yet, outside the navigation. */
+export const ABOUT_LATER_LINE = 'Coming to the village later: friends and live rooms.';
+
+const ROWS = MENU_GROUPS.flatMap(group => group.rows);
 
 interface UtilityViewProps {
   destination: UtilityPanelId;
@@ -38,19 +45,22 @@ interface UtilityViewProps {
   onOpenDailyCheckIn: () => void;
   onOpenPanel: (panel: UtilityPanelId) => void;
   onBack: () => void;
+  /** AI voice switch and level, from the game's audio preferences. */
+  voice?: VoiceControls;
 }
 
 const UtilityView: React.FC<UtilityViewProps> = ({
   destination, displayLanguage, onToggleLanguage, isGuest, accountEmail, principalId, lastMatch, mailbox,
-  onSignIn, onOpenDailyCheckIn, onOpenPanel, onBack,
+  onSignIn, onOpenDailyCheckIn, onOpenPanel, onBack, voice,
 }) => {
-  const item = UTILITY_DESTINATIONS.find(({ id }) => id === destination);
-  const Icon = item?.Icon;
+  const row = ROWS.find(({ id }) => id === destination);
+  // Esc is "← Menu" (DESIGN §9); dialogs inside a panel claim their own Esc first.
+  useEscapeKey(onBack);
 
   const renderPanel = () => {
     switch (destination) {
       case 'settings':
-        return <SettingsPanel displayLanguage={displayLanguage} onToggleLanguage={onToggleLanguage} />;
+        return <SettingsPanel displayLanguage={displayLanguage} onToggleLanguage={onToggleLanguage} voice={voice} />;
       case 'announcements':
         return <AnnouncementsPanel />;
       case 'mail':
@@ -83,19 +93,23 @@ const UtilityView: React.FC<UtilityViewProps> = ({
   };
 
   return (
-    <main className="utility-page utility-detail" aria-labelledby="utility-view-title">
-      <header className="app-page-header">
-        <button className="app-page-back" type="button" onClick={onBack} aria-label="Return to utility menu" autoFocus>
-          <ArrowLeft aria-hidden="true" />
-          <span>Back</span>
-        </button>
-        <div>
-          <p className="app-page-kicker">{KICKERS[destination]}</p>
-          <h1 id="utility-view-title">{item?.label}</h1>
-        </div>
-        {Icon && <Icon aria-hidden="true" />}
-      </header>
-      <div className="utility-panel">{renderPanel()}</div>
+    <main className="vm-page" aria-labelledby="utility-view-title">
+      <Panel className="vm-page__sheet">
+        <header className="vm-page__header">
+          <Button variant="text" className="vm-page__back" aria-label="Return to utility menu" onClick={onBack} autoFocus>
+            <span aria-hidden="true">←</span> Menu
+          </Button>
+          <div className="vm-page__title-row">
+            {row && <Seal glyph={row.glyph} size="lg" />}
+            <div>
+              <h1 id="utility-view-title" className="vm-page__title">{row?.label}</h1>
+              <p className="vm-page__subtitle">{PANEL_SUBTITLES[destination]}</p>
+            </div>
+          </div>
+          {destination === 'about' && <p className="vm-page__later">{ABOUT_LATER_LINE}</p>}
+        </header>
+        <div className={destination === 'settings' ? 'vm-page__body' : 'vm-page__body utility-panel'}>{renderPanel()}</div>
+      </Panel>
     </main>
   );
 };

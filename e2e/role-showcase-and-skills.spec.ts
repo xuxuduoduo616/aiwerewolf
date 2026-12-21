@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { enterGuestLobby, leaveGameToLobby, watchProviderRequests } from './helpers/game';
+import { chooseTerraceRadio, enterGuestLobby, leaveGameToLobby, openStarTerrace, terraceStartButton, villageStartButton, watchProviderRequests } from './helpers/game';
 import { GUEST_IDENTITY_STORAGE_KEY } from '../src/identity/publicIdentity';
 
 interface LocalizedText {
@@ -197,37 +197,22 @@ async function setTestRandom(page: Page, value: number): Promise<void> {
   }, value);
 }
 
-async function dismissOnboardingIfVisible(page: Page): Promise<void> {
-  const onboarding = page.locator('.onboarding-panel');
-  await onboarding.waitFor({ state: 'visible', timeout: 800 }).catch(() => undefined);
-  if (await onboarding.isVisible().catch(() => false)) {
-    await onboarding.getByRole('button', { name: 'Skip', exact: true }).click();
-    await expect(onboarding).toHaveCount(0);
-  }
-}
-
 async function startMatchFromLobby(
   page: Page,
   dealCase: Pick<RoleDealCase, 'boardLabel' | 'randomValue'>,
 ): Promise<void> {
   await setTestRandom(page, dealCase.randomValue);
-  await page.getByRole('button', { name: 'Start Game', exact: true }).click();
-  await dismissOnboardingIfVisible(page);
-  await page.getByRole('button', { name: /Single-Player/ }).click();
-  await dismissOnboardingIfVisible(page);
+  await openStarTerrace(page);
+  await chooseTerraceRadio(page.getByRole('radio', { name: new RegExp(dealCase.boardLabel) }));
 
-  await expect(page.getByRole('heading', { name: /Choose Board, Difficulty/ })).toBeVisible();
-  const boardRadio = page.getByRole('radio', { name: new RegExp(dealCase.boardLabel) });
-  await boardRadio.check();
-  await expect(boardRadio).toBeChecked();
-
-  await page.getByRole('button', { name: 'Start Game', exact: true }).click();
+  await terraceStartButton(page).click();
   await expect(page.locator('.game-room')).toBeVisible();
 }
 
 async function switchLanguageInSettings(page: Page, target: 'en' | 'zh'): Promise<void> {
-  await page.getByRole('button', { name: 'Open utility menu' }).click();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Utility menu destinations' })
+    .getByRole('button', { name: 'Settings', exact: true }).click();
   if (target === 'zh') {
     const enBtn = page.getByRole('button', { name: 'AI speech language: English' });
     await expect(enBtn).toBeVisible();
@@ -241,7 +226,7 @@ async function switchLanguageInSettings(page: Page, target: 'en' | 'zh'): Promis
   }
   await page.getByRole('button', { name: 'Return to utility menu' }).click();
   await page.getByRole('button', { name: 'Close utility menu' }).click();
-  await expect(page.getByRole('button', { name: 'Start Game', exact: true })).toBeVisible();
+  await expect(villageStartButton(page)).toBeVisible();
 }
 
 async function getAudioTracker(page: Page): Promise<AudioTrackerSnapshot> {
@@ -307,7 +292,8 @@ async function assertShowcaseGeometry(page: Page): Promise<void> {
   expect(result.card!.bottom).toBeLessThanOrEqual(result.vh + 1);
   expect(result.subtitle!.left).toBeGreaterThanOrEqual(result.card!.left);
   expect(result.subtitle!.right).toBeLessThanOrEqual(result.card!.right + 1);
-  expect(result.skip!.height).toBeGreaterThanOrEqual(44);
+  // DESIGN.md: --hit-min (40px) is the smallest touch target.
+  expect(result.skip!.height).toBeGreaterThanOrEqual(40);
 }
 
 async function assertBadgeGeometryAndNoOverlap(
@@ -352,6 +338,7 @@ async function assertBadgeGeometryAndNoOverlap(
     const overlaps: string[] = [];
     for (const sel of selectors) {
       for (const el of document.querySelectorAll(sel)) {
+        if (el === badgeEl) continue; // On desktop the badge is itself a header button.
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) continue;
         const intersects = !(r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom);
@@ -361,6 +348,8 @@ async function assertBadgeGeometryAndNoOverlap(
       }
     }
 
+    // Desktop: the badge sits in the room header. Phones: in the bottom dock.
+    if (vw >= 1024 && !badgeEl?.closest('.game-room-header')) overlaps.push('badge is outside the room header');
     let mobileDockClear = true;
     if (vw < 1024) {
       const room = document.querySelector('.game-room')?.getBoundingClientRect();
@@ -606,7 +595,7 @@ test.describe('role showcase and night skill VFX', () => {
 
     const dialog = page.locator('dialog.role-showcase-dialog[data-showcase-mode="initial"][data-role-slug="witch"]');
     await expect(dialog).toBeVisible();
-    const tapVoiceBtn = dialog.getByRole('button', { name: 'Tap to play voice' });
+    const tapVoiceBtn = dialog.getByRole('button', { name: 'Click to play voice', exact: true });
     await expect(tapVoiceBtn).toBeVisible();
     await expect(dialog.locator('video.role-showcase-media')).toBeVisible();
     await expect(dialog.locator('.role-showcase-subtitle')).toHaveText(ROLE_LINES.Witch.subtitle.en);
@@ -638,7 +627,7 @@ test.describe('role showcase and night skill VFX', () => {
     await setAudioPrefs(page, { volume: 0, rate: 1, enabled: false });
     await page.reload();
     await page.getByRole('button', { name: 'Play as Guest', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Start Game', exact: true })).toBeVisible();
+    await expect(villageStartButton(page)).toBeVisible();
     await page.route('**/assets/roles/*/entrance.mp4', route => route.abort());
     await resetAudioTracker(page);
 
@@ -649,7 +638,7 @@ test.describe('role showcase and night skill VFX', () => {
     await expect(staticPortrait).toBeVisible();
     await expect(staticPortrait).toHaveAttribute('src', /portrait\.webp$/);
     await expect(dialog.locator('.role-showcase-subtitle')).toHaveText(ROLE_LINES.Witch.subtitle.en);
-    await expect(dialog.getByRole('button', { name: 'Tap to play voice' })).toHaveCount(0);
+    await expect(tapVoiceBtn).toHaveCount(0);
     expect((await getAudioTracker(page)).playAttempts).toBe(0);
 
     // Preset duration (4000ms) + post-media hold (2000ms) + exit transition (450ms).
@@ -662,7 +651,7 @@ test.describe('role showcase and night skill VFX', () => {
     await setAudioPrefs(page, { volume: 1, rate: 1, enabled: true });
     await page.reload();
     await page.getByRole('button', { name: 'Play as Guest', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Start Game', exact: true })).toBeVisible();
+    await expect(villageStartButton(page)).toBeVisible();
     await resetAudioTracker(page);
 
     await startMatchFromLobby(page, ROLE_MATRIX[0]);
@@ -969,7 +958,10 @@ test.describe('role showcase and night skill VFX', () => {
       await expect(dialog).toHaveCount(0);
 
       await waitForPhase(page, 'Witch Acts', 25_000);
-      await expect(page.locator('.economy-global-feedback--game')).toBeVisible();
+      // Economy toasts never render inside the game room (GameScreen ignores economyFeedback).
+      await expect(page.locator('.game-room .economy-global-feedback, .economy-global-feedback--game')).toHaveCount(0);
+      // The room smooth-scrolls the Witch's controls into view; measure them at rest, not mid-scroll.
+      await expect(page.getByRole('button', { name: 'PASS', exact: true })).toBeInViewport({ ratio: 1 });
       await assertBadgeGeometryAndNoOverlap(page, { checkPhasePanel: true });
       await page.screenshot({ path: `${SCREENSHOT_DIR}/witch-${viewport.tag}-room-badge.png` });
 

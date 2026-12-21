@@ -17,8 +17,8 @@ describe('verified profile wardrobe', () => {
   it('includes the original permanently, without fabricated launch outfits or collection totals', () => {
     const economy = makeEconomy();
     const html = renderToStaticMarkup(<SkinCollectionPanel economy={economy} />);
-    expect(html).toContain('1 owned · including Default Outfit');
-    expect(html).toContain('Free · Always owned');
+    expect(html).toContain('1 owned, including the Default Outfit');
+    expect(html).toContain('Free and always owned');
     expect(html).toContain('is-equipped');
     expect(html).not.toContain('Launch Celebration');
     expect(html).not.toContain('137');
@@ -29,7 +29,7 @@ describe('verified profile wardrobe', () => {
     economy.state.inventory = ['skin:mist-wanderer', 'avatar-frame:ink-ring'];
     economy.state.equippedSkinId = 'mist-wanderer';
     const html = renderToStaticMarkup(<SkinCollectionPanel economy={economy} />);
-    expect(html).toContain('2 owned · including Default Outfit');
+    expect(html).toContain('2 owned, including the Default Outfit');
     expect(html).toContain('data-owned-skin="mist-wanderer"');
     expect(html).not.toContain('Bamboo Vigil');
     expect(html).toContain('disabled="" aria-label="Equip Mist Wanderer"');
@@ -42,7 +42,7 @@ describe('verified profile wardrobe', () => {
     economy.state.inventory = ['skin:mist-wanderer', 'skin:bamboo-vigil', 'skin:unknown'];
     economy.state.accountCatalog = [{ id: 'mist-wanderer', name: 'Verified Traveler', assetKey: 'mist-wanderer', itemKind: 'skin', tier: 'basic', currency: 'coins', price: 800, purchaseEnabled: false }];
     const html = renderToStaticMarkup(<SkinCollectionPanel economy={economy} />);
-    expect(html).toContain('2 owned · including Default Outfit');
+    expect(html).toContain('2 owned, including the Default Outfit');
     expect(html).toContain('Verified Traveler');
     expect(html).not.toContain('Bamboo Vigil');
     expect(html).not.toContain('data-owned-skin="unknown"');

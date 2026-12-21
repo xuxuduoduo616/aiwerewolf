@@ -24,8 +24,8 @@ const SkinCollectionPanel: React.FC<SkinCollectionProps> = ({ economy, onOpenSto
   return (
     <section className="skin-collection" aria-label="Skin collection">
       <div className="skin-collection-heading">
-        <div><h2>Your Skins</h2><p>{verified ? `${owned.length + 1} owned · including Default Outfit` : 'Default Outfit is always yours.'}</p></div>
-        {onOpenStore && <button type="button" className="economy-secondary-action" onClick={onOpenStore}>Visit Skin Store</button>}
+        <div><h2 className="skin-collection-title">Your Skins</h2><p>{verified ? `${owned.length + 1} owned, including the Default Outfit` : 'Default Outfit is always yours.'}</p></div>
+        {onOpenStore && <button type="button" className="economy-secondary-action" onClick={onOpenStore}>Tailor’s catalogue</button>}
       </div>
       {!verified && <div className="economy-unavailable" role="status">
         <p>{economy?.statusMessage || 'Loading verified skin collection…'}</p>
@@ -35,8 +35,8 @@ const SkinCollectionPanel: React.FC<SkinCollectionProps> = ({ economy, onOpenSto
       <div className="skin-grid">
         <article className={`skin-card${equippedId === null ? ' is-equipped' : ''}`} data-owned-skin="default">
           <div className="skin-card-art skin-collection-default"><SkinArtwork defaultOutfit /></div>
-          <div className="skin-card-heading"><span>Original · Permanent</span><h3>Default Outfit</h3><p>Your original village traveler. Always included in your collection.</p></div>
-          <div className="skin-card-state"><span className="skin-status">{equippedId === null ? 'Equipped' : 'Owned'}</span><strong>Free · Always owned</strong></div>
+          <div className="skin-card-heading"><span>Yours for good</span><h3>Default Outfit</h3><p>Your original village traveler. Always included in your collection.</p></div>
+          <div className="skin-card-state"><span className="skin-status">{equippedId === null ? 'Equipped' : 'Owned'}</span><strong>Free and always owned</strong></div>
           <div className="skin-card-actions">
             {!verified || equippedId === null ? (
               <button type="button" className="skin-primary-action" disabled>
@@ -61,7 +61,7 @@ const SkinCollectionPanel: React.FC<SkinCollectionProps> = ({ economy, onOpenSto
           return (
             <article key={product.id} className={`skin-card${equipped ? ' is-equipped' : ''}`} data-owned-skin={product.id}>
               <div className="skin-card-art"><SkinArtwork product={{ ...product, name: presentation.name }} /></div>
-              <div className="skin-card-heading"><span>{presentation.tier} · {product.season === 'tidal' ? 'Tidal Season' : 'Core Collection'}</span><h3>{presentation.name}</h3><p>{product.description}</p></div>
+              <div className="skin-card-heading"><span>{presentation.tier} skin from the {product.season === 'tidal' ? 'Tidal Season' : 'Core Collection'}</span><h3>{presentation.name}</h3><p>{product.description}</p></div>
               <div className="skin-card-state"><span className="skin-status">{equipped ? 'Equipped' : 'Owned'}</span><strong>Permanent</strong></div>
               <div className="skin-card-actions">
                 <button type="button" className="skin-primary-action" disabled={equipped || economy?.mutationsDisabled || economy?.pendingAction !== null}

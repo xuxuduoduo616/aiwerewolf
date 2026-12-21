@@ -38,8 +38,9 @@ export default {
     extend: {
       colors,
       fontFamily: {
-        cinzel: ['Fondamento', '"Eagle Lake"', 'Cinzel', 'Georgia', 'serif'],
-        sans: ['Kurale', 'Georgia', '"PingFang SC"', '"Noto Sans SC"', 'serif'],
+        // Same stacks as --font-display and --font-ui in src/styles/tokens.css.
+        cinzel: ['"Cormorant Garamond"', '"Noto Serif SC"', '"Songti SC"', 'Georgia', 'serif'],
+        sans: ['"Source Serif 4"', '"Noto Serif SC"', '"Songti SC"', 'Georgia', 'serif'],
       },
     },
   },

@@ -774,8 +774,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lobby-feature-page * {
+  html:not([data-motion='full']) .lobby-feature-page * {
     scroll-behavior: auto;
     transition: none;
   }
 }
+html[data-motion='reduced'] .lobby-feature-page * {
+    scroll-behavior: auto;
+    transition: none;
+  }

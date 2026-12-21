@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Eye, History, LockKeyhole, Sparkles } from 'lucide-react';
+import { Check, Eye, History, LockKeyhole } from 'lucide-react';
 import AccessibleDialog from './AccessibleDialog';
 import EconomyBalances from './EconomyBalances';
 import SkinArtwork from './SkinArtwork';
@@ -35,8 +35,8 @@ interface Props {
 const FILTERS: readonly { id: SkinStoreFilter; label: string }[] = [
   { id: 'all', label: 'All Skins' },
   { id: 'tidal', label: 'Tidal Season' },
-  { id: 'basic', label: 'Basic · Coins' },
-  { id: 'premium', label: 'Premium · Crystals' },
+  { id: 'basic', label: 'Basic, for coins' },
+  { id: 'premium', label: 'Premium, for crystals' },
 ];
 
 const productMatchesFilter = (product: SkinProduct, filter: SkinStoreFilter): boolean => {
@@ -106,7 +106,7 @@ export const SkinPreviewContent = ({
         <strong>{presentation.name}</strong>
         <p>
           {presentation.tier ? `${presentation.tier} cosmetic` : 'Verified tier unavailable'}
-          {product.season === 'tidal' ? ' · Tidal Season' : ''}
+          {product.season === 'tidal' ? ' from the Tidal Season' : ''}
         </p>
         {!presentation.verified && <p>Verified catalog details and price are unavailable for this cosmetic.</p>}
         <p>{product.description}</p>
@@ -118,7 +118,7 @@ export const SkinPreviewContent = ({
               size="seat"
               alt={`${presentation.name} in-match seat avatar preview`}
             />
-            <span className="skin-preview-surface-label">YOU</span>
+            <span className="skin-preview-surface-label">You</span>
           </div>
           <div className="skin-preview-surface" data-preview-surface="lobby-badge">
             <WuxiaAvatar
@@ -192,7 +192,6 @@ const SkinStore: React.FC<Props> = ({
           <h1 id="skin-store-title">Wuxia Skin Store</h1>
           <p>Cosmetic presentation only. Skins never change rules, AI decisions, rewards, hit areas, or hidden information.</p>
         </div>
-        <Sparkles aria-hidden="true" />
       </div>
 
       <div className="skin-store-toolbar">
@@ -253,7 +252,7 @@ const SkinStore: React.FC<Props> = ({
               <div className="skin-card-art"><SkinArtwork product={{ ...product, name: presentation.name }} /></div>
               <div className="skin-card-heading">
                 <span>{presentation.tier
-                  ? `${presentation.tier} · ${product.season === 'tidal' ? 'Tidal Season' : 'Core Collection'}`
+                  ? `${presentation.tier} skin from the ${product.season === 'tidal' ? 'Tidal Season' : 'Core Collection'}`
                   : 'Verified tier unavailable'}</span>
                 <h2>{presentation.name}</h2>
                 <p>{product.description}</p>

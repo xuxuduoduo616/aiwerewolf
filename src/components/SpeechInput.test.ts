@@ -122,7 +122,10 @@ describe('SpeechInput layout', () => {
     expect(html).toContain('class="game-speech-presets flex flex-wrap gap-1.5"');
     expect(html.match(/game-quick-speech-button/g)).toHaveLength(7);
     expect(responsiveCss).toMatch(/\.game-quick-speech-button\s*\{[\s\S]*?min-height:\s*44px;[\s\S]*?white-space:\s*normal;/);
-    expect(responsiveCss).toMatch(/@media \(min-width: 1024px\)\s*\{[\s\S]*?\.game-room \.game-speech-presets\s*\{[\s\S]*?grid-template-columns:\s*repeat\(4, minmax\(0, 1fr\)\);[\s\S]*?row-gap:\s*4px;/);
+    // Chips wrap between each other at their own width; words never split mid-word.
+    expect(responsiveCss).toMatch(/@media \(min-width: 1024px\)\s*\{[\s\S]*?\.game-room \.game-speech-presets\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-wrap:\s*wrap;/);
+    expect(responsiveCss).toMatch(/\.game-room \.game-quick-speech-button\s*\{[\s\S]*?border-radius:\s*var\(--radius-cut\);[\s\S]*?overflow-wrap:\s*normal;[\s\S]*?word-break:\s*normal;/);
+    expect(responsiveCss).not.toMatch(/game-quick-speech-button[^{]*\{[^}]*overflow-wrap:\s*anywhere/);
     expect(responsiveCss).toMatch(/\.game-room \.game-speech-input\s*\{[\s\S]*?margin-top:\s*12px;/);
   });
 
@@ -431,5 +434,26 @@ describe('encodePcm16Wav', () => {
     expect(view.getInt16(44, true)).toBe(0);
     expect(view.getInt16(46, true)).toBe(32767);
     expect(view.getInt16(48, true)).toBe(-32768);
+  });
+});
+
+describe('ready-line tones', () => {
+  it('marks accusing and defending lines for styling and leaves neutral ones bare', () => {
+    const html = renderToStaticMarkup(React.createElement(SpeechInput, {
+      value: '', onChange: vi.fn(), onSubmit: vi.fn(), visible: true,
+    }));
+    const tones = Object.fromEntries(
+      [...html.matchAll(/<button( data-tone="(\w+)")? class="game-quick-speech-button[^>]*>([^<]*)</g)]
+        .map(([, , tone, text]) => [text.replace(/&#x27;/g, "'"), tone ?? null]),
+    );
+    expect(tones).toEqual({
+      Pass: null,
+      'Let me listen': null,
+      "I'm a villager": 'defend',
+      'Player X seems good': 'defend',
+      'I trust Player X': 'defend',
+      'Player X is a werewolf': 'suspicion',
+      'Player X is suspicious': 'suspicion',
+    });
   });
 });

@@ -12,7 +12,10 @@ import {
 } from '../services/roleShowcaseController';
 import type { Role } from '../types';
 import { getFocusLoopTarget } from './AccessibleDialog';
-import RoleBadgeIcon from './RoleBadgeIcon';
+import { Seal } from '../ui';
+import { ROLE_GLYPHS } from './PlayerCard';
+import { isMotionReduced } from '../settings/displaySettings';
+import { forPointer, skipIntroPrompt, usePointerKind } from '../hooks/pointerKind';
 
 export const INTRO_EXIT_MS = 450;
 
@@ -31,10 +34,8 @@ export interface RoleShowcaseModalProps {
 
 const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
-const detectReducedMotion = (): boolean =>
-  typeof window !== 'undefined'
-  && typeof window.matchMedia === 'function'
-  && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** The system query or the player's Motion setting (the player's choice wins). */
+const detectReducedMotion = (): boolean => isMotionReduced();
 
 const getDialogButtons = (dialog: HTMLDialogElement): HTMLButtonElement[] =>
   Array.from(dialog.querySelectorAll<HTMLButtonElement>('button:not([disabled])')).filter(
@@ -60,11 +61,13 @@ const RoleShowcaseModal: React.FC<RoleShowcaseModalProps> = ({
   const [leaving, setLeaving] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
   const [videoEnded, setVideoEnded] = useState(false);
+  const [videoPlaying, setVideoPlaying] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState(false);
 
   const reduced = useRef(detectReducedMotion()).current;
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const pointer = usePointerKind();
   const videoRef = useRef<HTMLVideoElement>(null);
   const skipRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -229,7 +232,7 @@ const RoleShowcaseModal: React.FC<RoleShowcaseModalProps> = ({
       }}
     >
       <div className="role-showcase-card">
-        <div className="role-showcase-stage">
+        <div className="role-showcase-stage" data-clip={showVideo && videoPlaying ? 'playing' : undefined}>
           {showVideo ? (
             <video
               ref={videoRef}
@@ -240,6 +243,7 @@ const RoleShowcaseModal: React.FC<RoleShowcaseModalProps> = ({
               muted
               playsInline
               preload="auto"
+              onPlaying={() => setVideoPlaying(true)}
               onEnded={() => {
                 setVideoEnded(true);
                 sessionRef.current?.handleVideoEnded();
@@ -258,7 +262,7 @@ const RoleShowcaseModal: React.FC<RoleShowcaseModalProps> = ({
             />
           ) : (
             <div className="role-showcase-fallback" aria-hidden="true">
-              <RoleBadgeIcon role={role} size={76} />
+              <Seal glyph={ROLE_GLYPHS[role]} tone="paper" size="lg" />
             </div>
           )}
 
@@ -302,7 +306,7 @@ const RoleShowcaseModal: React.FC<RoleShowcaseModalProps> = ({
                   }}
                 >
                   <Volume2 size={16} aria-hidden="true" />
-                  <span>Tap to play voice</span>
+                  <span>{forPointer('Tap to play voice', pointer)}</span>
                 </button>
               )}
               <button
@@ -315,7 +319,7 @@ const RoleShowcaseModal: React.FC<RoleShowcaseModalProps> = ({
                   requestFinish(mode === 'initial' ? 'skip' : 'close');
                 }}
               >
-                {mode === 'initial' ? 'Tap anywhere to skip' : 'Close'}
+                {mode === 'initial' ? skipIntroPrompt(pointer) : 'Close'}
               </button>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import React from 'react';
-import { ArrowLeft, CalendarCheck, Check, Clock3, History } from 'lucide-react';
+import { ArrowLeft, Check } from 'lucide-react';
+import { Seal } from '../ui';
 import EconomyBalances from './EconomyBalances';
 import {
   CHECK_IN_MILESTONES,
@@ -25,6 +26,8 @@ interface Props {
   onRefresh: () => void | Promise<boolean>;
   onOpenHistory: () => void;
   onBack: () => void;
+  /** Inside the lodging sheet: the sheet owns the h1 and the way back. */
+  embedded?: boolean;
 }
 
 const DailyCheckInView: React.FC<Props> = ({
@@ -42,6 +45,7 @@ const DailyCheckInView: React.FC<Props> = ({
   onRefresh,
   onOpenHistory,
   onBack,
+  embedded = false,
 }) => {
   const [localToday, setLocalToday] = React.useState(() => localDayFromDate(new Date()));
   React.useEffect(() => {
@@ -62,25 +66,29 @@ const DailyCheckInView: React.FC<Props> = ({
         ? statusMessage || 'Account economy must be verified before check-in.'
         : '';
 
+  const Heading = embedded ? 'h2' : 'h1';
+  const SectionHeading = embedded ? 'h3' : 'h2';
+
   return (
     <section className="economy-page check-in-page" aria-labelledby="daily-check-in-title">
       <header className="economy-page-header">
-        <button type="button" className="economy-icon-button" onClick={onBack} aria-label="Back to lobby">
-          <ArrowLeft aria-hidden="true" />
-        </button>
+        {!embedded && (
+          <button type="button" className="economy-icon-button" onClick={onBack} aria-label="Back to lobby">
+            <ArrowLeft aria-hidden="true" />
+          </button>
+        )}
         <div>
           <p className="economy-eyebrow">{isGuest ? 'Local guest rewards' : 'Verified account rewards'}</p>
-          <h1 id="daily-check-in-title">Daily Check-In</h1>
+          <Heading id="daily-check-in-title">Daily Check-In</Heading>
         </div>
         <button type="button" className="economy-icon-button" onClick={onOpenHistory} aria-label="Open economy history">
-          <History aria-hidden="true" />
+          <Seal glyph="账" tone="paper" size="sm" />
         </button>
       </header>
 
       <EconomyBalances coins={coins} crystals={crystals} />
 
       <div className="check-in-hero ink-panel">
-        <CalendarCheck aria-hidden="true" />
         <div>
           <p className="economy-eyebrow">Current continuous streak</p>
           <strong>{state.checkInStreak} {state.checkInStreak === 1 ? 'day' : 'days'}</strong>
@@ -109,8 +117,7 @@ const DailyCheckInView: React.FC<Props> = ({
 
       <section aria-labelledby="seven-day-track-title">
         <div className="economy-section-heading">
-          <div><p className="economy-eyebrow">Repeats after Day 7</p><h2 id="seven-day-track-title">7-Day Reward Track</h2></div>
-          <Clock3 aria-hidden="true" />
+          <div><p className="economy-eyebrow">Repeats after Day 7</p><SectionHeading id="seven-day-track-title">7-Day Reward Track</SectionHeading></div>
         </div>
         <ol className="check-in-track">
           {CHECK_IN_REWARDS.map((reward, index) => {
@@ -130,7 +137,7 @@ const DailyCheckInView: React.FC<Props> = ({
 
       <section aria-labelledby="milestone-title">
         <div className="economy-section-heading">
-          <div><p className="economy-eyebrow">Claimed only once</p><h2 id="milestone-title">Streak Milestones</h2></div>
+          <div><p className="economy-eyebrow">Claimed only once</p><SectionHeading id="milestone-title">Streak Milestones</SectionHeading></div>
         </div>
         <div className="milestone-list">
           {CHECK_IN_MILESTONES.map(milestone => {

@@ -119,7 +119,7 @@ const SuspicionChart: React.FC<{ series: ReplaySuspicionSeries }> = ({ series })
   return (
     <div
       data-testid="replay-suspicion-chart"
-      className="mt-3 w-full min-w-0 overflow-hidden rounded border border-zinc-800 bg-black/40 p-2"
+      className="mt-3 w-full min-w-0 overflow-hidden border border-zinc-800 bg-black/40 p-2"
     >
       <svg
         className="block h-auto w-full"
@@ -206,7 +206,7 @@ const SuspicionChart: React.FC<{ series: ReplaySuspicionSeries }> = ({ series })
 const SuspicionLegend: React.FC<{ series: ReplaySuspicionSeries }> = ({ series }) => (
   <ul
     data-testid="replay-suspicion-legend"
-    className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px] sm:grid-cols-3"
+    className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-xs sm:grid-cols-3"
   >
     {series.lines.map(line => (
       <li
@@ -214,8 +214,8 @@ const SuspicionLegend: React.FC<{ series: ReplaySuspicionSeries }> = ({ series }
         data-testid="replay-suspicion-legend-item"
         data-seat={line.seat}
         data-human-seat={line.isHumanSeat ? 'true' : 'false'}
-        className={`flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 ${
-          line.isHumanSeat ? 'border border-zinc-500 bg-zinc-800/80 text-zinc-100' : 'text-zinc-400'
+        className={`flex min-w-0 items-center gap-1.5 px-1 py-0.5 ${
+          line.isHumanSeat ? 'col-span-2 border border-zinc-500 sm:col-span-1 bg-zinc-800/80 text-zinc-100' : 'text-zinc-400'
         }`}
       >
         <span
@@ -225,7 +225,7 @@ const SuspicionLegend: React.FC<{ series: ReplaySuspicionSeries }> = ({ series }
         />
         <span className="truncate">
           Seat {line.seat}
-          {line.isHumanSeat ? ' (you) · AI avg' : ''}
+          {line.isHumanSeat ? ' (you), AI average' : ''}
         </span>
         <span className="ml-auto shrink-0 tabular-nums text-zinc-300">
           {formatSuspicionPercent(line.latest)}
@@ -242,10 +242,10 @@ const FinalRanking: React.FC<{ replay: ReplayRecord }> = ({ replay }) => {
   return (
     <div
       data-testid="replay-final-ranking"
-      className="mt-3 rounded border border-zinc-800 bg-zinc-900/60 p-2.5"
+      className="mt-3 border border-zinc-800 bg-zinc-900/60 p-2.5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[10px] uppercase tracking-wide text-zinc-500">
-        <span>Final read · Day {ranking.round}</span>
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-zinc-500">
+        <span>Final read, Day {ranking.round}</span>
         {ranking.humanRank !== null && (
           <span data-testid="replay-human-rank">
             You are #{ranking.humanRank} of {ranking.entries.length}
@@ -258,7 +258,7 @@ const FinalRanking: React.FC<{ replay: ReplayRecord }> = ({ replay }) => {
             key={entry.seat}
             data-testid="replay-final-ranking-row"
             data-seat={entry.seat}
-            className={`flex min-w-0 items-center gap-2 rounded px-1.5 py-0.5 text-[11px] ${
+            className={`flex min-w-0 items-center gap-2 px-1.5 py-0.5 text-xs ${
               entry.isHumanSeat ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'
             }`}
           >
@@ -294,7 +294,7 @@ const VoteReasonList: React.FC<{ replay: ReplayRecord; humanSeat: number }> = ({
         <div className="mt-2 space-y-3">
           {groups.map(group => (
             <div key={group.round} data-testid="replay-vote-round" data-round={group.round}>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">Day {group.round}</p>
+              <p className="text-xs font-bold text-zinc-500">Day {group.round}</p>
               <ul className="mt-1 space-y-1.5">
                 {group.rows.map(row => (
                   <li
@@ -303,10 +303,10 @@ const VoteReasonList: React.FC<{ replay: ReplayRecord; humanSeat: number }> = ({
                     data-round={row.round}
                     data-voter={row.voterId}
                     data-target={row.targetId ?? 'abstain'}
-                    className="min-w-0 rounded border border-zinc-800 bg-black/35 p-2"
+                    className="min-w-0 border border-zinc-800 bg-black/35 p-2"
                   >
-                    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px]">
-                      <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-400">Round {row.round}</span>
+                    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+                      <span className="bg-zinc-800 px-1.5 py-0.5 text-zinc-400">Round {row.round}</span>
                       <span className="font-bold text-zinc-200">Seat {row.voterId}</span>
                       <span aria-hidden="true" className="text-zinc-500">→</span>
                       <span className="font-bold text-zinc-200">
@@ -348,7 +348,7 @@ const WolfChatList: React.FC<{ replay: ReplayRecord }> = ({ replay }) => {
       <div className="mt-2 space-y-3">
         {groups.map(group => (
           <div key={group.round} data-testid="replay-wolf-chat-round" data-round={group.round}>
-            <p className="text-[10px] font-bold uppercase tracking-widest text-red-300/80">Night {group.round}</p>
+            <p className="text-xs font-bold text-red-300/80">Night {group.round}</p>
             <ul className="mt-1 space-y-1.5">
               {group.rows.map((row, index) => (
                 <li
@@ -356,9 +356,9 @@ const WolfChatList: React.FC<{ replay: ReplayRecord }> = ({ replay }) => {
                   data-testid="replay-wolf-chat-row"
                   data-round={row.round}
                   data-speaker={row.speakerId}
-                  className="min-w-0 rounded border border-red-900/60 bg-red-950/25 p-2"
+                  className="min-w-0 border border-red-900/60 bg-red-950/25 p-2"
                 >
-                  <p className="text-[10px] font-bold text-red-200/90">Seat {row.speakerId}</p>
+                  <p className="text-xs font-bold text-red-200/90">Seat {row.speakerId}</p>
                   <p className="mt-0.5 text-xs leading-relaxed text-zinc-300 [overflow-wrap:anywhere]">
                     {row.message}
                   </p>
@@ -381,14 +381,14 @@ export const ReplayReviewPanel: React.FC<{ replay: ReplayRecord }> = ({ replay }
   return (
     <div data-testid="replay-review-panel" className="min-w-0 space-y-5 text-left">
       <header className="min-w-0">
-        <p className="text-[10px] uppercase tracking-[0.2em] text-zinc-500">Local match replay</p>
+        <p className="text-xs text-zinc-500">Local match replay</p>
         <p className="mt-1 text-base font-black text-zinc-100">
           {BOARD_LABELS[replay.boardId] ?? replay.boardId}
-          {' · '}
+          {', '}
           {WINNER_LABELS[replay.outcome.winner] ?? replay.outcome.winner}
         </p>
         <p className="mt-0.5 text-xs text-zinc-400">
-          {rounds} round{rounds === 1 ? '' : 's'} · {replay.isGuest ? 'Guest match' : 'Signed-in match'}
+          {replay.isGuest ? 'Guest match' : 'Signed-in match'}, {rounds} round{rounds === 1 ? '' : 's'}
         </p>
       </header>
 
@@ -402,8 +402,8 @@ export const ReplayReviewPanel: React.FC<{ replay: ReplayRecord }> = ({ replay }
           <>
             <SuspicionChart series={series} />
             <SuspicionLegend series={series} />
-            <p className="mt-1 text-[10px] text-zinc-500">
-              {aiSeatCount} AI lines + your highlighted average · vertical scale 0–1
+            <p className="mt-1 text-xs text-zinc-500">
+              {aiSeatCount} AI lines and your highlighted average, on a scale from 0 to 1.
             </p>
           </>
         ) : (
@@ -417,7 +417,7 @@ export const ReplayReviewPanel: React.FC<{ replay: ReplayRecord }> = ({ replay }
       <VoteReasonList replay={replay} humanSeat={series.humanSeat} />
       <WolfChatList replay={replay} />
 
-      <p data-testid="replay-local-note" className="text-[10px] leading-relaxed text-zinc-500">
+      <p data-testid="replay-local-note" className="text-xs leading-relaxed text-zinc-500">
         Replays are stored only in this browser (most recent 5 matches). No network request is made to build this panel.
       </p>
 
@@ -502,7 +502,7 @@ const ReplayReview: React.FC<ReplayReviewProps> = ({
         data-testid="replay-review-open"
         onClick={openReview}
         aria-haspopup="dialog"
-        className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded border border-zinc-600 bg-zinc-900/85 px-4 py-2 text-sm font-bold text-zinc-100 transition-colors hover:bg-zinc-800"
+        className="inline-flex min-h-11 w-full items-center justify-center gap-2 border border-zinc-600 bg-zinc-900/85 px-4 py-2 text-sm font-bold text-zinc-100 transition-colors hover:bg-zinc-800"
       >
         <History className="h-4 w-4" aria-hidden="true" />
         Replay review

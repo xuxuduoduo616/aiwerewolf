@@ -1,155 +1,264 @@
-# AI Werewolf Design System
+# AI Werewolf Design System, v2: 墨 · 月 · 印 (ink, moon, seal)
 
-The one source of truth for how AI Werewolf looks and moves. The visual world is
-an oriental ink-wash (水墨) wuxia village at night, anchored to the painted role
-portraits in `public/assets/roles/*/portrait.webp`. Background reading:
-`docs/ink-wash-art-direction.md` (art direction and scene pipeline) and
-`docs/motion-transition-selection.md` (transition study).
+The one source of truth for how AI Werewolf looks and moves: an ink-wash (水墨)
+wuxia village, painted scenes first, interface second. Values live in
+`src/styles/tokens.css`; atoms in `src/ui/`; `src/styles/styleBudget.test.ts`
+fails the build when code drifts from this file.
 
 **Owner:** only the `frontend-art` agent, or a person, edits this file. Change a
-token here and in code in the same change.
+token here and in `tokens.css` in the same change.
 
-## 1. Principles
-1. **Ink on paper, moonlight on ink.** Depth comes from layered sumi washes,
-   mist and rice-paper grain, not from gradients, glass or glow.
-2. **Liubai (留白).** Negative space around portraits, seat rings, cards and
-   type keeps text legible over painted scenes on desktop and mobile.
-3. **Restraint, one bold move.** Each screen gets one memorable element (a brush
-   wordmark, a moonlit portrait, a cinnabar seal). Everything else stays quiet.
-4. **Color means something.** Cinnabar is danger, wolves and death. Lantern amber
-   is the primary action and warmth. Mist is secondary. Nothing is decorative.
-5. **Two moods, one world.** Village Night (default) and Village Day (Xuan paper)
-   share structure and tokens; only the variables change.
+**Decisions (user-approved 2026-12-18, Phase 1 proposal §2):** D1 = A, the font
+replacement below (the user explicitly approved dropping Eagle Lake,
+Fondamento, Kurale and Cinzel). D2 = A: the cinnabar seal is the single primary
+action per view, paper is square, lantern amber is focus and selection light.
+D3 = A: English UI, Chinese seal glyphs as visual accents.
 
-## 2. Color tokens
-Use the CSS variables, never loose hex values. Tailwind colors are themed
-through `--tw-*` variables (`tailwind.config.js`), so Village Day only resets
-variables in `src/styles/village-day.css`.
+## 1. Three materials, nothing else
+1. **Scene (墨景).** The painting with its shader mist, water, lanterns and moon.
+   Always the protagonist; at most one panel covers it at a time.
+2. **Paper (纸).** Everything readable sits on paper: moonlit ink paper at night,
+   Xuan paper by day. Paper is square and opaque enough to read; never glass.
+3. **Seal (印).** The only emphasis. One cinnabar seal per view (the primary
+   action). Roles and places are marked with CJK seal glyphs, not icons.
 
-### Village Night (default; `index.css`)
-| Role | Token | Value |
+## 2. Space
+- 4px base, nine steps: `--space-1..9` = 4 / 8 / 12 / 16 / 24 / 32 / 48 / 64 / 96
+  (0.25 to 6 rem). No spacing value off this ladder.
+- Semantic rhythm: inside a control 8 to 12; between related controls 12; group
+  to group 24; section to section 48. Page margin: desktop 48 (64 at ≥ 1280),
+  tablet 32, phone 20 plus safe-area insets.
+- Desktop match: round table beside a docked panel; grid only when cards would
+  touch. The role badge sits in the header, never on the board; the phase title,
+  timer and Pause stay pinned while the panel scrolls. Phones dock the badge.
+- Desktop grid: 12 columns, 24 gutters. Columns 1 to 5 are the liubai (留白)
+  columns, the misty left side of the paintings: HUD text lives there, the
+  painting owns 6 to 12.
+- Line-heights sit on 4px (16/24, 14/20, 18/28, 22/28). `--hit-min` (40px) is
+  the smallest touch target.
+
+## 3. Radii: paper is square
+Three values only: `--radius-none` 0 (paper, panels, scroll mounts, plaques),
+`--radius-cut` 2px (buttons, inputs, tags, square seals), `--radius-round` 50%
+(round seals, avatars). No 6/8/12/16px cards, no pills.
+
+## 4. Type
+| Token | Family | Use |
 |---|---|---|
-| Sumi base | `--ink-950` / `--ink-900` | `9 9 11` / `24 24 27` (art reference `#080a0e` to `#1b1f27`) |
-| Ink steps | `--ink-800` `--ink-500` `--ink-300` `--ink-200` `--ink-100` | zinc steps, RGB triplets |
-| Text | `--page-text` | `#eae8e1` (moon ivory) |
-| Muted text | `--page-muted` | `#b9b3a9` |
-| Primary accent | `--page-accent` | `#d4a662` (lantern amber) |
-| Danger / wolf | `--wolf-red-900` `--wolf-red-600` `--wolf-red-400` | cinnabar family; art reference `#9b3733` / `#d47270` |
-| Error text | `--page-error` | `#f0a49b` |
-| Surfaces | `--page-card` / `--page-well` / `--page-option` | `rgba(11,13,18,.74)` / `rgba(8,10,14,.82)` / `#12141a` |
-| Lines | `--page-line` / `--page-control-line` | `rgba(228,220,208,.14)` / `rgba(228,220,208,.36)` |
-| Borders | `--border-subtle` / `--border-strong` | `rgba(113,113,122,.35)` / `rgba(244,244,245,.72)` |
-| Mist (scene) | art reference | `#6f7782` to `#c8cdd2` |
+| `--font-display` | Cormorant Garamond 500/600, then Noto Serif SC, Songti SC | titles at 22px and up only |
+| `--font-ui` | Source Serif 4 (optical sizes, 400/600), then Noto Serif SC, Songti SC | body, controls, labels, Chinese running text |
+| `--font-glyph` | Ma Shan Zheng, then STKaiti, Kaiti SC | one or two CJK characters: seals, place marks |
+| `--font-ink-brush` | Eagle Lake, then Fondamento, Georgia | live-site heading face: intro “Enter the Village”, village homepage text, “Night falls. Close your eyes.” |
 
-### Village Day (`src/styles/village-day.css`)
-| Role | Token | Value |
-|---|---|---|
-| Paper | `--day-page` / `--day-panel` / `--day-card` | `#e9e0cf` / `#f1e8d7` / `rgb(247 240 227 / .88)` |
-| Ink text | `--day-ink` / `--day-muted` | `#2b2520` / `#4c4338` |
-| Accents | `--day-red` `--day-gold` `--day-jade` `--day-blue` `--day-purple` | `#7d2521` `#5f3d06` `#215a44` `#28506f` `#62397f` |
-| Lines | `--day-line` | `#a8977d` |
-| Button | `--day-button` on `--day-on-button` | `#2f2821` on `#f8f1e4` |
-In day mode `--page-accent` becomes `#7d2521` (cinnabar seal) and the `--ink-*`
-steps invert to paper tones.
+Loaded once in `index.html` from Google Fonts with `display=swap`. Don't add
+families beyond this table. Legacy roles:
+`--font-ink-ui` → ui,
+Tailwind `font-cinzel` → display, `font-sans` → ui. Canvas can't read CSS
+variables, so canvases name the families directly: the intro wordmark and the
+share card (`src/services/shareCardImage.ts`, which waits for
+`document.fonts.load` before drawing) use Cormorant Garamond for titles and
+Source Serif 4 for text, and `INK_PALETTES` in `src/intro/introInkEngine.ts`
+mirror `--moon` and `--text-strong`; change them with the tokens.
 
-### Rules
-- Accent budget: at most one amber primary action and one cinnabar signal in
-  view at a time.
-- Text over painted scenes sits on a scrim or well (`--page-card`,
-  `--page-well`) and meets 4.5:1.
-- Faction colors (jade, blue, purple in day mode) only encode roles or factions.
-
-## 3. Typography
-| Role | Token | Family | Use |
+Seven steps, all rem so the text-size setting scales them:
+| Step | Size / line-height | Family, weight | Class |
 |---|---|---|---|
-| Brush display | `--font-ink-brush` | Eagle Lake, Fondamento | wordmark, hero titles, match titles; with the `#ink-brush-edge` feibai SVG filter |
-| Literary | `--font-ink-literary` | Fondamento, Kurale | section headings, CTAs, role names |
-| UI / body | `--font-ink-ui` | Kurale, then PingFang SC / Noto Sans SC | body copy, controls, chat, logs |
-| Chinese calligraphic | inline stack | STKaiti, Kaiti SC, Songti SC | rare Chinese display accents only |
-| Mono | `ui-monospace` | system mono | debug and IDs only, never decoration |
+| meta | 12 / 16 | ui 400 | `.t-meta` |
+| ui | 14 / 20 | ui 400 (600 in controls) | `.t-ui` |
+| body | 16 / 24 | ui 400 | `.t-body` |
+| lead | 18 / 28 | ui 400 | `.t-lead` |
+| h3 | 22 / 28 | display 600 | `.t-h3` |
+| h2 | clamp(28, 1.2rem + 1.6vw, 36) / 1.2 | display 600 | `.t-h2` |
+| h1 | clamp(40, 1.6rem + 3vw, 64) / 1.05 | display 500 | `.t-h1` |
 
-Fonts load once in `index.html` (Google Fonts: Eagle Lake, Fondamento, Kurale;
-Cinzel is a legacy fallback). Don't add families.
+Tokens: `--fs-<step>`, `--lh-<step>`. Legacy pages (economy, dialogs, match
+intro, role reveal) now use these steps too. Titles track `--tracking-title` (+0.02em),
+everything else 0. Sentence case. No caps eyebrows. Paragraphs use
+`text-wrap: pretty`. Text size setting: `html[data-text-size='large']` 112.5%,
+`'largest'` 125%. The village H1 is also capped at 9vh, so large text on a
+short screen never pushes the liubai column under the HUD; the column scrolls
+before it overlaps anything.
 
-Observed scale; reuse it instead of inventing sizes:
-- Display: `clamp(36px, 7.4vw, 120px)` (intro wordmark)
-- Title: `clamp(30px, 4.3vw, 62px)`
-- Section: `clamp(25px, 3.2vw, 34px)`
-- Body: 15 to 16 px, line-height 1.6 (serif body needs the extra leading)
-- UI and labels: 13 to 14 px; meta: 12 px minimum
-- Line length under 75 characters for prose. Sentence case. Don't put every
-  label in caps.
+## 5. Colour
+Night is the default on `:root`; day overrides under
+`:root[data-village-time='day']`. Ratios are measured on the surface named.
 
-## 4. Layout rhythm
-- Spacing on a 4 px base: 4, 8, 12, 16, 24, 32, 48, 64. Section gaps of 32 px and
-  more; related controls 8 to 12 px.
-- Radii by hierarchy: 6 px controls and chips, 8 px cards and panels (the house
-  default), 12 px large dialogs, 999 px pills and avatars. Don't round everything
-  the same.
-- Elevation: `--shadow-panel` and `--shadow-hover` only; ink shadows are deep and
-  soft, never a uniform grey drop shadow.
-- `--blur-panel` (12 px) is for a few hero overlays, not every panel; on mobile
-  prefer an opaque well.
-- Composition: the scene is the background, content floats in liubai. Seat rings
-  and portraits get clear space; lists and logs align left.
-- Mobile first: check 375 px, safe-area insets, and touch targets of at least
-  40 px (`src/styles/mobile-shell.css`, `game-responsive.css`).
+| Token | Village Night | Village Day |
+|---|---|---|
+| `--surface-page` | `#0b0d11` | `#ece3d0` |
+| `--surface-paper` | `#13161c` at 88% over the scene | `#f4ecdc` |
+| `--surface-raised` | `#1d2129` | `#fbf6ea` |
+| `--text-strong` | `#ece8df` (14.8:1 on paper) | `#2b2520` (11.9:1 on page) |
+| `--text-muted` | `#b9b3a9` (8.7:1; 6.2:1 over a white scene) | `#574c3f` (6.6:1 on page) |
+| `--line-soft` / `--line-strong` | moon ivory at 14% / 36% | ink at 22% / 60% |
+| `--action` (seal fill) | `#b8433a` | `#9e2f27` |
+| `--action-text` | `#f6efe2` (4.7:1 on action) | `#fbf6ea` (6.7:1) |
+| `--action-press` | `#9c362e` | `#82241e` |
+| `--focus` (lantern) | `#d4a662` (8.7:1 on page) | `#8a5a12` (4.6:1 on page) |
+| `--danger` (text, lines) | `#d47270` (5.6:1 on paper) | `#8c2a23` |
+| `--danger-fill` (fills only) | `#b8433a` | `#9e2f27` |
+| `--moon` | `#e8e0cb` | `#fbf6ea` |
+| `--scrim` / `--halo` | ink at 50% / amber lamplight | ink at 24% / ink pool |
 
-## 5. Motion
-Ink diffuses, mist drifts, lanterns breathe. Motion is slow-in, soft-out, and
-rare.
+Scroll-mount tokens: `--mount-silk` (天头/地头), `--mount-trim` (隔水, 惊燕),
+`--mount-line` (round the painting), `--mount-edge`, `--mount-rod`. Night is
+deep silk with a moon-ivory line; day is Xuan paper with a tea-brown line.
 
+**Night scope.** Match-night phases (with their veil and banner) and the role
+reveal (`.role-showcase-dialog`) keep the night tokens in Village Day: a scoped block
+in `tokens.css` repeats them. Text over a night painting never takes day ink.
+
+Semantics:
+- **Cinnabar = the one primary action in view** (the seal). Never decoration.
+- **Lantern amber = light falling on what you touch**: hover, focus, selected.
+- **Danger and wolves = cinnabar plus a glyph or shape** (狼, a claw), never
+  colour alone. Danger text uses `--danger`; `#b8433a` fails as text at night.
+- Legacy tokens (`--page-*`, `--ink-*`, `--day-*`, `--tw-*`, `--shadow-*`,
+  `--motion-*`) keep working, unchanged, until their screens are rebuilt. New
+  code uses only the tokens above.
+
+## 6. The value ladder (墨分五色) and contours
+- Five values: 焦 scorched (foreground line, body text) → 浓 thick (interactive
+  things) → 重 heavy (middle ground) → 淡 light (far hills) → 清 clear (mist,
+  paper).
+- Anything interactive sits at least two steps darker (day) or brighter (night)
+  than the painting behind it. Near is dark and sharp; far is pale and soft.
+- Contours are drawn as 白描 lines, not shadows or glow: a 1px `--line-strong`
+  edge on paper, `--focus` when lit. Day: ink pool plus paper plaque plus 1px
+  scorched-ink line. Night: lamplight plus ink-paper plaque plus 1px moon line.
+- Don't bleach a painting to make text readable: put paper under the text in
+  the liubai columns and leave the painting as painted.
+- The lobby still and its inked day copy are scaled 1/0.988 about the centre
+  to match the WebGL overscan (the shader samples `(uv - 0.5) * 0.988 + 0.5`),
+  so DOM anchors and the painting stay registered.
+
+## 7. Motion: quick, short, damped
 | Token | Value | Use |
 |---|---|---|
-| `--motion-fast` | 180 ms | hover, press, small state changes |
-| `--motion-base` | 320 ms | panels, dialogs, tab changes |
-| `--motion-cinematic` | 1080 ms | phase changes, intro and match reveals |
-| `--ease-out-soft` | `cubic-bezier(0.22, 1, 0.36, 1)` | default ease (exists in CSS) |
-| `--ease-out-expo` | `cubic-bezier(0.16, 1, 0.3, 1)` | reveals |
-| `--ease-in-out-soft` | `cubic-bezier(0.65, 0, 0.35, 1)` | curtains and crossfades |
-The three duration tokens and the last two easings come from the transition
-study; define them in `index.css` the first time a change uses them.
+| `--dur-instant` | 120ms | press, toggle |
+| `--dur-quick` | 180ms | hover, seal stamp, brush underline, in-place crossfade |
+| `--dur-panel` | 280ms | drawer, panel, dialog |
+| `--dur-cover` / `--dur-reveal` | 450 / 550ms | scene curtain cover / reveal |
+| `--dur-breath` | 4s | ambient lantern breath (never on an active path; stopped, not shortened, under reduced motion) |
+| `--ease-ink` | `cubic-bezier(.22,1,.36,1)` | everything that enters |
+| `--ease-brush` | `cubic-bezier(.65,0,.35,1)` | curtains |
 
-- **Curtain transitions** (one state machine for full-screen changes): cover
-  0.45 s, commit while fully covered, hold until a real readiness signal (at
-  most 1.2 s, never a fixed timeout), reveal 0.55 s. Light transitions: cover
-  0.12 s, reveal 0.18 s.
-- Ambient life (shader clouds, particles, foliage sway) pauses when the tab is
-  hidden.
-- Animate `transform` and `opacity` only.
-- `prefers-reduced-motion: reduce`: switch instantly or fade in 120 ms, no WebGL
-  context, static 3K WebP backdrops.
-- Never more than 3 flashes per second (WCAG 2.3.1).
+Three transition grammars, nothing else:
+1. **Change scene → ink curtain** (cover, commit while covered, reveal; one
+   state machine, hold for a real readiness signal of at most 1.2s).
+2. **Open a panel → the scene stays still**; paper slides in `--panel-shift`
+   (12px) and fades within `--dur-panel`. Interactive on the first frame.
+3. **Change in place → 180ms crossfade.**
 
-## 6. Banned AI-slop anti-patterns
-Reject a change that adds any of these, unless the user asked for it in words.
-- [ ] Purple, indigo or violet gradients, gradient text, mesh-gradient washes.
-- [ ] Inter, Roboto, Arial or bare `system-ui` as visible type, or any new font.
-- [ ] Loose hex or RGB in components; stock Tailwind hues outside the themed set
-      (`indigo-*`, `violet-*`, `slate-*`, `blue-500`).
-- [ ] The SaaS card kit: grids of identical rounded cards, one radius on
-      everything, grey `rgba(0,0,0,.1)` shadows, cards nested in cards.
-- [ ] Glassmorphism by default: `backdrop-filter` on every panel.
-- [ ] Template chrome: spaced-out caps eyebrow labels above every heading,
-      `A · B · C` meta strings, `01 / 02 / 03` markers that encode nothing, emoji
-      as icons, a lucide icon on every row.
-- [ ] One word of a headline picked out in another color or italics.
-- [ ] Fade-and-slide-up on every section, hover lift on every card, bouncy or
-      overshoot easing in new work (two legacy overshoot curves remain; don't
-      copy them), animating width, height, top or left.
-- [ ] Neon glows, outer text glow, acid green or cyan on black; cyber, glitch
-      or holographic looks outside a moment the user approved.
-- [ ] Flat `#000`, flat grey or flat white backgrounds instead of sumi charcoal
-      or Xuan paper with grain.
-- [ ] Muted text on a painted scene without a scrim; contrast under 4.5:1.
-- [ ] Generic copy: "Get started", "Submit", "Oops!", apologetic or vague errors.
-      Name the action ("Join the village", "Cast vote") and say how to recover.
-- [ ] Shipping without checking Village Day, reduced motion and 375 px.
+- Nothing on an active path takes longer than 600ms (the match intro is the
+  exception and is skippable). No overshoot, no bounce.
+- Press: `translateY(1px)` plus a darker fill in `--dur-instant`. Seal stamp:
+  scale 1.08 → 1 with opacity in `--dur-quick`.
+- Animate `transform` and `opacity` only. Ambient life (mist, lantern breath
+  `--dur-breath`, parallax ≤ 12px) pauses when the tab is hidden or motion is
+  reduced.
+- Reduced motion: `prefers-reduced-motion: reduce` and
+  `html[data-motion='reduced']` set every duration to 1ms and the panel shift
+  to 0; `html[data-motion='full']` overrides the system setting (the player's
+  choice wins). No WebGL under reduced motion. Script that times motion reads
+  `isMotionReduced()` / `useReducedMotion()` from `src/settings/displaySettings.ts`,
+  never the bare media query. Legacy stylesheets scope their reduced rules to
+  `html:not([data-motion='full'])` inside the media query plus a
+  `html[data-motion='reduced']` copy; one `!important` kill switch in
+  `index.css` covers the legacy shell, dialogs and game room.
 
-## 7. Self-critique before handing off visual work
-1. Would this screen look the same in any other product? If yes, it's a default:
-   change it.
-2. Is there exactly one bold element, with everything else quieter?
-3. Are all colors, fonts, radii and durations tokens from this file?
-4. Night, day, reduced motion and 375 px all checked?
-5. Has every item in section 6 been checked?
+## 8. Layers
+`--z-scene` 0 · `--z-scene-fg` 10 · `--z-hud` 20 · `--z-panel` 30 ·
+`--z-dialog` 40 · `--z-toast` 50 · `--z-curtain` 60. No other z-index in new code.
+Places (Folk, Lodging, Terrace) portal to `body` at `--z-panel`, so the HUD
+never sits above an open place; the ink curtain portals to `body` at
+`--z-curtain` above them. Children inside a layer may step up with
+`calc(var(--z-…) + n)`. A panel that overlaps the HUD lays its paper over the
+page colour (`linear-gradient(var(--surface-paper), var(--surface-paper)),
+var(--surface-page)`) so nothing ghosts through the 88% night paper.
+
+## 9. Atoms (`src/ui/`, import from `src/ui`)
+- `Button`: `variant` seal (cinnabar fill, one per view) / ink (1px line) /
+  text (brush underline on hover and focus); `size` md / lg; optional `sub`
+  line, kept out of the accessible name. Forwards native props and ref.
+- Match actions (`.action-button`): the phase's own action is the seal; beside
+  another seal a danger action steps back to a cinnabar line; Pass, Skip, Send
+  and the mic are ink. Each action carries one glyph (杀 卜 救 毒 射 票), role
+  marks use 狼 卜 巫 猎 痴 民, and a dead seat sinks under an ink wash, no skull.
+- Ink marks (`Seal` with `.ink-mark`): harm is a cinnabar line and glyph on
+  paper, never a filled seal. 杀 the pack's target, 亡 stamped on a seat that just
+  fell, 逐 the exiled row. 票 heads the vote tally; 药 is a potion kept.
+- Phase banner: centred on the round table; with no table, on the header band
+  between the names and the role badge (on a phone it covers the names).
+  Never over the panel, a seat or the timer, and it never takes a click.
+- `IconButton`: 40×40, required `label`; tooltip only on fine-pointer hover.
+- `Seal`: `glyph`, `label` (or decorative), `shape` square / round, `tone` ink /
+  cinnabar / paper, `size` xs 16 / sm 24 / md 32 / lg 48 (xs only for inline
+  role tags on dense surfaces such as seat chips).
+- `Panel`: paper surface, `as`, `tone` paper / raised.
+- `Plaque`: a place label on the painting; seal, name, sub line; hover and focus
+  light it (`--halo`, `--focus` edge, brush underline in `--dur-quick`).
+- `ScrollMount`: hanging-scroll mount for the 3:4 role portraits. The painting
+  is shown whole: no crop, no mask, moon intact. Size with `--scroll-width`.
+  Sheet mode holds a written 3:4 sheet (rules, a letter) in the same mount
+  instead of a painting.
+- `Tabs` (roving tabindex, ←/→/Home/End), `Segmented` (radio group, arrows),
+  `Drawer` (right edge, focus trap, Esc closes, focus returns to the trigger).
+- Every interactive element, atom or legacy: focus ring 2px `--focus`, offset 3px.
+
+- Back control: a text button "← Menu" or "← Village" (the `text` Button),
+  top left of the sheet; Esc does the same. Icon-only back arrows are legacy.
+
+## 10. Copy: plain verbs, wuxia nouns
+Primary buttons say what they do in plain English and keep their names:
+"Play as Guest", "Start Game". The jianghu voice goes into place names, sub
+lines and results ("Star Terrace", "The night is over. You wake in your
+lodging."). Name the action and how to recover; never "Submit" or "Oops".
+
+## 11. Accessibility floor
+Text 4.5:1 on its real background (a scrim over a painting counts), non-text
+3:1; layouts hold at 375px; touch targets ≥ 40px; visible keyboard focus
+everywhere; reduced motion respected; meaning never by colour alone; rem sizing
+so the text-size setting works.
+
+## 12. Banned
+Reject a change that adds any of these unless the user asked for it in words.
+- Purple, indigo or violet gradients; gradient text; mesh washes.
+- Inter, Roboto, Arial or bare `system-ui` as visible type; any new font.
+- Raw hex or rgb values outside `tokens.css`; stock Tailwind hues outside the
+  themed set; Tailwind arbitrary colours (`text-[#…]`).
+- The SaaS card kit: grids of identical cards, 8 to 16px rounded cards, one
+  radius on everything, grey drop shadows, cards in cards.
+- Glass: `backdrop-filter` on panels.
+- Floating orbs or bubbles that belong to nothing in the painting.
+- Lucide (or any stock) icons as role or place identity; use seal glyphs.
+- Template chrome: spaced-out caps eyebrows, `A · B · C` meta strings, numbered
+  markers that encode nothing, emoji as icons.
+- Unavailable features ("coming soon", locked, preview) in primary navigation.
+- One word of a headline in another colour or italics.
+- Fade-and-slide-up on every section, hover lift on every card, bounce or
+  overshoot easing, animating width, height, top or left.
+- Neon or outer glow, cyber or holographic looks.
+- Flat `#000`, grey or white backgrounds instead of sumi or Xuan paper.
+- Bleaching a painting to fake contrast; cropping or masking a portrait.
+- Shipping without checking Village Day, reduced motion and 375px.
+
+## 13. Enforcement
+`src/styles/styleBudget.test.ts` runs with `vitest`. It measures `index.css`,
+every `src/**/*.css` and non-test `src/**/*.tsx` (not `tokens.css`): hex and
+rgb/hsl literals (every occurrence, not distinct colours), distinct literal
+border-radius, font-size and z-index values, `backdrop-filter`, `!important`,
+inline styles that set more than custom properties, Tailwind arbitrary colours.
+Token expressions (`var(--…)`) and 0 are free, so adopting tokens only lowers
+the numbers. Each metric must stay at or below its baseline; lower the baseline
+when you reduce a number, never raise it. Files in `src/ui/`
+or under any `/village/` path must hold zero of the colour, `!important` and
+glass metrics, set inline styles only for custom properties
+(`style={{ '--name': value }}`), and take radius and font-size from tokens.
+
+## 14. Before handing off visual work
+1. Would this look the same in another product? Then it is a default: change it.
+2. One seal, one bold element; everything else quieter?
+3. Every colour, size, radius, duration and layer a token from this file?
+4. Night, day, reduced motion, 375px and keyboard checked?
+5. Section 12 checked, and the style budget green?

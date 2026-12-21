@@ -28,7 +28,8 @@ describe('ink-wash scene registry and routing', () => {
 
   it('routes every shell surface to a tailored scene rather than repeating one background', () => {
     expect(resolveShellSceneId(null, 'home', 'home')).toBe('lobby');
-    expect(resolveShellSceneId(null, 'home', 'mode-choice')).toBe('match-setup');
+    expect(resolveShellSceneId(null, 'home', 'folk')).toBe('lobby');
+    expect(resolveShellSceneId(null, 'home', 'lodging')).toBe('profile');
     expect(resolveShellSceneId(null, 'home', 'match-setup')).toBe('match-setup');
     expect(resolveShellSceneId(null, 'home', 'online-qualifier')).toBe('match-setup');
     expect(resolveShellSceneId(null, 'home', 'daily-check-in')).toBe('shop');

@@ -83,7 +83,7 @@ const humanSeatOf = (replay: StoredReplay): number => (
 /**
  * `buildFinalSuspicionRanking` only uses the latest snapshot round, so the card
  * shows stats only when the human seat was scored in that round. A human who
- * died before the last vote legitimately gets "final suspicion unavailable"
+ * died before the last vote legitimately gets "Final suspicion unavailable"
  * even though earlier rounds scored them.
  */
 const hasFinalRoundHumanSuspicion = (replay: StoredReplay): boolean => {
@@ -379,7 +379,7 @@ test.describe('post-game share card', () => {
       await expect(page.getByTestId('share-card-stat-most-suspicious')).toBeVisible();
       await expect(page.getByTestId('share-card-suspicion-unavailable')).toHaveCount(0);
     } else {
-      await expect(page.getByTestId('share-card-suspicion-unavailable')).toHaveText('final suspicion unavailable');
+      await expect(page.getByTestId('share-card-suspicion-unavailable')).toHaveText('Final suspicion unavailable');
       await expect(page.getByTestId('share-card-stat-average')).toHaveCount(0);
     }
     const quoteCount = await page.getByTestId('share-card-quote').count();

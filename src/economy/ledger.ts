@@ -693,20 +693,20 @@ export const describeEconomyEvent = (event: GuestEconomyEvent): string => {
   switch (event.type) {
     case 'CHECK_IN':
       return event.milestoneDays.length > 0
-        ? `Daily check-in · streak day ${event.streak} · milestone ${event.milestoneDays.join(', ')}`
-        : `Daily check-in · streak day ${event.streak}`;
+        ? `Daily check-in, streak day ${event.streak}, milestone ${event.milestoneDays.join(', ')}`
+        : `Daily check-in, streak day ${event.streak}`;
     case 'TUTORIAL_SKIPPED':
       return 'New-player guide skipped';
     case 'TUTORIAL_FINISHED':
       return 'New-player guide finished';
     case 'GAME_REWARD':
       return event.delta.coins > 0
-        ? `Completed local match · ${event.won ? 'victory' : 'match complete'}`
-        : 'Completed local match · daily reward cap reached';
+        ? event.won ? 'Won a local match' : 'Completed a local match'
+        : 'Completed a local match, daily reward cap reached';
     case 'SKIN_UNLOCKED':
-      return `Skin unlocked · ${SKIN_CATALOG_BY_ID.get(event.skinId)?.name ?? event.skinId}`;
+      return `Skin unlocked: ${SKIN_CATALOG_BY_ID.get(event.skinId)?.name ?? event.skinId}`;
     case 'SKIN_EQUIPPED':
-      return `Skin equipped · ${SKIN_CATALOG_BY_ID.get(event.skinId)?.name ?? event.skinId}`;
+      return `Skin equipped: ${SKIN_CATALOG_BY_ID.get(event.skinId)?.name ?? event.skinId}`;
     case 'SKIN_UNEQUIPPED':
       return 'Default outfit restored';
   }

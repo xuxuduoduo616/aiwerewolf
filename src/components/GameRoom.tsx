@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { Clock3, Hourglass } from 'lucide-react';
 import InkWorldBackdrop from '../scene/InkWorldBackdrop';
 
 interface GameRoomProps {
@@ -98,5 +99,34 @@ export const GamePlayerSeat: React.FC<GamePlayerSeatProps> = ({ children, deskto
     {children}
   </div>
 );
+
+/** The last ten seconds of any match countdown get the low-time cue. */
+export const LOW_TIME_SECONDS = 10;
+
+export const isLowTime = (seconds: number | null, paused: boolean): boolean =>
+  seconds !== null && !paused && seconds >= 0 && seconds <= LOW_TIME_SECONDS;
+
+interface MatchTimerProps {
+  seconds: number;
+  paused: boolean;
+}
+
+/**
+ * A countdown pill. In the last ten seconds it turns --danger and changes shape
+ * and weight (hourglass, square corners, heavier line and figure), so the cue
+ * never rests on colour alone. The figure pulses at most once per second: it is
+ * keyed on the second, so each tick replays one short pulse; reduced motion
+ * turns the pulse off.
+ */
+export const MatchTimer: React.FC<MatchTimerProps> = ({ seconds, paused }) => {
+  const low = isLowTime(seconds, paused);
+  const Icon = low ? Hourglass : Clock3;
+  return (
+    <div className={low ? 'timer-pill timer-pill--low' : 'timer-pill'} data-low-time={low || undefined}>
+      <Icon className="timer-pill__icon" aria-hidden="true" />
+      <span key={low ? seconds : 'steady'} className="timer-pill__value">{seconds}s</span>
+    </div>
+  );
+};
 
 export default GameRoom;

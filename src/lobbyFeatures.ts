@@ -5,8 +5,9 @@ import { isGuestPrincipalId } from './identity/publicIdentity';
 
 export const LOBBY_SUBVIEWS = [
   'home',
-  'mode-choice',
   'match-setup',
+  'folk',
+  'lodging',
   'activity',
   'faction-support',
   'battle-pass',

@@ -74,7 +74,7 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ replay, exportPn
   return (
     <section
       data-testid="share-card-panel"
-      className="mt-2 min-w-0 rounded border border-zinc-700 bg-zinc-950/70 p-3 text-left"
+      className="mt-2 min-w-0 border border-zinc-700 bg-zinc-950/70 p-3 text-left"
     >
       <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-100">
         <Share2 className="h-4 w-4 text-zinc-300" aria-hidden="true" />
@@ -88,15 +88,15 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ replay, exportPn
       <div
         data-testid="share-card-preview"
         data-file-name={model.fileName}
-        className="mt-3 min-w-0 rounded border border-zinc-800 bg-gradient-to-br from-zinc-950 to-red-950/25 p-3"
+        className="mt-3 min-w-0 border border-zinc-800 bg-zinc-950/70 p-3"
       >
-        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-zinc-500">
+        <p className="text-xs font-bold text-zinc-500">
           {model.title}
         </p>
         <p data-testid="share-card-seat" className="mt-1 text-base font-black text-zinc-100">
           {model.seatLine}
         </p>
-        <p data-testid="share-card-meta" className="mt-0.5 text-[11px] text-zinc-400">
+        <p data-testid="share-card-meta" className="mt-0.5 text-xs text-zinc-400">
           {model.metaLine}
         </p>
 
@@ -106,27 +106,27 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ replay, exportPn
               <div
                 key={stat.key}
                 data-testid={`share-card-stat-${stat.key}`}
-                className="min-w-0 rounded border border-zinc-800 bg-black/35 px-2 py-1.5"
+                className="min-w-0 border border-zinc-800 bg-black/35 px-2 py-1.5"
               >
-                <dt className="text-[10px] uppercase tracking-wide text-zinc-500">{stat.label}</dt>
+                <dt className="text-xs text-zinc-500">{stat.label}</dt>
                 <dd className="mt-0.5 text-sm font-bold text-zinc-100 [overflow-wrap:anywhere]">
                   {stat.value}
                 </dd>
-                <p className="mt-0.5 text-[10px] leading-snug text-zinc-500">{stat.detail}</p>
+                <p className="mt-0.5 text-xs leading-snug text-zinc-500">{stat.detail}</p>
               </div>
             ))}
           </dl>
         ) : (
           <p
             data-testid="share-card-suspicion-unavailable"
-            className="mt-3 rounded border border-red-900/60 bg-red-950/25 px-2 py-1.5 text-xs text-red-200"
+            className="mt-3 border border-red-900/60 bg-red-950/25 px-2 py-1.5 text-xs text-red-200"
           >
             {model.suspicionUnavailableText}
           </p>
         )}
 
         <div className="mt-3 min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-zinc-500">
+          <p className="text-xs font-bold text-zinc-500">
             {model.quotesTitle}
           </p>
           {model.quotes.length === 0 ? (
@@ -142,9 +142,9 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ replay, exportPn
                   data-kind={quote.kind}
                   data-round={quote.round}
                   data-speaker={quote.speakerId}
-                  className="min-w-0 rounded border border-zinc-800 bg-black/30 px-2 py-1.5"
+                  className="min-w-0 border border-zinc-800 bg-black/30 px-2 py-1.5"
                 >
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-zinc-500">
+                  <p className="text-xs font-bold text-zinc-500">
                     {quote.label}
                   </p>
                   <p className="mt-0.5 text-xs leading-relaxed text-zinc-300 [overflow-wrap:anywhere]">
@@ -163,7 +163,7 @@ export const ShareCardPanel: React.FC<ShareCardPanelProps> = ({ replay, exportPn
         onClick={handleExport}
         disabled={working || unavailable}
         aria-disabled={working || unavailable}
-        className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded border border-zinc-600 bg-zinc-900/85 px-4 py-2 text-sm font-bold text-zinc-100 transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60"
+        className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 border border-zinc-600 bg-zinc-900/85 px-4 py-2 text-sm font-bold text-zinc-100 transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60"
       >
         <Download className="h-4 w-4" aria-hidden="true" />
         {working ? 'Preparing PNG…' : 'Export PNG'}

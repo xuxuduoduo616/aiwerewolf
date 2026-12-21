@@ -1,5 +1,14 @@
+import {
+  DEFAULT_LODGING_SECTION,
+  isLodgingSection,
+  type LodgingSection,
+} from '../components/village/lodgingSections';
+
+/** Hash routes for the village shell: economy pages plus the village places. */
 export type EconomyRoute =
   | { page: 'lobby' }
+  | { page: 'folk' }
+  | { page: 'lodging'; section: LodgingSection }
   | { page: 'skin-store'; season: 'all' | 'tidal'; section: 'skins' | 'coin-packs' }
   | { page: 'online-qualifier' }
   | { page: 'daily-check-in' }
@@ -17,7 +26,14 @@ export const parseEconomyRoute = (hash: string): EconomyRoute => {
   const path = `/${pathPart.replace(/^\/+|\/+$/g, '')}`;
   const query = new URLSearchParams(queryPart);
 
+  if (path === '/lodging' || path.startsWith('/lodging/')) {
+    const section = path.slice('/lodging/'.length);
+    return { page: 'lodging', section: isLodgingSection(section) ? section : DEFAULT_LODGING_SECTION };
+  }
+
   switch (path) {
+    case '/folk':
+      return { page: 'folk' };
     case '/shop/skins':
       return {
         page: 'skin-store',
@@ -43,6 +59,10 @@ export const economyRouteHash = (route: EconomyRoute): string => {
   switch (route.page) {
     case 'lobby':
       return '#/lobby';
+    case 'folk':
+      return '#/folk';
+    case 'lodging':
+      return `#/lodging/${route.section}`;
     case 'skin-store':
       if (route.section === 'coin-packs') return '#/shop/coin-packs';
       return route.season === 'tidal' ? '#/shop/skins?season=tidal' : '#/shop/skins';

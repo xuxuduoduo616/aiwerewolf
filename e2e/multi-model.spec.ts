@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { enterGuestLobby, advanceToHumanSpeech, advanceToVoting, skipMatchIntro } from './helpers/game';
+import { chooseTerraceRadio, enterGuestLobby, advanceToHumanSpeech, advanceToVoting, openStarTerrace, skipMatchIntro, terraceStartButton } from './helpers/game';
 import path from 'node:path';
 
 // Explicit HTTP mock provenance: these are browser routing/accessibility tests,
@@ -33,35 +33,35 @@ const prepare = async (page: Page, available = true, discoveryGate?: Promise<voi
     await route.fulfill({ json: { text: JSON.stringify(content), model_used: body.model, fallback_used: false, cost_estimate: 0 } });
   });
   await enterGuestLobby(page);
-  await page.getByRole('button', { name: 'Start Game', exact: true }).click();
-  await page.getByRole('button', { name: /Single-Player/ }).click();
-  if (await page.locator('.onboarding-panel').isVisible()) await page.locator('.onboarding-panel').getByRole('button', { name: 'Skip', exact: true }).click();
+  await openStarTerrace(page);
+  // Dialogue models live behind the terrace's "More options" disclosure.
+  await page.locator('.terrace-more__summary').filter({ hasText: 'More options' }).click();
+  await expect(page.getByRole('button', { name: 'View participating AI models' })).toBeVisible();
   return posts;
 };
 
 const assertBadgesFit = async (page: Page) => {
   await expect(page.locator('.game-player-seat').first().locator('[data-model-badge]')).toHaveCount(0);
+  // Since the game-room restyle the label is one line and may end in an
+  // ellipsis; the full model name stays in its accessible name and tooltip,
+  // and the badge must stay inside its own seat card.
   const badges = await page.locator('[data-model-badge]').evaluateAll(nodes => nodes.map(node => {
     const badge = node as HTMLElement;
-    const style = getComputedStyle(badge);
-    const range = document.createRange();
-    range.selectNodeContents(badge);
-    const text = range.getBoundingClientRect();
+    const seat = badge.closest('.game-player-seat')!.getBoundingClientRect();
     const bounds = badge.getBoundingClientRect();
     return {
       name: badge.textContent?.trim(),
       title: badge.title,
       label: badge.getAttribute('aria-label'),
-      fits: text.left >= bounds.left - 1 && text.right <= bounds.right + 1
-        && text.top >= bounds.top - 1 && text.bottom <= bounds.bottom + 1,
-      noEllipsis: style.textOverflow !== 'ellipsis' && style.whiteSpace === 'normal',
+      inSeat: bounds.left >= seat.left - 1 && bounds.right <= seat.right + 1
+        && bounds.top >= seat.top - 1 && bounds.bottom <= seat.bottom + 1,
     };
   }));
-  for (const { name, title, label, fits, noEllipsis } of badges) {
+  for (const { name, title, label, inSeat } of badges) {
     expect(name).not.toMatch(/Assigned|Local dialogue/);
     expect(title).toBe(name);
     expect(label).toBe(name);
-    expect(fits && noEllipsis).toBe(true);
+    expect(inSeat, `model badge "${name}" stays inside its seat`).toBe(true);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 };
@@ -96,11 +96,9 @@ for (const width of [1440, 390]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await expect(page.getByRole('radio', { name: /^Multi-AI Models/ })).toBeChecked();
     await page.screenshot({ path: path.join(evidence, `mock-model-setup-${width}.png`), fullPage: true });
-    await page.getByRole('button', { name: 'Start Game', exact: true }).click();
+    await terraceStartButton(page).click();
     await expect(page.locator('.game-room')).toBeVisible();
     await skipMatchIntro(page);
-    await expect(page.locator('.onboarding-panel')).toBeVisible();
-    await page.locator('.onboarding-panel').getByRole('button', { name: 'Skip', exact: true }).click();
     await expect(page.locator('[data-model-badge]')).toHaveCount(8);
     for (let seat = 2; seat <= 9; seat++) {
       await expect(page.locator('.game-player-seat').nth(seat - 1).locator('[data-model-badge]')).toHaveAttribute('aria-label', labels[(seat - 2) % 3]);
@@ -144,12 +142,10 @@ for (const width of [1440, 390]) {
 test('twelve-player setup keeps the complete stable pool across all eleven seats', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepare(page);
-  await page.getByRole('radio', { name: /12-Player Standard/ }).check();
-  await page.getByRole('button', { name: 'Start Game', exact: true }).click();
+  await chooseTerraceRadio(page.getByRole('radio', { name: /12-Player Standard/ }));
+  await terraceStartButton(page).click();
   await expect(page.locator('.game-room')).toBeVisible();
   await skipMatchIntro(page);
-  await expect(page.locator('.onboarding-panel')).toBeVisible();
-  await page.locator('.onboarding-panel').getByRole('button', { name: 'Skip', exact: true }).click();
   await expect(page.locator('[data-model-badge]')).toHaveCount(11);
   for (let seat = 2; seat <= 12; seat++) await expect(page.locator('.game-player-seat').nth(seat - 1).locator('[data-model-badge]')).toHaveAttribute('aria-label', labels[(seat - 2) % 3]);
   await assertBadgesFit(page);
@@ -167,20 +163,20 @@ test('late discovery preserves an explicitly selected safe model and expand/coll
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   await prepare(page, true, gate);
-  const singleEntry = page.locator('.start-single-models-summary');
+  const singleEntry = page.locator('.terrace-single__summary');
   await expect(singleEntry).toBeVisible();
   await singleEntry.click();
   const safe = page.getByRole('radio', { name: /^Gemini 2\.5 Flash/ });
-  await safe.check();
+  await chooseTerraceRadio(safe);
   // A real change event requires selecting another choice before returning.
-  await page.getByRole('radio', { name: /^Multi-AI Models/ }).check();
-  await safe.check();
+  await chooseTerraceRadio(page.getByRole('radio', { name: /^Multi-AI Models/ }));
+  await chooseTerraceRadio(safe);
   release();
   await expect(page.getByText('Single-Model Options', { exact: true })).toBeVisible();
   await expect(safe).toBeChecked();
   // Collapse and verify selection summary remains visible, then expand again.
   await singleEntry.click();
-  await expect(page.locator('.start-single-models')).toHaveClass(/is-selected/);
+  await expect(page.locator('.terrace-single')).toHaveAttribute('data-selected', 'true');
   await expect(singleEntry).toContainText('Selected: Gemini 2.5 Flash');
   await singleEntry.click();
   await expect(safe).toBeChecked();

@@ -16,7 +16,6 @@
   --day-red: #7d2521;
   --day-jade: #215a44;
   --day-blue: #28506f;
-  --day-purple: #62397f;
 
   /* Surfaces */
   --day-page: #e9e0cf;
@@ -37,11 +36,6 @@
   --shade: 84 64 38;
   --shade-k: .42;
 
-  /* Headings drop the moonlit glow. */
-  --day-text-shadow: none;
-  --day-title-ink: linear-gradient(180deg, #3d342b 0%, #241f1a 62%, #4a3d30 100%);
-  --day-title-filter: url(#ink-brush-edge);
-
   /* Utility pages */
   --page-text: #2b2520;
   --page-muted: #4c4338;
@@ -55,17 +49,12 @@
 
   /* Shared token scales from index.css, mirrored onto paper */
   --ink-950: 246, 239, 226;
-  --ink-900: 236, 226, 208;
-  --ink-800: 217, 204, 181;
-  --ink-500: 128, 112, 91;
   --ink-300: 77, 68, 58;
-  --ink-200: 52, 45, 37;
   --ink-100: 36, 31, 26;
   --ink-bright: rgb(36, 31, 26);
   --border-subtle: rgba(92, 78, 60, .42);
   --border-strong: rgba(92, 78, 60, .72);
   --shadow-panel: inset 0 1px 0 rgba(255, 252, 244, .6), 0 20px 48px rgba(84, 64, 38, .24);
-  --shadow-hover: 0 12px 32px rgba(84, 64, 38, .28), inset 0 1px 0 rgba(255, 252, 244, .6);
 
   /* Tailwind shades (tailwind.config.js) */
   --tw-black: 246 239 226;
@@ -105,18 +94,12 @@
 /* Declared on body, because their night values sit on :root in stylesheets that
    load later. */
 :root[data-village-time='day'] body {
-  --night-background: #e9e0cf;
   --night-text: #2b2520;
   --night-muted: #4c4338;
-  --night-red: #7d2521;
-  --night-line: rgba(60, 48, 34, .24);
   --wol-gold: #5f3d06;
   --wol-coin: #5f3d06;
-  --wol-coupon: #28506f;
   --wol-crystal: #62397f;
   --wol-jade-bright: #215a44;
-  --wol-amber: #5f3d06;
-  --wol-surface: rgba(247, 240, 227, .94);
   --wol-surface-light: rgba(239, 230, 213, .92);
   --wol-card: rgba(247, 240, 227, .9);
 }
@@ -145,7 +128,6 @@
   --day-red: initial;
   --day-jade: initial;
   --day-blue: initial;
-  --day-purple: initial;
   --day-page: initial;
   --day-panel: initial;
   --day-card: initial;
@@ -153,7 +135,6 @@
   --day-button: initial;
   --day-on-button: initial;
   --day-line: initial;
-  --day-text-shadow: initial;
   --veil: initial;
   --veil-text-min: initial;
   --veil-line: initial;
@@ -211,17 +192,28 @@
 :root[data-village-time='day'] .ink-world[data-ink-scene='game-day'] .ink-world-scrim {
   background: radial-gradient(ellipse at 50% 50%, rgb(244 236 221 / .6) 0%, rgb(244 236 221 / .36) 68%, rgb(228 213 186 / .46) 100%);
 }
+/* Paper only behind the liubai column (DESIGN.md §6: never bleach the painting).
+   The right side, where the village is, stays exactly as painted. */
 :root[data-village-time='day'] .ink-world:is([data-ink-scene='sign-in'], [data-ink-scene='lobby']) .ink-world-scrim {
-  background:
-    linear-gradient(90deg, rgb(244 236 221 / .84) 0%, rgb(244 236 221 / .7) 40%, rgb(244 236 221 / .14) 66%, rgb(244 236 221 / .06) 100%),
-    linear-gradient(180deg, rgb(244 236 221 / .4) 0%, transparent 18%, transparent 74%, rgb(244 236 221 / .62) 100%);
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--surface-paper) 84%, transparent) 0%,
+    color-mix(in srgb, var(--surface-paper) 70%, transparent) 30%,
+    color-mix(in srgb, var(--surface-paper) 24%, transparent) 44%,
+    transparent 56%);
 }
-@media (max-width: 768px) {
-  :root[data-village-time='day'] .ink-world:is([data-ink-scene='sign-in'], [data-ink-scene='lobby']) .ink-world-scrim {
-    background: linear-gradient(180deg, rgb(244 236 221 / .6) 0%, rgb(244 236 221 / .74) 46%, rgb(244 236 221 / .84) 100%);
+@media (max-width: 767px) {
+  /* Phones: the village sits above a paper sheet, so only the HUD row needs a wash.
+     Sign-in (lane L2) keeps its full-height wash until its own screen is rebuilt. */
+  :root[data-village-time='day'] .ink-world[data-ink-scene='lobby'] .ink-world-scrim {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface-paper) 64%, transparent) 0%, transparent 22%);
+  }
+  :root[data-village-time='day'] .ink-world[data-ink-scene='sign-in'] .ink-world-scrim {
+    background: linear-gradient(180deg,
+      color-mix(in srgb, var(--surface-paper) 60%, transparent) 0%,
+      color-mix(in srgb, var(--surface-paper) 74%, transparent) 46%,
+      color-mix(in srgb, var(--surface-paper) 84%, transparent) 100%);
   }
 }
-:root[data-village-time='day'] .screen-curtain { background: var(--day-page); }
 
 /* ─── Shell ──────────────────────────────────────────────────────────────── */
 /* Seal-red is the one strong colour on paper; gold text is too pale for fills. */
@@ -231,41 +223,6 @@
   color: #fff6f2;
 }
 :root[data-village-time='day'] .wol-btn--primary:hover { background: #a33a35; }
-:root[data-village-time='day'] .night-brand { color: #2b2520; }
-:root[data-village-time='day'] .wol-shell--refined .night-top-bar,
-:root[data-village-time='day'] .wol-shell--refined .wol-bottom-nav { background: rgb(245 238 224 / .86); }
-:root[data-village-time='day'] .wol-nav-tab--active { font-weight: 700; }
-:root[data-village-time='day'] .night-bgm-btn--toggle,
-:root[data-village-time='day'] .night-bgm-player[data-bgm-playing='false'] .night-bgm-btn--toggle {
-  background: linear-gradient(135deg, #98312e, #742121);
-  border-color: #742321;
-  box-shadow: 0 3px 8px rgb(84 64 38 / .25);
-}
-:root[data-village-time='day'] :is(.night-start, .guest-play-button) { box-shadow: 0 10px 24px rgb(84 64 38 / .28), inset 0 1px 0 rgb(255 232 224 / .22); }
-:root[data-village-time='day'] .login-page .auth-input { border-color: #8c7c66; background: rgb(252 247 238 / .92); }
-:root[data-village-time='day'] .login-page .auth-tabs button[aria-pressed='true'] { background: #fbf6ec; box-shadow: 0 1px 4px rgb(84 64 38 / .22); }
-
-/* Floating notice: opaque, because it covers text. */
-:root[data-village-time='day'] .economy-global-feedback { background: #eef0dd; }
-
-/* ─── Economy ────────────────────────────────────────────────────────────── */
-:root[data-village-time='day'] .ink-panel {
-  border-color: rgb(36 31 26 / .2);
-  background:
-    radial-gradient(circle at 84% 16%, rgb(201 164 75 / .2), transparent 26%),
-    linear-gradient(135deg, #faf4e8, #eaddc3);
-  box-shadow: inset 0 0 38px rgb(160 130 84 / .14), 0 12px 28px rgb(84 64 38 / .14);
-}
-:root[data-village-time='day'] .ink-panel::after { filter: invert(1); opacity: .06; }
-:root[data-village-time='day'] .wol-shell--refined :is(.start-board-grid label.is-selected, .start-difficulty-grid label.is-selected, .start-model-top-grid > label.is-selected, .start-single-models.is-selected > .start-single-models-summary, .start-model-grid label.is-selected) {
-  background: #f3dcd2;
-  border-color: #8f2f2b;
-}
-
-/* ─── First-run guide ────────────────────────────────────────────────────── */
-:root[data-village-time='day'] .onboarding-panel { background: #f7f0e3; }
-:root[data-village-time='day'] .onboarding-highlight { border-color: #c9953a; box-shadow: 0 0 0 9999px rgb(58 46 32 / .6), 0 0 28px rgb(240 210 138 / .7); }
-:root[data-village-time='day'] .onboarding-spotlight--unhighlighted { background: rgb(58 46 32 / .6); }
 
 /* ─── Game room, day phases ──────────────────────────────────────────────── */
 :root[data-village-time='day'] .game-room[data-time='day'] { background: transparent; }
@@ -277,13 +234,6 @@
 :root[data-village-time='day'] :is(.game-room[data-time='day'], .wol-shell, .accessible-dialog) ::placeholder { color: #675b4c; opacity: 1; }
 :root[data-village-time='day'] .hover\:text-white:hover { color: var(--day-ink, #fff); }
 
-/* Fallen seats fade like a drying wash. The night rule darkens them, which
-   would leave grey blocks on paper. */
-:root[data-village-time='day'] .game-room[data-time='day'] .game-player-seat > button.brightness-\[0\.65\] {
-  opacity: .88;
-  filter: grayscale(.6);
-  background-color: rgb(233 223 204 / .72);
-}
 /* Replay chart: the seat colours are picked for black, and seat 1 is white. */
 :root[data-village-time='day'] .accessible-dialog [data-human-seat='false'] :is(polyline, circle, [style*='background-color']) { filter: brightness(.66) saturate(1.25); }
 :root[data-village-time='day'] .accessible-dialog [data-human-seat='true'] :is(polyline, circle, [style*='background-color']) { filter: brightness(.14); }
@@ -311,4 +261,3 @@ html[data-brightness-adjusted] .role-showcase-dialog { filter: brightness(var(--
   mix-blend-mode: darken;
 }
 
-:root[data-village-time='day'] .skin-store a { color: var(--page-accent); }

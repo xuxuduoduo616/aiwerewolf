@@ -1,9 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import LobbyBgmPlayer from './LobbyBgmPlayer';
-import RefinedLobby from './RefinedLobby';
-import { ONBOARDING_STEPS } from './OnboardingSpotlight';
+import LobbyBgmPlayer, { BgmTransport } from './LobbyBgmPlayer';
 import {
   LOBBY_BGM_TRACKS,
   nextTrackIndex,
@@ -14,7 +12,7 @@ import { GAME_BGM_SOURCES, resolveMatchBgmMovement } from '../hooks/useGameBgm';
 import { GamePhase } from '../types';
 import * as speechAudio from '../services/speechAudio';
 
-describe('LobbyBgmPlayer, draggable capsule & adaptive match soundtrack', () => {
+describe('LobbyBgmPlayer, HUD music popover & adaptive match soundtrack', () => {
   it('registers Red Dust Inn, Blue and White Porcelain, and Chrysanthemum Terrace and wraps playlist indices cleanly', () => {
     expect(LOBBY_BGM_TRACKS).toEqual([
       {
@@ -54,7 +52,7 @@ describe('LobbyBgmPlayer, draggable capsule & adaptive match soundtrack', () => 
     expect(normalizeTrackIndex(-1, 3)).toBe(2);
   });
 
-  it('renders exact "BGM" label (without "Jianghu"), draggable grip, and transport controls', () => {
+  it('renders one Music HUD button whose popover names the track and holds the transport', () => {
     const controller = {
       track: LOBBY_BGM_TRACKS[0],
       trackIndex: 0,
@@ -65,43 +63,52 @@ describe('LobbyBgmPlayer, draggable capsule & adaptive match soundtrack', () => 
       next: vi.fn(),
       prev: vi.fn(),
     };
-    const playingHtml = renderToStaticMarkup(<LobbyBgmPlayer bgm={controller} />);
-    expect(playingHtml).toContain('data-tour-target="bgm-player"');
-    expect(playingHtml).toContain('data-bgm-draggable="true"');
-    expect(playingHtml).toContain('data-bgm-playing="true"');
-    expect(playingHtml).toContain('<span class="night-bgm-eyebrow">BGM</span>');
-    expect(playingHtml).not.toContain('Jianghu BGM');
-    expect(playingHtml).toContain('Red Dust Inn');
-    expect(playingHtml).toContain('aria-label="Previous track"');
-    expect(playingHtml).toContain('aria-label="Pause background music"');
-    expect(playingHtml).toContain('aria-pressed="true"');
-    expect(playingHtml).toContain('aria-label="Next track"');
-    expect(playingHtml).not.toMatch(/[\p{Script=Han}]/u);
+    const closedHtml = renderToStaticMarkup(<LobbyBgmPlayer bgm={controller} />);
+    expect(closedHtml).toContain('data-tour-target="bgm-player"');
+    expect(closedHtml).toContain('data-bgm-playing="true"');
+    const trigger = (html: string) => html.match(/<button[^>]*aria-label="Music"[^>]*>/)?.[0] ?? '';
+    expect(trigger(closedHtml)).toContain('aria-expanded="false"');
+    const panel = (html: string) => html.match(/<div[^>]*vhud-music__panel[^>]*>/)?.[0] ?? '';
+    expect(panel(closedHtml)).toContain('hidden=""');
+    expect(closedHtml).not.toMatch(/[\p{Script=Han}]/u);
 
-    const pausedHtml = renderToStaticMarkup(<LobbyBgmPlayer bgm={{ ...controller, isPlaying: false }} />);
+    const openHtml = renderToStaticMarkup(<LobbyBgmPlayer bgm={controller} defaultOpen />);
+    expect(trigger(openHtml)).toContain('aria-expanded="true"');
+    expect(panel(openHtml)).not.toContain('hidden');
+    expect(openHtml).toContain('Red Dust Inn');
+    expect(openHtml).toContain('aria-label="Previous track"');
+    expect(openHtml).toContain('aria-label="Pause background music"');
+    expect(openHtml).toContain('aria-pressed="true"');
+    expect(openHtml).toContain('aria-label="Next track"');
+
+    const pausedHtml = renderToStaticMarkup(<LobbyBgmPlayer bgm={{ ...controller, isPlaying: false }} defaultOpen />);
     expect(pausedHtml).toContain('data-bgm-playing="false"');
     expect(pausedHtml).toContain('aria-label="Play background music"');
     expect(pausedHtml).toContain('aria-pressed="false"');
   });
 
-  it('stacks guest sign-in CTA inside identity block and points Step 2 tour to bgm-player', () => {
-    const noop = () => undefined;
-    const html = renderToStaticMarkup(
-      <RefinedLobby
-        onStartGame={noop}
-        onOpenTutorial={noop}
-        identityName="Guest 9b44d2d5"
-        identityHandle="guest:9b44d2d5"
-        isGuest
-        onSignIn={noop}
-      />,
-    );
-    expect(html).toContain('class="night-lobby-header"');
-    expect(html).toContain('class="night-text-button night-signin-cta"');
-    expect(html).toContain('data-tour-target="bgm-player"');
+  it('wires previous, play-pause and next to the controller and keeps the tour target', () => {
+    const controller = {
+      track: LOBBY_BGM_TRACKS[1],
+      trackIndex: 1,
+      trackCount: 3,
+      enabled: true,
+      isPlaying: false,
+      toggle: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+    };
+    const tree = BgmTransport({ bgm: controller, titleId: 'now' }) as React.ReactElement<{ children: React.ReactNode }>;
+    const buttons = React.Children.toArray(tree.props.children)
+      .flatMap(child => (React.isValidElement<{ children?: React.ReactNode }>(child) ? React.Children.toArray(child.props.children) : []))
+      .filter((child): child is React.ReactElement<{ label: string; onClick: () => void }> =>
+        React.isValidElement(child) && typeof (child.props as { label?: unknown }).label === 'string');
+    expect(buttons.map(button => button.props.label)).toEqual(['Previous track', 'Play background music', 'Next track']);
+    buttons.forEach(button => button.props.onClick());
+    expect(controller.prev).toHaveBeenCalledOnce();
+    expect(controller.toggle).toHaveBeenCalledOnce();
+    expect(controller.next).toHaveBeenCalledOnce();
 
-    expect(ONBOARDING_STEPS[1].selector).toBe('[data-tour-target="bgm-player"]');
-    expect(ONBOARDING_STEPS[1].title).toBe('Background Music');
   });
 
   it('maps game phases to distinct Night, Day, Exile Vote, and Epilogue Jianghu movements', () => {

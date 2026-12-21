@@ -44,7 +44,7 @@ describe('human seat skin presentation', () => {
       isWolfTeammate={index === 3} customBadge={index === 0 ? <span>Known Good</span> : undefined}
     />)}</>);
     expect(html.match(/wuxia-avatar-img/g)).toHaveLength(count);
-    for (const state of ['speaking-ring', 'Finished speaking', 'Werewolf teammate', 'Known Good', 'No Vote', 'OUT', 'border-zinc-100 bg-zinc-800']) expect(html).toContain(state);
+    for (const state of ['speaking-ring', 'Finished speaking', 'Werewolf teammate', 'Known Good', 'No Vote', 'OUT', 'is-selected']) expect(html).toContain(state);
   });
   it('keeps all status overlays when the equipped human is speaking or dead', () => {
     expect(markup({ equippedSkin: SKIN_CATALOG[6], isSpeaking: true })).toContain('speaking-ring');

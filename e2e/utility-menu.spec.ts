@@ -9,7 +9,7 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
 const TICKET_PATH = '**/.netlify/functions/support-ticket';
 
 const open = async (page: Page, name: string) => {
-  await page.getByRole('button', { name: 'Open utility menu' }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('navigation', { name: 'Utility menu destinations' }).getByRole('button', { name }).click();
 };
 
@@ -51,9 +51,9 @@ test('display settings apply at once, work independently, and persist', async ({
   const root = page.locator('html');
   // Night is the default. The top-right switch and Settings control the same thing.
   await expect(root).toHaveAttribute('data-village-time', 'night');
-  await page.getByRole('button', { name: 'Switch to Village Day' }).click();
+  await page.getByRole('button', { name: 'Switch to day', exact: true }).click();
   await expect(root).toHaveAttribute('data-village-time', 'day');
-  await page.getByRole('button', { name: 'Switch to Village Night' }).click();
+  await page.getByRole('button', { name: 'Switch to night', exact: true }).click();
   await open(page, 'Settings');
   await expect(root).toHaveAttribute('data-village-time', 'night');
 
@@ -71,12 +71,14 @@ test('display settings apply at once, work independently, and persist', async ({
   await expect(page.locator('.display-brightness')).toBeAttached();
 });
 
-test('a guest gets sign-in paths from Mail and User Center', async ({ page }) => {
+test('a guest sees Mail locked behind sign-in and User Center leads to sign-in', async ({ page }) => {
   await enterGuestLobby(page);
-  await open(page, 'Mail');
-  await expect(page.getByRole('heading', { name: 'Mail needs an account' })).toBeVisible();
-  await page.getByRole('button', { name: 'Return to utility menu' }).click();
-  await page.getByRole('button', { name: 'User Center' }).click();
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  const rows = page.getByRole('navigation', { name: 'Utility menu destinations' });
+  const mail = rows.getByRole('button', { name: 'Mail' });
+  await expect(mail).toBeDisabled();
+  await expect(mail).toHaveAccessibleDescription('Sign in to receive letters');
+  await rows.getByRole('button', { name: 'User Center' }).click();
   await expect(page.getByRole('button', { name: 'Play as Guest' })).toBeVisible();
 });
 
@@ -173,6 +175,9 @@ test('User Center opens Profile and Help knows the account email', async ({ page
   await expect(page.getByLabel(/Contact email/)).toHaveValue(USER.email);
   await page.getByRole('button', { name: 'Return to utility menu' }).click();
   await page.getByRole('button', { name: 'User Center' }).click();
+  // User Center lands in Your Lodging → Wardrobe, not in a utility page.
+  await expect(page.getByRole('heading', { name: 'Your Lodging', level: 1 })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Wardrobe' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.wol-profile-view')).toBeVisible();
-  await expect(page.locator('.utility-page')).toHaveCount(0);
+  await expect(page.locator('.vm-page')).toHaveCount(0);
 });

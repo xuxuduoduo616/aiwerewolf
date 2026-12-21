@@ -1,0 +1,201 @@
+/* ─── Ink Village design tokens (DESIGN.md v2, 墨 · 月 · 印) ─────────────────
+   The only file allowed to hold raw colour, size and timing values. Everything
+   else reads these variables. Loaded first, from src/index.tsx, so every later
+   stylesheet can use them. Village Night lives on :root; Village Day overrides
+   only the colours under :root[data-village-time='day'].
+   Legacy tokens (--page-*, --ink-*, --day-*, --tw-*, --shadow-*) stay where
+   they are (index.css, village-day.css) until their screens are rebuilt. */
+
+:root {
+  /* Space: 4px base, nine steps. No value off this ladder. */
+  --space-1: 0.25rem;  /*  4 */
+  --space-2: 0.5rem;   /*  8 */
+  --space-3: 0.75rem;  /* 12 */
+  --space-4: 1rem;     /* 16 */
+  --space-5: 1.5rem;   /* 24 */
+  --space-6: 2rem;     /* 32 */
+  --space-7: 3rem;     /* 48 */
+  --space-8: 4rem;     /* 64 */
+  --space-9: 6rem;     /* 96 */
+  /* Smallest touch target (WCAG 2.5.8 plus our 40px floor). */
+  --hit-min: 2.5rem;
+
+  /* Radii: paper is square. Three values only. */
+  --radius-none: 0;
+  --radius-cut: 2px;
+  --radius-round: 50%;
+
+  /* Line weights and the focus ring */
+  --hairline: 1px;
+  --stroke: 2px;
+  --focus-offset: 3px;
+
+  /* Families. Display is for 22px and up; glyph is for one or two CJK
+     characters (seals, place marks), never running text. */
+  --font-display: 'Cormorant Garamond', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  --font-ui: 'Source Serif 4', 'Noto Serif SC', 'Songti SC', Georgia, serif;
+  --font-glyph: 'Ma Shan Zheng', 'STKaiti', 'Kaiti SC', serif;
+  /* Live-site heading face for “Night falls. Close your eyes.” */
+  --font-ink-brush: 'Eagle Lake', 'Fondamento', Georgia, serif;
+
+  /* Type scale: seven steps, size / line-height (line-heights sit on 4px). */
+  --fs-meta: 0.75rem;    --lh-meta: 1rem;
+  --fs-ui: 0.875rem;     --lh-ui: 1.25rem;
+  --fs-body: 1rem;       --lh-body: 1.5rem;
+  --fs-lead: 1.125rem;   --lh-lead: 1.75rem;
+  --fs-h3: 1.375rem;     --lh-h3: 1.75rem;
+  --fs-h2: clamp(1.75rem, 1.2rem + 1.6vw, 2.25rem);  --lh-h2: 1.2;
+  --fs-h1: clamp(2.5rem, 1.6rem + 3vw, 4rem);        --lh-h1: 1.05;
+  --tracking-title: 0.02em;
+
+  /* Motion: quick, short, damped. Two easings, no overshoot. */
+  --dur-instant: 120ms;  /* press, toggle */
+  --dur-quick: 180ms;    /* hover, seal stamp, in-place crossfade */
+  --dur-panel: 280ms;    /* drawer, panel, dialog */
+  --dur-cover: 450ms;    /* scene curtain covers */
+  --dur-reveal: 550ms;   /* scene curtain reveals */
+  --dur-breath: 4s;      /* ambient lantern breath; pauses when motion is reduced */
+  --ease-ink: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-brush: cubic-bezier(0.65, 0, 0.35, 1);
+  --panel-shift: 0.75rem; /* panels slide in 12px over a still scene */
+
+  /* Layers: seven, no others. */
+  --z-scene: 0;
+  --z-scene-fg: 10;
+  --z-hud: 20;
+  --z-panel: 30;
+  --z-dialog: 40;
+  --z-toast: 50;
+  --z-curtain: 60;
+
+  /* ── Village Night (moonlit ink paper) ── */
+  --surface-page: #0b0d11;
+  --surface-paper: rgb(19 22 28 / 0.88);   /* #13161c at 88% over the scene */
+  --surface-raised: #1d2129;
+  --text-strong: #ece8df;                  /* 14.8:1 on paper */
+  --text-muted: #b9b3a9;                   /* 8.7:1 on paper, 6.2:1 worst case over a white scene */
+  --line-soft: rgb(228 220 208 / 0.14);
+  --line-strong: rgb(228 220 208 / 0.36);
+  --action: #b8433a;                       /* the one cinnabar seal per view */
+  --action-text: #f6efe2;                  /* 4.7:1 on --action */
+  --action-press: #9c362e;                 /* 6.2:1 with --action-text */
+  --focus: #d4a662;                        /* lantern light: hover, focus, selected */
+  --danger: #d47270;                       /* text and lines, 5.6:1 on paper; always with a glyph */
+  --danger-fill: #b8433a;                  /* fills only, never text */
+  --moon: #e8e0cb;
+  --scrim: rgb(5 6 8 / 0.5);
+  --halo: rgb(212 166 98 / 0.3);           /* lamplight pool behind a plaque */
+  --halo-bright: rgb(212 166 98 / 0.62);   /* stronger lantern on Village Folk hover */
+
+  /* Hanging-scroll mount (ScrollMount): deep silk, moon-ivory hairline.
+     silk = 天头/地头, trim = 隔水 and 惊燕, line = round the painting. */
+  --mount-silk: #1d2129;
+  --mount-trim: #2a2f38;
+  --mount-line: rgb(232 224 203 / 0.55);
+  --mount-edge: rgb(232 224 203 / 0.2);
+  --mount-rod: #4a4036;
+}
+
+/* ── Village Day (Xuan paper, ink text) ── */
+:root[data-village-time='day'] {
+  --surface-page: #ece3d0;
+  --surface-paper: #f4ecdc;
+  --surface-raised: #fbf6ea;
+  --text-strong: #2b2520;                  /* 11.9:1 on page */
+  --text-muted: #574c3f;                   /* 6.6:1 on page */
+  --line-soft: rgb(43 37 32 / 0.22);
+  --line-strong: rgb(43 37 32 / 0.6);
+  --action: #9e2f27;
+  --action-text: #fbf6ea;                  /* 6.7:1 on --action */
+  --action-press: #82241e;
+  --focus: #8a5a12;                        /* 4.6:1 on page */
+  --danger: #8c2a23;
+  --danger-fill: #9e2f27;
+  --moon: #fbf6ea;
+  --scrim: rgb(43 37 32 / 0.24);
+  --halo: rgb(43 37 32 / 0.16);            /* ink pool instead of lamplight */
+  --halo-bright: rgb(43 37 32 / 0.36);     /* stronger ink pool on Village Folk hover */
+
+  --mount-silk: #f4ecdc;                   /* Xuan paper */
+  --mount-trim: #e4d4b4;
+  --mount-line: rgb(110 78 46 / 0.7);      /* tea brown */
+  --mount-edge: rgb(110 78 46 / 0.35);
+  --mount-rod: #6b5440;
+}
+
+/* ── Night stays night (match night and the role reveal) ──
+   Night phases of a match stay dark in Village Day too, like the legacy game
+   styles do (village-day.css "Night stays night"). The night colours, repeated
+   for that scope only; keep them equal to the Village Night block above. */
+/* The role reveal (.role-showcase-dialog) is a night portrait under a moon in
+   both modes, so it takes the same night scope, plus the night mount line. */
+:root[data-village-time='day'] :is(.game-room[data-time='night'], .game-room[data-time='night'] ~ .game-room-role-dock, .phase-veil[data-time='night'], .phase-veil[data-time='night'] ~ .phase-banner-region, .role-showcase-dialog) {
+  --surface-page: #0b0d11;
+  --surface-paper: rgb(19 22 28 / 0.88);   /* #13161c at 88% over the scene */
+  --surface-raised: #1d2129;
+  --text-strong: #ece8df;                  /* 14.8:1 on paper */
+  --text-muted: #b9b3a9;                   /* 8.7:1 on paper, 6.2:1 worst case over a white scene */
+  --line-soft: rgb(228 220 208 / 0.14);
+  --line-strong: rgb(228 220 208 / 0.36);
+  --action: #b8433a;                       /* the one cinnabar seal per view */
+  --action-text: #f6efe2;                  /* 4.7:1 on --action */
+  --action-press: #9c362e;                 /* 6.2:1 with --action-text */
+  --focus: #d4a662;                        /* lantern light: hover, focus, selected */
+  --danger: #d47270;                       /* text and lines, 5.6:1 on paper; always with a glyph */
+  --danger-fill: #b8433a;                  /* fills only, never text */
+  --moon: #e8e0cb;
+  --scrim: rgb(5 6 8 / 0.5);
+  --halo: rgb(212 166 98 / 0.3);           /* lamplight pool behind a plaque */
+  --halo-bright: rgb(212 166 98 / 0.62);   /* stronger lantern on Village Folk hover */
+
+  --mount-silk: #1d2129;
+  --mount-trim: #2a2f38;
+  --mount-line: rgb(232 224 203 / 0.55);
+  --mount-edge: rgb(232 224 203 / 0.2);
+  --mount-rod: #4a4036;
+}
+
+/* Reduced motion: the system setting applies unless the player chose full
+   motion; the player's "reduced" applies whatever the system says. */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) {
+    --dur-instant: 1ms;
+    --dur-quick: 1ms;
+    --dur-panel: 1ms;
+    --dur-cover: 1ms;
+    --dur-reveal: 1ms;
+    --panel-shift: 0px;
+  }
+}
+
+html[data-motion='reduced'] {
+  --dur-instant: 1ms;
+  --dur-quick: 1ms;
+  --dur-panel: 1ms;
+  --dur-cover: 1ms;
+  --dur-reveal: 1ms;
+  --panel-shift: 0px;
+}
+
+/* Text size setting: everything sized in rem follows. */
+html[data-text-size='large'] { font-size: 112.5%; }
+html[data-text-size='largest'] { font-size: 125%; }
+
+/* ── Type utilities ── */
+.t-meta, .t-ui, .t-body, .t-lead {
+  font-family: var(--font-ui);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.t-meta { font-size: var(--fs-meta); line-height: var(--lh-meta); }
+.t-ui   { font-size: var(--fs-ui);   line-height: var(--lh-ui); }
+.t-body { font-size: var(--fs-body); line-height: var(--lh-body); }
+.t-lead { font-size: var(--fs-lead); line-height: var(--lh-lead); }
+
+.t-h3, .t-h2, .t-h1 {
+  font-family: var(--font-display);
+  letter-spacing: var(--tracking-title);
+}
+.t-h3 { font-size: var(--fs-h3); line-height: var(--lh-h3); font-weight: 600; }
+.t-h2 { font-size: var(--fs-h2); line-height: var(--lh-h2); font-weight: 600; }
+.t-h1 { font-size: var(--fs-h1); line-height: var(--lh-h1); font-weight: 500; }

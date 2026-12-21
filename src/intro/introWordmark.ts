@@ -14,8 +14,8 @@ import {
   type GlyphBox,
 } from './wordmarkMotifs';
 
-export const WORDMARK_FONT = '"Cinzel", "Fondamento", Georgia, serif';
-const WORDMARK = 'AI WEREWOLF';
+/** Canvas fonts can't read CSS variables: keep in step with --font-display. */
+export const WORDMARK_FONT = '"Cormorant Garamond", Georgia, serif';
 const WORDMARK_LINES = ['AI', 'WEREWOLF'];
 const TRACKING_EM = 0.085;
 const LINE_ADVANCE_EM = 1.02;
@@ -89,34 +89,46 @@ export const sampleWordmark = (rect: DOMRect, maxCount: number): SampledWordmark
   const ctx = off.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
 
-  const lines = w / h < 3.2 ? WORDMARK_LINES : [WORDMARK];
+  const lines = WORDMARK_LINES;
+  const lineScale = (line: string) => (line === 'AI' ? 1.22 : 1);
   const lineWidth = (line: string, size: number) => {
     let width = 0;
+    ctx.font = `700 ${size}px ${WORDMARK_FONT}`;
     for (const ch of line) width += ctx.measureText(ch).width;
     return width + TRACKING_EM * size * Math.max(0, line.length - 1);
   };
   ctx.font = `700 100px ${WORDMARK_FONT}`;
-  const widest = Math.max(...lines.map(line => lineWidth(line, 100)));
+  const widest = Math.max(...lines.map(line => lineWidth(line, 100 * lineScale(line))));
   const capAt100 = ctx.measureText('W').actualBoundingBoxAscent || 70;
-  const heightAt100 = capAt100 + (lines.length - 1) * LINE_ADVANCE_EM * 100;
+  const heightAt100 = lines.reduce((sum, line, index) => {
+    const scale = lineScale(line);
+    return sum + capAt100 * scale + (index === 0 ? 0 : LINE_ADVANCE_EM * 100 * scale);
+  }, 0);
   // Leave room under the last line for the crystal ball's stand.
-  const size = Math.max(12, Math.min((w * 0.97 / widest) * 100, (h * 0.86 / heightAt100) * 100));
-  ctx.font = `700 ${size}px ${WORDMARK_FONT}`;
+  const size = Math.max(12, Math.min((w * 0.94 / widest) * 100, (h * 0.78 / heightAt100) * 100));
   const cap = (capAt100 / 100) * size;
-  const block = cap + (lines.length - 1) * LINE_ADVANCE_EM * size;
+  const block = lines.reduce((sum, line, index) => {
+    const scale = lineScale(line);
+    return sum + cap * scale + (index === 0 ? 0 : LINE_ADVANCE_EM * size * scale);
+  }, 0);
 
-  // Lay out every glyph once.
+  // Lay out every glyph once. “AI” sits a little larger above “WEREWOLF”.
   const glyphs: GlyphBox[] = [];
-  let baseline = (h - block) / 2 + cap;
+  let baseline = (h - block) / 2;
   for (const line of lines) {
-    let x = (w - lineWidth(line, size)) / 2;
+    const lineSize = size * lineScale(line);
+    const lineCap = cap * lineScale(line);
+    baseline += lineCap;
+    ctx.font = `700 ${lineSize}px ${WORDMARK_FONT}`;
+    let x = (w - lineWidth(line, lineSize)) / 2;
     for (const ch of line) {
       const advance = ctx.measureText(ch).width;
-      if (ch !== ' ') glyphs.push({ char: ch, x, width: advance, top: baseline - cap, cap, baseline });
-      x += advance + TRACKING_EM * size;
+      if (ch !== ' ') glyphs.push({ char: ch, x, width: advance, top: baseline - lineCap, cap: lineCap, baseline });
+      x += advance + TRACKING_EM * lineSize;
     }
-    baseline += LINE_ADVANCE_EM * size;
+    baseline += LINE_ADVANCE_EM * lineSize - lineCap;
   }
+  ctx.font = `700 ${size}px ${WORDMARK_FONT}`;
   const clawBox = glyphs.find(g => g.char === 'W') ?? null;
   const crystalBox = glyphs.find(g => g.char === 'O') ?? null;
   const marks = clawBox ? clawMarks(clawBox) : [];
@@ -125,14 +137,16 @@ export const sampleWordmark = (rect: DOMRect, maxCount: number): SampledWordmark
   ctx.fillStyle = '#fff';
   ctx.strokeStyle = '#fff';
   ctx.textBaseline = 'alphabetic';
+  const fontFor = (glyph: GlyphBox) => `700 ${size * (glyph.cap / cap)}px ${WORDMARK_FONT}`;
   for (const glyph of glyphs) {
-    if (glyph === crystalBox && ball) { drawCrystal(ctx, ball, cap); continue; }
+    ctx.font = fontFor(glyph);
+    if (glyph === crystalBox && ball) { drawCrystal(ctx, ball, glyph.cap); continue; }
     ctx.fillText(glyph.char, glyph.x, glyph.baseline);
     if (glyph !== clawBox) continue;
     // Rake the claw marks through this letter only.
     ctx.save();
     ctx.beginPath();
-    ctx.rect(glyph.x - 1, glyph.top - cap * 0.4, glyph.width + 2, cap * 1.8);
+    ctx.rect(glyph.x - 1, glyph.top - glyph.cap * 0.4, glyph.width + 2, glyph.cap * 1.8);
     ctx.clip();
     ctx.globalCompositeOperation = 'destination-out';
     for (const mark of marks) { traceOutline(ctx, clawOutline(mark)); ctx.fill(); }
@@ -163,6 +177,7 @@ export const sampleWordmark = (rect: DOMRect, maxCount: number): SampledWordmark
   if (clawBox) {
     ctx.clearRect(0, 0, w, h);
     ctx.globalCompositeOperation = 'source-over';
+    ctx.font = fontFor(clawBox);
     ctx.fillText(clawBox.char, clawBox.x, clawBox.baseline);
     ctx.globalCompositeOperation = 'source-in';
     for (const mark of marks) { traceOutline(ctx, clawOutline(mark, 0.42)); ctx.fill(); }

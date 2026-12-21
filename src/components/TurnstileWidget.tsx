@@ -94,7 +94,9 @@ const TurnstileWidget: React.FC<TurnstileWidgetProps> = ({ siteKey, onVerify, on
     };
   }, [siteKey]);
 
-  return <div ref={containerRef} style={{ minHeight: 65 }} />;
+  // The resting height lives in CSS (.turnstile-slot); the effect above sets
+  // the exact height Cloudflare needs once it knows the widget size.
+  return <div ref={containerRef} className="turnstile-slot" />;
 };
 
 // Extend Window interface for turnstile

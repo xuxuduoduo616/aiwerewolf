@@ -1,3 +1,5 @@
+// Design tokens first, so every stylesheet imported below can read them.
+import './styles/tokens.css';
 import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';

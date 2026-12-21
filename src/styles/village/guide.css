@@ -1,0 +1,98 @@
+/* ─── Guided first night: coach marks ─────────────────────────────────────
+   One line on paper in the phase panel's flow, next to the control it
+   explains. No backdrop, no dimming, no z-index: it sits in the panel and
+   moves with it. The arrow is lantern amber (--focus): it points at what the
+   player is about to touch. Tokens only (zero-tolerance zone). */
+
+.coach-mark {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-3) 0 var(--space-2);
+  padding: var(--space-2) var(--space-1) var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--line-strong);
+  border-inline-start: var(--stroke) solid var(--focus);
+  border-radius: var(--radius-none);
+  background: var(--surface-raised);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  text-align: start;
+  animation: coach-mark-in var(--dur-quick) var(--ease-ink) both;
+}
+
+/* The arrow: a small square turned 45°, half of it outside the paper. */
+.coach-mark::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: var(--space-5);
+  width: var(--space-2);
+  height: var(--space-2);
+  border: var(--hairline) solid var(--focus);
+  background: var(--surface-raised);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+.coach-mark[data-arrow='down']::before {
+  bottom: calc(var(--space-1) * -1 - var(--hairline));
+  border-top-color: transparent;
+  border-left-color: transparent;
+}
+.coach-mark[data-arrow='up']::before {
+  top: calc(var(--space-1) * -1 - var(--hairline));
+  border-bottom-color: transparent;
+  border-right-color: transparent;
+}
+
+.coach-mark__text {
+  flex: 1 1 15rem;
+  margin: 0;
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  text-wrap: pretty;
+}
+
+.coach-mark__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+.coach-mark__off.ui-button {
+  min-height: var(--hit-min);
+  padding-inline: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+}
+.coach-mark__close {
+  color: var(--text-muted);
+}
+
+/* Narrow panels: the buttons wrap under the text, on the right (flex-wrap above). */
+
+/* The note under a guided match's result. */
+.guide-end-note {
+  max-width: 28rem;
+  margin: var(--space-4) auto 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-none);
+  background: var(--surface-raised);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  text-wrap: pretty;
+}
+
+@keyframes coach-mark-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-motion='full']) .coach-mark { animation: none; }
+}
+html[data-motion='reduced'] .coach-mark { animation: none; }

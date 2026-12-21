@@ -13,6 +13,7 @@ import {
   type MatchBgmMovement,
 } from '../services/gameBgmEngine';
 import { isAudiblySpeaking, subscribeSpeechActivity } from '../services/speechAudio';
+import { useAudioSettings } from '../settings/audioSettings';
 
 export { GAME_BGM_SOURCES, resolveMatchBgmMovement, type MatchBgmMovement } from '../services/gameBgmEngine';
 
@@ -51,6 +52,8 @@ export const useGameBgm = ({
   const [speechDucked, setSpeechDucked] = useState<boolean>(() => isAudiblySpeaking());
 
   const movement = resolveMatchBgmMovement(phase);
+  // The Settings music level scales the match soundtrack live, as it does the lobby's.
+  const { musicVolume } = useAudioSettings();
 
   // Sync with shared BGM preference
   useEffect(() => subscribeBgmPrefs(prefs => setBgmEnabled(prefs.enabled)), []);
@@ -106,8 +109,8 @@ export const useGameBgm = ({
   }, []);
 
   useEffect(() => {
-    engineRef.current?.setMix({ volume, speechDucked, overlayActive, isPaused, urgentVote });
-  }, [isPaused, overlayActive, speechDucked, urgentVote, volume]);
+    engineRef.current?.setMix({ volume, musicVolume, speechDucked, overlayActive, isPaused, urgentVote });
+  }, [isPaused, musicVolume, overlayActive, speechDucked, urgentVote, volume]);
 
   useEffect(() => {
     engineRef.current?.setMovement(audible ? movement : null);

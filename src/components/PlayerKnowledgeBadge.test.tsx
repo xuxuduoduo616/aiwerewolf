@@ -35,6 +35,13 @@ describe('role-private seat knowledge', () => {
     expect(badge({ viewer, seerCheck: null })).toBe('');
   });
 
+  it('marks a Seer verdict for styling, and never marks what the Witch sees', () => {
+    const viewer = { role: Role.SEER, isAlive: true };
+    expect(badge({ viewer })).toContain('data-verdict="good"');
+    expect(badge({ viewer, seerCheck: { targetId: 4, isGood: false } })).toContain('data-verdict="wolf"');
+    expect(badge({ playerId: 9 })).not.toContain('data-verdict');
+  });
+
   it('persists all previously checked seats across multiple nights for the human Seer', () => {
     const seerChecks = { 2: false, 3: false, 5: true };
     const latestCheck = { targetId: 5, isGood: true };

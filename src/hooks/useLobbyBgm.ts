@@ -14,10 +14,13 @@ import {
   prevTrackIndex,
   type BgmTrack,
 } from '../services/lobbyBgmTracks';
+import { getAudioSettings, subscribeAudioSettings } from '../settings/audioSettings';
 
 const TARGET_GAIN = 0.42;
 const FADE_IN_SEC = 0.55;
 const FADE_OUT_SEC = 0.22;
+/** The track's mix level scaled by the player's Music volume (Settings). */
+const musicGain = (): number => Math.max(0.0001, TARGET_GAIN * getAudioSettings().musicVolume);
 
 export interface LobbyBgmController {
   readonly track: BgmTrack;
@@ -61,6 +64,12 @@ export const useLobbyBgm = (active: boolean): LobbyBgmController => {
   useEffect(() => subscribeBgmPrefs(prefs => {
     setEnabled(prefs.enabled);
     setTrackIndex(prefs.trackIndex);
+  }), []);
+
+  // Music volume changes apply to the playing track at once.
+  useEffect(() => subscribeAudioSettings(() => {
+    const ctx = getSharedBgmAudioContext();
+    if (ctx && gainRef.current) gainRef.current.gain.setTargetAtTime(musicGain(), ctx.currentTime, 0.05);
   }), []);
 
   const track = LOBBY_BGM_TRACKS[normalizeTrackIndex(trackIndex)] ?? LOBBY_BGM_TRACKS[0];
@@ -156,7 +165,7 @@ export const useLobbyBgm = (active: boolean): LobbyBgmController => {
 
         const now = ctx.currentTime;
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.linearRampToValueAtTime(TARGET_GAIN, now + FADE_IN_SEC);
+        gain.gain.linearRampToValueAtTime(musicGain(), now + FADE_IN_SEC);
 
         source.connect(gain);
         gain.connect(ctx.destination);

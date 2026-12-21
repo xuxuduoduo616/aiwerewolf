@@ -1,30 +1,45 @@
 import type { AIExpressionModel } from './ai/modelCatalog';
 import React, { Suspense, useState } from 'react';
-import { GamePhase } from './types';
+import { GamePhase, type Role } from './types';
 import useAuth from './hooks/useAuth';
 import { useRecords } from './hooks/useRecords';
 import { useGameState } from './hooks/useGameState';
 import { purchaseUnavailable } from './hooks/useWallet';
 import GlobalShell from './components/GlobalShell';
 import type { ShellView } from './components/GlobalShell';
-import LobbyHome from './components/LobbyHome';
+import VillageHome from './components/village/VillageHome';
+import { DEFAULT_LODGING_SECTION, type LodgingSection } from './components/village/lodgingSections';
+import type { ProfileSubTab } from './components/ProfileSubTabs';
 import type { ShopSection } from './components/ShopView';
-import StartGameFlow from './components/StartGameFlow';
-import type { UtilityDestination } from './components/UtilityMenu';
+import StartGameFlow, { type StartOptions } from './components/StartGameFlow';
+import UtilityMenu, { type UtilityDestination } from './components/UtilityMenu';
 import type { UtilityPanelId } from './components/UtilityView';
 import { useMailbox } from './mail/useMailbox';
 import UnavailableNotice from './components/UnavailableNotice';
-import LoginView from './components/LoginView';
-import IntroView from './components/IntroView';
+import EntryScene, { resolveEntryStage } from './components/village/EntryScene';
 import { getSessionStore, markIntroSeen, shouldShowIntro } from './intro/introGate';
 import ScreenFallback, { ScreenCurtain } from './components/ScreenFallback';
+import { villageDisplayName, villageHandle } from './components/village/villageIdentity';
+import { readMotionAllowed } from './components/village/villageCue';
+import { HOW_TO_PLAY, type FolkEntry } from './components/village/folkContent';
+import {
+  GUEST_STAMP_HOLD_MS,
+  guestHoldMs,
+  parseFolkDeepLink,
+  placeOpenerSelector,
+  resolvePlaceOpener,
+  type OpenedPlace,
+  type PlaceOpener,
+} from './components/village/villageNavigation';
 import InkWorldBackdrop from './scene/InkWorldBackdrop';
 import { resolveShellSceneId } from './scene/inkSceneConfig';
 import { useDisplayLanguage } from './i18n';
+import { updateDisplaySettings, useDisplaySettings } from './settings/displaySettings';
 import { mapGameSetupToConfig, type GameSetup, type LobbySubview } from './lobbyFeatures';
 import { useLobbyFeatures } from './hooks/useLobbyFeatures';
 import { useLobbyBgm } from './hooks/useLobbyBgm';
 import { useEconomy, type EconomyViewState } from './hooks/useEconomy';
+import { useGuidedNightEnd } from './hooks/useGuidedNightEnd';
 import { SKIN_CATALOG_BY_ID } from './economy/catalog';
 import { useEquippedAvatarFrame, useEquippedSkinProduct } from './economy/equippedSkin';
 import { navigateEconomyRoute, readEconomyRoute, type EconomyRoute } from './economy/routes';
@@ -50,11 +65,19 @@ const LobbyActivityView = React.lazy(() => import('./components/LobbyActivityVie
 const FactionSupportView = React.lazy(() => import('./components/FactionSupportView'));
 const BattlePassView = React.lazy(() => import('./components/BattlePassView'));
 const WolfVillagePreview = React.lazy(() => import('./components/WolfVillagePreview'));
-const UtilityMenu = React.lazy(() => import('./components/UtilityMenu'));
 const UtilityView = React.lazy(() => import('./components/UtilityView'));
-const OnboardingStageSpotlight = React.lazy(() => import('./components/OnboardingStageSpotlight'));
+const ProfileHistoryPanel = React.lazy(() => import('./components/ProfileHistoryPanel'));
+const VillageFolkView = React.lazy(() => import('./components/village/VillageFolkView'));
+const LodgingView = React.lazy(() => import('./components/village/LodgingView'));
+const LodgingLetters = React.lazy(() => import('./components/village/LodgingLetters'));
 
-/** Keeps StartGameFlow mounted across its two internal steps. */
+/** The lodging's Wardrobe: match history has its own Records section there. */
+const WARDROBE_TABS: readonly ProfileSubTab[] = ['outfits', 'skins'];
+
+/**
+ * One key per screen, so each screen swaps in with its transition. The lodging
+ * section is left out: switching sections must not remount the lodging.
+ */
 export const shellViewKey = (
   utilityView: string | null,
   activeView: string,
@@ -62,7 +85,7 @@ export const shellViewKey = (
 ): string => {
   if (utilityView) return `utility:${utilityView}`;
   if (activeView !== 'home') return activeView;
-  return lobbySubview === 'mode-choice' || lobbySubview === 'match-setup' ? 'home:start' : `home:${lobbySubview}`;
+  return `home:${lobbySubview}`;
 };
 
 export type TurnstileGuestGateEvent =
@@ -102,20 +125,26 @@ const App: React.FC = () => {
   const [isIntroOpen, setIsIntroOpen] = useState(() => shouldShowIntro(getSessionStore()));
   const [activeView, setActiveView] = useState<ShellView>('home');
   const [lobbySubview, setLobbySubview] = useState<LobbySubview>('home');
-  const [utilityView, setUtilityView] = useState<'menu' | UtilityPanelId | null>(null);
+  const [utilityView, setUtilityView] = useState<UtilityPanelId | null>(null);
+  // The menu is a drawer over the current view, so opening it keeps the scene still.
+  const [isUtilityMenuOpen, setIsUtilityMenuOpen] = useState(false);
+  const menuNavigatingRef = React.useRef(false);
+  // Coming back from a sheet, the menu focuses that sheet's row; from the HUD, Settings.
+  const [menuFocusRow, setMenuFocusRow] = useState<UtilityDestination | undefined>(undefined);
   const [startRequestRevision, setStartRequestRevision] = useState(0);
+  // "Guided first night" for the current match: UI state only, never part of GameSetup.
+  const [guidedMatch, setGuidedMatch] = useState(false);
   const [shopSection, setShopSection] = useState<ShopSection>('skins');
   const [skinStoreFilter, setSkinStoreFilter] = useState<SkinStoreFilter>('all');
   const pendingSkinFilterRef = React.useRef<SkinStoreFilter | null>(null);
-  const [isTutorialOpen, setIsTutorialOpen] = useState(false);
-  const [tutorialStage, setTutorialStage] = useState<'lobby' | 'single-player' | 'match-setup'>('lobby');
-  const fullGuideRef = React.useRef(false);
-  const setupGuidePrincipalRef = React.useRef<string | null>(null);
-  const startGuideSeenRef = React.useRef(new Set<string>());
-  const gameControlsSeenRef = React.useRef(new Set<string>());
-  const [isRouteReady, setIsRouteReady] = useState(false);
+  const [folkRole, setFolkRole] = useState<FolkEntry | undefined>(undefined);
+  // Keeps the entry scene up for a beat after "Play as Guest" so the 客 stamp paints.
+  const [guestHold, setGuestHold] = useState(false);
+  // The village control that opened Folk, Lodging or the terrace; focus returns to it.
+  const placeOpenerRef = React.useRef<PlaceOpener | null>(null);
+  const [lodgingSection, setLodgingSection] = useState<LodgingSection>(DEFAULT_LODGING_SECTION);
+  const { time: villageTime } = useDisplaySettings();
   const historyReturnRef = React.useRef<EconomyRoute>({ page: 'lobby' });
-  const autoTutorialAttemptedRef = React.useRef(false);
   const rewardedTerminalIdRef = React.useRef<string | null>(null);
   const leaveRequestLockedRef = React.useRef(false);
   const utilityTriggerRef = React.useRef<HTMLButtonElement>(null);
@@ -129,6 +158,8 @@ const App: React.FC = () => {
       ? `${auth.guestIdentity.id}${auth.guestIdentity.persistent ? '' : ' · This tab only'}`
       : ''
     : auth.profile ? `@${auth.profile.username}` : '';
+  // What the village shows; publicName itself still feeds the match and records.
+  const villageName = villageDisplayName(auth.isGuest, publicName);
   const rec = useRecords(auth.session, guestPrincipalId);
   const economy = useEconomy(auth.session, auth.isGuest, {}, guestPrincipalId);
   const lobbyFeatures = useLobbyFeatures(principalId);
@@ -171,6 +202,15 @@ const App: React.FC = () => {
         setActiveView('home');
         setLobbySubview('home');
         break;
+      case 'folk':
+        setActiveView('home');
+        setLobbySubview('folk');
+        break;
+      case 'lodging':
+        setActiveView('home');
+        setLobbySubview('lodging');
+        setLodgingSection(route.section);
+        break;
       case 'skin-store': {
         setActiveView('shop');
         setShopSection(route.section);
@@ -208,28 +248,18 @@ const App: React.FC = () => {
   React.useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const syncRoute = () => {
+      const folkLink = parseFolkDeepLink(window.location.hash);
+      if (folkLink) {
+        setFolkRole(folkLink.entry);
+        applyEconomyRoute({ page: 'folk' });
+        return;
+      }
       applyEconomyRoute(readEconomyRoute());
-      setIsRouteReady(true);
     };
     syncRoute();
     window.addEventListener('hashchange', syncRoute);
     return () => window.removeEventListener('hashchange', syncRoute);
   }, [applyEconomyRoute]);
-
-  React.useEffect(() => {
-    if (
-      !auth.isGuest
-      || !isRouteReady
-      || autoTutorialAttemptedRef.current
-      || activeView !== 'home'
-      || lobbySubview !== 'home'
-      || economy.mode !== 'guest'
-      || economy.state.tutorialSeen
-    ) return;
-    autoTutorialAttemptedRef.current = true;
-    fullGuideRef.current = true;
-    setIsTutorialOpen(true);
-  }, [activeView, auth.isGuest, economy.mode, economy.state.tutorialSeen, isRouteReady, lobbySubview]);
 
   React.useEffect(() => {
     const request = getTerminalRewardRequest({
@@ -244,39 +274,26 @@ const App: React.FC = () => {
     economy.rewardGame(request.gameId, request.won);
   }, [economy.rewardGame, game.config, game.me?.role, game.phase, game.savedRecordId, game.winner]);
 
+  useGuidedNightEnd({ economy, principalId, guided: guidedMatch, phase: game.phase, winner: game.winner });
+
   const displayedCoins = economy.state.coins;
   const displayedCrystals = economy.state.crystals;
-  const equippedSkinName = resolveEquippedSkinName(economy.state, auth.isGuest);
   const equippedSkinProduct = useEquippedSkinProduct(economy, auth.isGuest ? guestPrincipalId : auth.session?.user.id ?? null);
   const equippedFrame = useEquippedAvatarFrame(economy, auth.isGuest ? guestPrincipalId : auth.session?.user.id ?? null);
 
+  // Only single-player exists, so Start Game opens match setup directly.
   const openStartGame = () => {
+    rememberPlaceOpener('terrace');
     void loadGameScreen();
-    setLobbySubview('mode-choice');
-    if (!principalId) return;
-    const key = `aiwerewolf:first-start-guide:v1:${principalId}`;
-    let seen = startGuideSeenRef.current.has(principalId);
-    try { seen ||= window.localStorage.getItem(key) === 'seen'; } catch { /* This tab still deduplicates. */ }
-    if (seen && !fullGuideRef.current) return;
-    startGuideSeenRef.current.add(principalId);
-    try { window.localStorage.setItem(key, 'seen'); } catch { /* Storage is optional. */ }
-    setupGuidePrincipalRef.current = principalId;
-    setTutorialStage('single-player');
-    setIsTutorialOpen(true);
+    setLobbySubview('match-setup');
   };
 
-  const changeStartSubview = (subview: LobbySubview) => {
-    setLobbySubview(subview);
-    if (subview === 'match-setup' && setupGuidePrincipalRef.current === principalId && principalId) {
-      setupGuidePrincipalRef.current = null;
-      setTutorialStage('match-setup');
-      setIsTutorialOpen(true);
-    }
-  };
-
-  const finishStartRequest = React.useCallback((setup: GameSetup, models: readonly AIExpressionModel[] = []) => {
+  const finishStartRequest = React.useCallback((
+    setup: GameSetup, models: readonly AIExpressionModel[] = [], options?: StartOptions,
+  ) => {
     const config = mapGameSetupToConfig(setup);
     if (!config || startRequestLockedRef.current) return;
+    setGuidedMatch(Boolean(options?.guided));
 
     startRequestLockedRef.current = true;
     leaveRequestLockedRef.current = false;
@@ -302,33 +319,57 @@ const App: React.FC = () => {
     rec.setShowRecords(false);
   }, [displayLanguage, game.difficulty, game.startGame, rec.setShowRecords, startRequestRevision]);
 
-  // ── LOGIN ─────────────────────────────────────────────────────────────
-  if (auth.isRestoringSession) {
-    return (
-      <div className="login-page sketch-scene flex font-sans text-zinc-200" aria-busy="true">
-        <InkWorldBackdrop sceneId="sign-in" />
-        <div className="relative z-10 text-center">
-          <Loader2 className="w-8 h-8 mx-auto animate-spin text-zinc-400" />
-          <p className="mt-3 text-sm text-zinc-300">Restoring your session...</p>
-        </div>
-      </div>
-    );
-  }
+  React.useEffect(() => {
+    if (!guestHold) return undefined;
+    const timer = window.setTimeout(() => setGuestHold(false), GUEST_STAMP_HOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, [guestHold]);
 
-  if (!auth.isAuthenticated) {
-    if (isIntroOpen) {
-      return (
-        <IntroView language={displayLanguage} onEnter={closeIntro} />
-      );
-    }
+  const atVillageHome = !utilityView && activeView === 'home' && lobbySubview === 'home';
+  React.useEffect(() => {
+    if (!atVillageHome || !placeOpenerRef.current || typeof document === 'undefined') return undefined;
+    const selector = placeOpenerSelector(placeOpenerRef.current);
+    let frame = 0;
+    let tries = 0;
+    // The home remounts (and may still be loading), so wait a few frames for the control.
+    const attempt = () => {
+      const target = document.querySelector<HTMLElement>(selector);
+      if (target) {
+        placeOpenerRef.current = null;
+        target.focus({ preventScroll: true });
+        return;
+      }
+      tries += 1;
+      if (tries < 30) frame = window.requestAnimationFrame(attempt);
+      else placeOpenerRef.current = null;
+    };
+    attempt();
+    return () => window.cancelAnimationFrame(frame);
+  }, [atVillageHome]);
+
+  const rememberPlaceOpener = (place: OpenedPlace) => {
+    if (typeof document === 'undefined' || !atVillageHome) return;
+    placeOpenerRef.current = resolvePlaceOpener(document.activeElement, place);
+  };
+
+  // ── LOGIN ─────────────────────────────────────────────────────────────
+  // One entry scene for restoring, arrival and the travel pass, so the
+  // sign-in painting stays mounted between the beats.
+  if (auth.isRestoringSession || !auth.isAuthenticated || guestHold) {
     return (
-      <>
-        <LoginView auth={auth}
-          onReady={records => { rec.setRecords(records); rec.setShowRecords(true); game.setPhase(GamePhase.LOBBY); }}
-          onGuest={() => auth.handleGuest(identity => { rec.loadLocalRecords(identity.id); rec.setShowRecords(true); game.setPhase(GamePhase.LOBBY); })}
-        />
-        <ScreenCurtain />
-      </>
+      <EntryScene
+        stage={resolveEntryStage({ isRestoringSession: auth.isRestoringSession, isIntroOpen })}
+        language={displayLanguage}
+        auth={auth}
+        onArrive={closeIntro}
+        onReady={records => { rec.setRecords(records); rec.setShowRecords(true); game.setPhase(GamePhase.LOBBY); }}
+        onGuest={() => auth.handleGuest(identity => {
+          if (guestHoldMs(readMotionAllowed()) > 0) setGuestHold(true);
+          rec.loadLocalRecords(identity.id);
+          rec.setShowRecords(true);
+          game.setPhase(GamePhase.LOBBY);
+        })}
+      />
     );
   }
 
@@ -362,7 +403,7 @@ const App: React.FC = () => {
           equippedSkinProduct={equippedSkinProduct}
           equippedFrame={equippedFrame}
           economyFeedback={economy.feedback}
-          gameControlsSeen={gameControlsSeenRef.current}
+          guided={guidedMatch}
           onReturnToLobby={returnToLobby}
         />
       </Suspense>
@@ -380,6 +421,11 @@ const App: React.FC = () => {
       navigateEconomy({ page: 'skin-store', season: 'all', section: 'skins' });
       return;
     }
+    // Profile now lives in the lodging: its wardrobe holds outfits and skins.
+    if (view === 'profile') {
+      navigateEconomy({ page: 'lodging', section: 'wardrobe' });
+      return;
+    }
     if (typeof window !== 'undefined' && window.location.hash) {
       window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
     }
@@ -391,12 +437,49 @@ const App: React.FC = () => {
     game.setPhase(GamePhase.LOGIN);
   };
 
+  const returnToVillage = () => navigateEconomy({ page: 'lobby' });
+
+  const openFolk = (role?: Role) => {
+    rememberPlaceOpener('folk');
+    setFolkRole(role);
+    navigateEconomy({ page: 'folk' });
+  };
+
+  // The Village Folk "How to play" scroll, from the menu or the Star Terrace.
+  const openHowToPlay = () => {
+    setFolkRole(HOW_TO_PLAY);
+    navigateEconomy({ page: 'folk' });
+  };
+
+  const openHowToPlayFromMenu = () => {
+    menuNavigatingRef.current = true;
+    setIsUtilityMenuOpen(false);
+    placeOpenerRef.current = resolvePlaceOpener(null, 'menu');
+    openHowToPlay();
+  };
+
+  const openLodging = (section: LodgingSection = DEFAULT_LODGING_SECTION) => {
+    rememberPlaceOpener('lodging');
+    navigateEconomy({ page: 'lodging', section });
+  };
+
+  const openUtilityMenu = (focusRow?: UtilityDestination) => {
+    menuNavigatingRef.current = false;
+    setMenuFocusRow(focusRow);
+    setIsUtilityMenuOpen(true);
+  };
+
   const selectUtility = (destination: UtilityDestination) => {
+    // Picking a row is a navigation: the new page takes focus, not the HUD button.
+    menuNavigatingRef.current = true;
+    setIsUtilityMenuOpen(false);
     if (destination !== 'user-center') {
       setUtilityView(destination);
       return;
     }
-    // A guest signs in first and then lands on the same Profile page.
+    // A guest signs in first and then lands on the same lodging wardrobe.
+    // An account lands in the lodging; leaving it hands focus back to the HUD Menu.
+    if (!auth.isGuest) placeOpenerRef.current = resolvePlaceOpener(null, 'menu');
     navigateShell('profile');
     if (auth.isGuest) openSignIn();
   };
@@ -406,47 +489,122 @@ const App: React.FC = () => {
     ? `${parseInt(lastRecord.boardId, 10)}-player match as ${lastRecord.role}, ${new Date(lastRecord.createdAt).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })}`
     : null;
 
-  const closeUtilityMenu = () => {
-    setUtilityView(null);
-    requestAnimationFrame(() => utilityTriggerRef.current?.focus());
+  // The Drawer returns focus to the HUD Menu button itself.
+  const closeUtilityMenu = () => setIsUtilityMenuOpen(false);
+
+  const renderDailyCheckIn = (returnRoute: EconomyRoute) => (
+    <DailyCheckInView
+      state={economy.state}
+      coins={displayedCoins}
+      crystals={displayedCrystals}
+      isGuest={auth.isGuest}
+      ledgerCorrupt={economy.ledgerCorrupt}
+      phase={economy.phase}
+      pendingAction={economy.pendingAction}
+      mutationsDisabled={economy.mutationsDisabled}
+      statusMessage={economy.statusMessage}
+      feedback={economy.feedback}
+      onCheckIn={economy.checkIn}
+      onRefresh={economy.refresh}
+      onOpenHistory={() => {
+        historyReturnRef.current = returnRoute;
+        navigateEconomy({ page: 'economy-history' });
+      }}
+      onBack={returnToVillage}
+      embedded={returnRoute.page === 'lodging'}
+    />
+  );
+
+  const signOutFromLodging = () => {
+    auth.logoutAuth();
+    rec.setRecords([]);
+    game.setPhase(GamePhase.LOGIN);
+    returnToVillage();
   };
+
+  const renderLodgingSections = (): Record<LodgingSection, () => React.ReactNode> => ({
+    records: () => (
+      <ProfileHistoryPanel records={rec.records} recordsError={rec.recordError} isGuest={auth.isGuest} />
+    ),
+    wardrobe: () => (
+      <ProfileView
+        economy={economy}
+        tabs={WARDROBE_TABS}
+        onOpenStore={() => navigateEconomy({ page: 'skin-store', season: 'all', section: 'skins' })}
+        onOpenDailyCheckIn={() => openLodging('daily')}
+        records={rec.records}
+        recordsError={rec.recordError}
+        identityName={publicName}
+        identityHandle={publicHandle}
+        isGuest={auth.isGuest}
+        showIdentity={false}
+        onSignIn={() => {
+          auth.leaveGuestForAuth();
+          game.setPhase(GamePhase.LOGIN);
+          returnToVillage();
+        }}
+        onSignOut={signOutFromLodging}
+      />
+    ),
+    daily: () => renderDailyCheckIn({ page: 'lodging', section: 'daily' }),
+    letters: () => (
+      <LodgingLetters
+        mailbox={mailbox}
+        isGuest={auth.isGuest}
+        onSignIn={openSignIn}
+        onAction={action => (action === 'daily-check-in' ? openLodging('daily') : setUtilityView(action))}
+      />
+    ),
+  });
 
   const renderLobbyContent = () => {
     switch (lobbySubview) {
       case 'home':
         return (
-          <LobbyHome
+          <VillageHome
             onStartGame={openStartGame}
-            onOpenSubview={setLobbySubview}
-            onOpenUtilityMenu={() => setUtilityView('menu')}
-            onNavigate={navigateShell}
-            onOpenTidalStore={() => navigateEconomy({ page: 'skin-store', season: 'tidal', section: 'skins' })}
-            onOpenQualifier={() => navigateEconomy({ page: 'online-qualifier' })}
-            onOpenDailyCheckIn={() => navigateEconomy({ page: 'daily-check-in' })}
-            onOpenTutorial={() => { fullGuideRef.current = true; setTutorialStage('lobby'); setIsTutorialOpen(true); }}
-            equippedSkinName={equippedSkinName}
+            onOpenFolk={openFolk}
+            onOpenLodging={openLodging}
+            onOpenMenu={() => openUtilityMenu()}
+            identity={{ name: villageName, handle: publicHandle, isGuest: auth.isGuest }}
+            recordCount={rec.records.length}
+            onSignIn={openSignIn}
             equippedSkin={equippedSkinProduct}
             equippedFrame={equippedFrame}
-            onOpenWardrobe={() => navigateShell('profile')}
-            onOpenSkinStore={() => navigateEconomy({ page: 'skin-store', season: 'all', section: 'skins' })}
-            identityName={publicName}
-            identityHandle={publicHandle}
-            isGuest={auth.isGuest}
             bgm={lobbyBgm}
-            onSignIn={() => {
-              auth.leaveGuestForAuth();
-              game.setPhase(GamePhase.LOGIN);
-            }}
+            villageTime={villageTime}
+            onToggleVillageTime={() => updateDisplaySettings({ time: villageTime === 'night' ? 'day' : 'night' })}
           />
         );
-      case 'mode-choice':
       case 'match-setup':
         return (
           <StartGameFlow
-            initialStep={lobbySubview}
-            onSubviewChange={changeStartSubview}
             onBackToLobby={() => setLobbySubview('home')}
             onConfirm={finishStartRequest}
+            principalId={principalId}
+            hasFinishedMatch={rec.records.length > 0}
+            onOpenHowToPlay={openHowToPlay}
+          />
+        );
+      case 'folk':
+        return <VillageFolkView key={folkRole ?? 'first'} onBack={returnToVillage} initialRole={folkRole} language={displayLanguage} />;
+      case 'lodging':
+        return (
+          <LodgingView
+            section={lodgingSection}
+            onSectionChange={openLodging}
+            onBack={returnToVillage}
+            isGuest={auth.isGuest}
+            identity={{
+              name: villageName,
+              handle: villageHandle(auth.isGuest, publicHandle),
+              title: publicHandle,
+              skin: equippedSkinProduct,
+              frame: equippedFrame,
+            }}
+            onSignIn={openSignIn}
+            onSignOut={signOutFromLodging}
+            sections={renderLodgingSections()}
           />
         );
       case 'activity':
@@ -477,27 +635,7 @@ const App: React.FC = () => {
       case 'online-qualifier':
         return <OnlineQualifierView onBack={() => navigateEconomy({ page: 'lobby' })} />;
       case 'daily-check-in':
-        return (
-          <DailyCheckInView
-            state={economy.state}
-            coins={displayedCoins}
-            crystals={displayedCrystals}
-            isGuest={auth.isGuest}
-            ledgerCorrupt={economy.ledgerCorrupt}
-            phase={economy.phase}
-            pendingAction={economy.pendingAction}
-            mutationsDisabled={economy.mutationsDisabled}
-            statusMessage={economy.statusMessage}
-            feedback={economy.feedback}
-            onCheckIn={economy.checkIn}
-            onRefresh={economy.refresh}
-            onOpenHistory={() => {
-              historyReturnRef.current = { page: 'daily-check-in' };
-              navigateEconomy({ page: 'economy-history' });
-            }}
-            onBack={() => navigateEconomy({ page: 'lobby' })}
-          />
-        );
+        return renderDailyCheckIn({ page: 'daily-check-in' });
       case 'economy-history':
         return (
           <EconomyHistoryView
@@ -523,9 +661,6 @@ const App: React.FC = () => {
     // Game views are rendered OUTSIDE the shell (full-screen) — see isInGame above.
     // Lobby/shop/profile views remain inside the application shell.
 
-    if (utilityView === 'menu') {
-      return <UtilityMenu onSelect={selectUtility} onBack={closeUtilityMenu} unreadMail={mailbox.unreadCount} />;
-    }
     if (utilityView) {
       return (
         <UtilityView
@@ -540,7 +675,16 @@ const App: React.FC = () => {
           onSignIn={openSignIn}
           onOpenDailyCheckIn={() => navigateEconomy({ page: 'daily-check-in' })}
           onOpenPanel={setUtilityView}
-          onBack={() => setUtilityView('menu')}
+          onBack={() => {
+            setUtilityView(null);
+            openUtilityMenu(utilityView);
+          }}
+          voice={{
+            enabled: game.ttsEnabled,
+            volume: game.audioVolume,
+            onEnabledChange: game.setTtsEnabled,
+            onVolumeChange: game.setAudioVolume,
+          }}
         />
       );
     }
@@ -614,32 +758,6 @@ const App: React.FC = () => {
             }}
           />
         );
-      case 'profile':
-        return (
-          <ProfileView
-            economy={economy}
-            onOpenStore={() => navigateEconomy({ page: 'skin-store', season: 'all', section: 'skins' })}
-            onOpenDailyCheckIn={() => navigateEconomy({ page: 'daily-check-in' })}
-            records={rec.records}
-            recordsError={rec.recordError}
-            identityName={publicName}
-            identityHandle={publicHandle}
-            isGuest={auth.isGuest}
-            onSignIn={() => {
-              auth.leaveGuestForAuth();
-              game.setPhase(GamePhase.LOGIN);
-              setActiveView('home');
-              setLobbySubview('home');
-            }}
-            onSignOut={() => {
-              auth.logoutAuth();
-              rec.setRecords([]);
-              game.setPhase(GamePhase.LOGIN);
-              setActiveView('home');
-              setLobbySubview('home');
-            }}
-          />
-        );
       default:
         return null;
     }
@@ -647,9 +765,9 @@ const App: React.FC = () => {
 
   return (
     <GlobalShell
-      activeView={activeView}
+      activeView={activeView === 'home' && lobbySubview === 'lodging' ? 'profile' : activeView}
       onNavigate={navigateShell}
-      onOpenUtilityMenu={() => setUtilityView('menu')}
+      onOpenUtilityMenu={() => openUtilityMenu()}
       utilityTriggerRef={utilityTriggerRef}
       hasUnreadMail={mailbox.unreadCount > 0}
       fullscreen={false}
@@ -663,27 +781,17 @@ const App: React.FC = () => {
           {renderShellContent()}
         </div>
       </Suspense>
-      {isTutorialOpen && (
-        <Suspense fallback={null}>
-          <OnboardingStageSpotlight
-            key={`${principalId}:${tutorialStage}`}
-            stage={tutorialStage}
-            open={isTutorialOpen}
-            onSkip={() => {
-              if (fullGuideRef.current) economy.skipTutorial();
-              fullGuideRef.current = false;
-              setIsTutorialOpen(false);
-            }}
-            onFinish={() => {
-              if (tutorialStage === 'match-setup' && fullGuideRef.current) {
-                economy.finishTutorial();
-                fullGuideRef.current = false;
-              }
-              setIsTutorialOpen(false);
-            }}
-          />
-        </Suspense>
-      )}
+      <UtilityMenu
+        open={isUtilityMenuOpen}
+        onSelect={selectUtility}
+        onOpenHowToPlay={openHowToPlayFromMenu}
+        onClose={closeUtilityMenu}
+        unreadMail={mailbox.unreadCount}
+        isGuest={auth.isGuest}
+        focusRowId={menuFocusRow}
+        returnFocusRef={utilityTriggerRef}
+        shouldReturnFocus={() => !menuNavigatingRef.current}
+      />
       <ScreenCurtain />
       {economy.feedback && !utilityView && activeView === 'home' && lobbySubview === 'home' && (
         <p className="economy-global-feedback" role="status" aria-live="polite">

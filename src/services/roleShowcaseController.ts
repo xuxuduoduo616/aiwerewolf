@@ -5,6 +5,7 @@ import {
   getShowcaseText,
   type RoleShowcaseSpec,
 } from './roleShowcaseConfig';
+import { isMotionReduced } from '../settings/displaySettings';
 
 export const SHOWCASE_POST_MEDIA_HOLD_MS = 2000;
 
@@ -77,10 +78,8 @@ export interface RoleShowcaseSession {
   dispose(): void;
 }
 
-const detectReducedMotion = (): boolean =>
-  typeof window !== 'undefined'
-  && typeof window.matchMedia === 'function'
-  && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** The system query or the player's Motion setting (the player's choice wins). */
+const detectReducedMotion = (): boolean => isMotionReduced();
 
 const defaultCreateAudio = (src: string): AudioElementLike | null => {
   if (typeof Audio === 'undefined') return null;

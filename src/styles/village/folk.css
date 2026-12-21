@@ -1,0 +1,326 @@
+/* ─── Village Folk: the hanging-scroll gallery (人物志) ─────────────────────
+   A panel over the still lobby painting. The bold element is the large
+   hanging scroll: the 3:4 portrait whole, moon and figure intact. Everything
+   else is quiet paper. Tokens only (DESIGN.md v2); zero-tolerance zone. */
+
+.folk {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-panel);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--scrim);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+}
+
+.folk__sheet {
+  /* The scroll is sized from the height left for the stage (cqh), so header,
+     stage and strip always fit one screen on desktop. */
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  height: 100dvh;
+  padding:
+    max(var(--space-4), env(safe-area-inset-top, 0px))
+    max(var(--space-7), env(safe-area-inset-right, 0px))
+    max(var(--space-4), env(safe-area-inset-bottom, 0px))
+    max(var(--space-7), env(safe-area-inset-left, 0px));
+  animation: folk-panel-in var(--dur-panel) var(--ease-ink) both;
+}
+
+/* ── Header: a paper band along the top edge, so the panel's own name never
+   sits on the village HUD showing through the scrim. ── */
+.folk__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  margin:
+    calc(max(var(--space-4), env(safe-area-inset-top, 0px)) * -1)
+    calc(max(var(--space-7), env(safe-area-inset-right, 0px)) * -1)
+    0
+    calc(max(var(--space-7), env(safe-area-inset-left, 0px)) * -1);
+  padding:
+    max(var(--space-3), env(safe-area-inset-top, 0px))
+    max(var(--space-7), env(safe-area-inset-right, 0px))
+    var(--space-3)
+    max(var(--space-7), env(safe-area-inset-left, 0px));
+  border-bottom: var(--hairline) solid var(--line-soft);
+  background: var(--surface-page);
+}
+.folk__header h1 {
+  margin: 0;
+}
+.folk__back {
+  margin-inline-start: calc(var(--space-2) * -1);
+}
+
+/* ── Stage: large scroll left, role sheet right ── */
+.folk__stage {
+  container-type: size;
+  display: grid;
+  grid-template-columns: auto minmax(0, 34rem);
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-7);
+  min-height: 0;
+  animation: folk-crossfade var(--dur-quick) var(--ease-ink) both;
+}
+.folk__stage[data-entry='how-to-play'] {
+  grid-template-columns: minmax(0, 60rem);
+}
+.folk__mount {
+  /* Mount height ≈ 1.46 × its width (天头 + 3:4 painting + 地头 + roller). */
+  /* Height sets the size; width caps it so the role sheet keeps at least
+     20rem beside it (the stage is a size container). */
+  --scroll-width: min(calc(min(78vh, 100cqh) / 1.46), calc(100cqw - 20rem - var(--space-7)));
+  justify-self: end;
+}
+
+.folk__info,
+.folk__rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-height: 100cqh;
+  overflow-y: auto;
+  padding: var(--space-6);
+  border-color: var(--line-strong);
+}
+/* The rules page is denser: one sheet that should fit without scrolling. */
+.folk__rules {
+  gap: var(--space-3);
+  padding-block: var(--space-5);
+}
+.folk__info p,
+.folk__rules p,
+.folk__rules li {
+  margin: 0;
+  text-wrap: pretty;
+}
+.folk__name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.folk__name h2 {
+  margin: 0;
+}
+.folk__faction,
+.folk__label {
+  margin: 0;
+  color: var(--text-muted);
+}
+.folk__label {
+  font-weight: 600;
+}
+.folk__epigraph {
+  padding-block: var(--space-3);
+  border-block: var(--hairline) solid var(--line-soft);
+  color: var(--text-muted);
+}
+.folk__facts {
+  display: grid;
+  gap: var(--space-2);
+}
+.folk__facts .folk__label:not(:first-child) {
+  margin-top: var(--space-3);
+}
+.folk__voice {
+  align-self: flex-start;
+}
+.folk__voice[aria-pressed='true'] {
+  border-color: var(--focus);
+}
+
+/* ── How to play: one written sheet, two columns where there is room ── */
+/* Three columns where there is room: setup and the night/day loop, then the
+   powers, then how it ends. */
+.folk__rules-body {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: auto 1fr;
+  gap: 0 var(--space-6);
+}
+.folk__rules-section {
+  padding-bottom: var(--space-4);
+}
+.folk__rules-section:nth-child(1) { grid-area: 1 / 1; }
+.folk__rules-section:nth-child(2) { grid-area: 2 / 1; }
+.folk__rules-section:nth-child(3) { grid-area: 1 / 2 / 3; }
+.folk__rules-section:nth-child(4) { grid-area: 1 / 3; }
+.folk__closing { grid-area: 2 / 3; align-self: start; }
+.folk__rules-section h3 {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
+}
+.folk__rules-section ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+.folk__rules-section li::marker {
+  color: var(--text-muted);
+}
+.folk__closing {
+  padding-top: var(--space-4);
+  border-top: var(--hairline) solid var(--line-soft);
+  color: var(--text-muted);
+}
+
+/* ── Strip: seven small scrolls; the selected one stands in lantern light ── */
+.folk__strip {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-4);
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: var(--space-2) var(--space-4);
+  /* Names sit on paper, never on the painting's ink strokes. */
+  background: var(--surface-raised);
+}
+.folk__thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: var(--hit-min);
+  padding: var(--space-1) var(--space-1) var(--space-2);
+  border-bottom: var(--stroke) solid transparent;
+  border-radius: var(--radius-none);
+  color: var(--text-muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    border-color var(--dur-quick) var(--ease-ink),
+    color var(--dur-quick) var(--ease-ink);
+}
+.folk__thumb:focus-visible {
+  outline: var(--stroke) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+.folk__thumb[aria-checked='true'] {
+  border-bottom-color: var(--focus);
+  color: var(--text-strong);
+}
+.folk__thumb-mount {
+  --scroll-width: var(--space-8);
+  pointer-events: none;
+}
+.folk__thumb-mount .ui-scroll__sheet {
+  font-family: var(--font-glyph);
+}
+.folk__thumb-glyph {
+  font-size: var(--fs-h3);
+  line-height: 1;
+}
+.folk__thumb-label {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.folk__thumb:active .folk__thumb-mount {
+  transform: translateY(1px);
+}
+
+@media (hover: hover) {
+  .folk__thumb:hover {
+    color: var(--text-strong);
+  }
+}
+
+/* ── Narrow screens (below 900px): scroll on top, sheet below, strip slides
+   sideways. Portrait tablets stack too, or the sheet starves beside the scroll. ── */
+@media (max-width: 56.24rem) {
+  /* Full screen on phones and portrait tablets, so the page is opaque sumi: no shell shows through. */
+  .folk {
+    background: var(--surface-page);
+  }
+  .folk__sheet {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+    padding-inline:
+      max(var(--space-5), env(safe-area-inset-left, 0px))
+      max(var(--space-5), env(safe-area-inset-right, 0px));
+  }
+  .folk__header {
+    margin-inline: calc(var(--space-5) * -1);
+    padding-inline: var(--space-5);
+  }
+  .folk__stage,
+  .folk__stage[data-entry='how-to-play'] {
+    container-type: normal;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+  .folk__mount {
+    --scroll-width: min(100%, calc(60vh / 1.46));
+    justify-self: center;
+  }
+  .folk__rules-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .folk__rules-section:nth-child(n),
+  .folk__closing {
+    grid-area: auto;
+  }
+  .folk__info,
+  .folk__rules {
+    max-height: none;
+    overflow: visible;
+    padding: var(--space-5);
+  }
+  .folk__header {
+    order: -2;
+  }
+  .folk__strip {
+    order: -1;
+    justify-content: flex-start;
+    width: auto;
+    max-width: none;
+    background: none;
+    margin-inline: calc(var(--space-5) * -1);
+    padding-inline: var(--space-5);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--space-5);
+    scrollbar-width: none;
+  }
+  .folk__thumb {
+    flex: none;
+    scroll-snap-align: start;
+  }
+  .folk__thumb-mount {
+    --scroll-width: var(--space-7);
+  }
+}
+
+/* Short desktop windows: a smaller strip leaves the scroll more height, and
+   the rules sheet sets its lines one step smaller so it stays one page. */
+@media (min-width: 56.25rem) and (max-height: 50rem) {
+  .folk__sheet {
+    gap: var(--space-3);
+  }
+  .folk__rules-section li {
+    font-size: var(--fs-ui);
+    line-height: var(--lh-ui);
+  }
+  .folk__thumb-mount {
+    --scroll-width: var(--space-7);
+  }
+}
+
+@keyframes folk-panel-in {
+  from { opacity: 0; transform: translateY(var(--panel-shift)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes folk-crossfade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

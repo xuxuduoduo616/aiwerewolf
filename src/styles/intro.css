@@ -1,360 +1,124 @@
-/* ─── Intro page ────────────────────────────────────────────────────────────
-   A moonlit ink-wash night, lots of empty space, one living wordmark, one
-   action. Moon and mountain pixels are painted by src/intro/introLandscape.ts;
-   breathing motion only touches opacity and transform. Parallax comes from
-   --intro-px / --intro-py, which the ink engine sets in -1..1. */
+/* ─── Entry beat 1: the arrival ─────────────────────────────────────────────
+   The ink wordmark gathers over the left mist of the sign-in painting, which
+   EntryScene keeps mounted behind this layer (no own sky, moon or ranges).
+   Tokens only; motion is opacity, and every duration is a token, so
+   html[data-motion] and prefers-reduced-motion both apply through tokens.css.
+   The ink engine also writes --intro-px / --intro-py (parallax, -1..1). */
 
 .intro {
-  --intro-ivory: 240, 233, 219;
-  --intro-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --intro-px: 0;
   --intro-py: 0;
   position: fixed;
   inset: 0;
-  z-index: 10;
+  z-index: var(--z-hud);
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: #050608;
-  color: rgb(var(--intro-ivory));
-  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', 'PingFang SC', 'Noto Sans SC', sans-serif;
-  -webkit-font-smoothing: antialiased;
+  color: var(--moon);
+  font-family: var(--font-ui);
+  cursor: default;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
-
-/* ── World ──────────────────────────────────────────────────────────────── */
-.intro-world {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  animation: introFade 1.6s ease-out both;
-}
-
-/* Night sky with moonlit haze settling over the valleys. */
-.intro-sky {
-  position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(70vmax 46vmax at 76% 16%, rgba(178, 186, 198, 0.09), transparent 62%),
-    linear-gradient(180deg, #040507 0%, #080a0d 38%, #11141a 62%, #171b22 74%, #0b0d10 100%);
-}
-
-.intro-parallax {
-  position: absolute;
-  inset: 0;
-  will-change: transform;
-}
-.intro-parallax--moon  { transform: translate3d(calc(var(--intro-px) * -10px), calc(var(--intro-py) * -6px), 0); }
-.intro-parallax--far   { transform: translate3d(calc(var(--intro-px) * -8px),  calc(var(--intro-py) * -3px), 0); }
-.intro-parallax--mid   { transform: translate3d(calc(var(--intro-px) * -16px), calc(var(--intro-py) * -5px), 0); }
-.intro-parallax--near  { transform: translate3d(calc(var(--intro-px) * -26px), calc(var(--intro-py) * -8px), 0); }
-.intro-parallax--front { transform: translate3d(calc(var(--intro-px) * -38px), calc(var(--intro-py) * -10px), 0); }
-
-.intro-moon {
-  position: absolute;
-  top: 11%;
-  right: 15%;
-  width: clamp(76px, 7.6vw, 130px);
-  aspect-ratio: 1;
-}
-/* The canvas is larger than the disc (see MOON_DISC_FRACTION) so the soft
-   inner edge never meets a hard boundary. */
-.intro-moon-disc {
-  position: absolute;
-  inset: -40%;
-  width: 180%;
-  max-width: none;
-  height: 180%;
-  opacity: 0;
-  transition: opacity 2.4s ease-out;
-}
-.intro-moon-disc.is-ready { opacity: 1; }
-/* Warm glow gathered on the lit side of the hook. */
-.intro-moon-halo {
-  position: absolute;
-  inset: -120%;
-  border-radius: 50%;
-  background: radial-gradient(circle at 57% 58%, rgba(236, 226, 204, 0.12) 0%, rgba(236, 226, 204, 0.045) 13%, rgba(236, 226, 204, 0.012) 26%, transparent 42%);
-  animation: introHalo 6.4s ease-in-out infinite;
-}
-/* A dry-brush cloud drifting slowly across the moon. */
-.intro-moon-cloud {
-  position: absolute;
-  left: -120%;
-  top: 44%;
-  width: 340%;
-  max-width: none;
-  height: 64%;
-  opacity: 0;
-  transition: opacity 3s ease-out;
-  animation: introCloudDrift 48s ease-in-out infinite alternate;
-}
-.intro-moon-cloud.is-ready { opacity: 0.92; }
-
-.intro-range {
-  position: absolute;
-  max-width: none;
-  opacity: 0;
-  transition: opacity 1.8s ease-out;
-}
-.intro-range.is-ready { opacity: 1; }
-.intro-parallax--far { animation: introBreathFar 9s ease-in-out infinite; }
-.intro-parallax--mid { animation: introBreathMid 12s ease-in-out infinite; }
-
-.intro-mist {
-  position: absolute;
-  left: -20%;
-  width: 140%;
-  border-radius: 50%;
-  filter: blur(22px);
-  will-change: transform, opacity;
-}
-.intro-mist--high {
-  top: 63%;
-  height: 14%;
-  background: radial-gradient(ellipse at 40% 50%, rgba(170, 178, 190, 0.11), transparent 66%);
-  animation: introMistDrift 40s ease-in-out infinite alternate, introMistBreath 7s ease-in-out infinite;
-}
-.intro-mist--low {
-  top: 76%;
-  height: 16%;
-  background: radial-gradient(ellipse at 60% 50%, rgba(170, 178, 190, 0.1), transparent 64%);
-  animation: introMistDrift 52s ease-in-out infinite alternate-reverse, introMistBreath 9s ease-in-out infinite;
-}
-
-.intro-vignette {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at 50% 44%, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
-}
-.intro-grain {
-  position: absolute;
-  inset: 0;
-  opacity: 0.12;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.6'/></svg>");
-}
+.intro[data-tone='day'] { color: var(--text-strong); }
 
 .intro-ink {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 2;
   pointer-events: none;
 }
 
-/* ── Wordmark ───────────────────────────────────────────────────────────── */
-.intro-nav {
-  position: absolute;
-  top: max(30px, env(safe-area-inset-top));
-  left: clamp(24px, 3.6vw, 56px);
-  z-index: 4;
-  animation: introRise 1s var(--intro-ease) 1.1s both;
-}
-.intro-wordmark {
-  display: block;
-  font-family: 'Cinzel', Georgia, serif;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0.26em;
-  margin-right: -0.26em; /* trailing tracking would push the optical edge out */
-  text-transform: uppercase;
-  color: rgba(var(--intro-ivory), 0.72);
-}
-.intro-wordmark b {
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: rgba(var(--intro-ivory), 0.94);
-}
-
-/* ── Hero ───────────────────────────────────────────────────────────────── */
-/* Eyebrow, tagline and button share one voice: slender inscriptional capitals,
-   widely spaced. Chinese copy uses a brush kaishu instead. */
-.intro-eyebrow,
-.intro-tagline,
-.intro-enter {
-  font-family: 'Cinzel', Georgia, serif;
-  font-weight: 400;
-  text-transform: uppercase;
-}
-.intro:lang(zh-CN) .intro-eyebrow,
-.intro:lang(zh-CN) .intro-tagline,
-.intro:lang(zh-CN) .intro-enter {
-  font-family: 'STKaiti', 'Kaiti SC', 'KaiTi', 'Songti SC', serif;
-}
+/* The liubai column: left mist, vertically centred, on desktop and phones. */
 .intro-hero {
-  position: relative;
-  z-index: 3;
+  position: absolute;
+  inset-inline-start: var(--space-7);
+  top: 50%;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 0 20px;
-  margin-top: -4vh;
+  align-items: flex-start;
+  gap: var(--space-5);
+  width: min(34vw, 28rem);
+  transform: translateY(-50%);
 }
-.intro-eyebrow {
-  margin: 0 0 clamp(12px, 1.8vw, 24px);
-  font-size: clamp(13px, 1.35vw, 19px);
-  letter-spacing: 0.4em;
-  text-indent: 0.4em;
-  color: rgba(var(--intro-ivory), 0.68);
-  animation: introRise 1.1s var(--intro-ease) 0.7s both;
-}
-.intro:lang(zh-CN) .intro-eyebrow {
-  letter-spacing: 0.8em;
-  text-indent: 0.8em;
+@media (min-width: 1280px) {
+  .intro-hero { inset-inline-start: var(--space-8); }
 }
 
 /* The ink engine draws the wordmark across this box; it must not move. */
 .intro-title-slot {
   position: relative;
-  width: min(90vw, 1180px);
-  height: clamp(96px, 14vw, 196px);
   display: grid;
   place-items: center;
+  width: 100%;
+  aspect-ratio: 5 / 3;
   touch-action: none;
 }
+/* The real heading: shown when the canvas can't run (reduced motion, no 2D). */
 .intro-title {
   margin: 0;
-  font-family: 'Cinzel', 'Fondamento', Georgia, serif;
-  font-weight: 700;
-  font-size: clamp(36px, 7.4vw, 120px);
-  line-height: 1;
-  letter-spacing: 0.085em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  color: rgb(var(--intro-ivory));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  font-family: var(--font-display);
+  font-size: var(--fs-h1);
+  line-height: var(--lh-h1);
+  font-weight: 500;
+  letter-spacing: var(--tracking-title);
+  white-space: normal;
   opacity: 0;
-  transition: opacity 0.6s ease;
+  transition: opacity var(--dur-quick) var(--ease-ink);
+}
+.intro-title__ai {
+  font-size: var(--fs-h1);
+  line-height: var(--lh-h1);
+}
+.intro-title__name {
+  font-size: var(--fs-h2);
+  line-height: var(--lh-h2);
 }
 .intro[data-ink='static'] .intro-title { opacity: 1; }
 
-.intro-tagline {
-  margin: clamp(18px, 2.4vw, 32px) 0 0;
-  font-size: clamp(13px, 1.3vw, 18px);
-  letter-spacing: 0.3em;
-  text-indent: 0.3em;
-  line-height: 1.6;
-  text-wrap: balance;
-  color: rgba(var(--intro-ivory), 0.82);
-  animation: introRise 1.1s var(--intro-ease) 1.5s both;
-}
-.intro:lang(zh-CN) .intro-tagline {
-  font-size: clamp(16px, 1.5vw, 21px);
-  letter-spacing: 0.5em;
-  text-indent: 0.5em;
-}
-
-.intro-actions {
-  margin-top: clamp(26px, 3.2vw, 38px);
-  animation: introRise 1.1s var(--intro-ease) 1.85s both;
-}
-.intro-enter {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 24px 0 32px;
-  border: 0;
-  border-radius: 999px;
-  background: #ebe4d4;
-  color: #0b0c0e;
-  font-size: 14px;
+/* Text over the painting sits on paper. */
+.intro-enter.ui-button {
+  background: var(--surface-paper);
+  font-family: var(--font-ink-brush);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
   font-weight: 400;
-  letter-spacing: 0.24em;
-  cursor: pointer;
-  transition: background 0.25s ease, transform 0.25s var(--intro-ease);
-}
-.intro-enter svg { flex: none; margin-top: -1px; transition: transform 0.25s var(--intro-ease); }
-.intro:lang(zh-CN) .intro-enter { font-size: 16px; font-weight: 400; letter-spacing: 0.4em; }
-.intro-enter:hover { background: #f7f3ea; }
-.intro-enter:hover svg { transform: translateX(2px); }
-.intro-enter:active { transform: scale(0.98); }
-.intro-enter:disabled { cursor: default; }
-.intro-enter:focus-visible {
-  outline: 2px solid rgba(var(--intro-ivory), 0.9);
-  outline-offset: 4px;
+  animation: intro-enter-in var(--dur-panel) var(--ease-ink) both;
 }
 
-/* ── Leaving: the ink disperses (canvas), the page dims into the login ── */
-.intro-veil {
-  position: absolute;
-  inset: 0;
-  z-index: 6;
-  background: #050505;
+.intro.is-leaving { pointer-events: none; }
+.intro.is-leaving .intro-hero {
   opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.62s ease-in 0.14s;
+  transition: opacity var(--dur-quick) var(--ease-ink);
 }
-.intro.is-leaving .intro-veil { opacity: 1; }
-.intro.is-leaving .intro-nav,
-.intro.is-leaving .intro-eyebrow,
-.intro.is-leaving .intro-tagline,
-.intro.is-leaving .intro-actions {
-  opacity: 0;
-  transition: opacity 0.38s ease;
-}
+.intro.is-leaving .intro-title { opacity: 0; }
 
-/* ── Keyframes ──────────────────────────────────────────────────────────── */
-@keyframes introFade {
+@keyframes intro-enter-in {
   from { opacity: 0; }
-  to   { opacity: 1; }
-}
-@keyframes introRise {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes introHalo {
-  0%, 100% { opacity: 0.8; }
-  50%      { opacity: 1; }
-}
-@keyframes introCloudDrift {
-  from { transform: translateX(-9%); }
-  to   { transform: translateX(7%); }
-}
-@keyframes introBreathFar {
-  0%, 100% { opacity: 0.88; }
-  50%      { opacity: 1; }
-}
-@keyframes introBreathMid {
-  0%, 100% { opacity: 0.94; }
-  50%      { opacity: 1; }
-}
-@keyframes introMistDrift {
-  from { transform: translateX(-4%); }
-  to   { transform: translateX(6%); }
-}
-@keyframes introMistBreath {
-  0%, 100% { opacity: 0.6; }
-  50%      { opacity: 1; }
+  to { opacity: 1; }
 }
 
-/* ── Responsive ─────────────────────────────────────────────────────────── */
 @media (max-width: 640px) {
-  /* Two-line wordmark: AI / WEREWOLF. */
-  .intro-title-slot { width: 88vw; height: clamp(160px, 50vw, 250px); }
-  .intro-title { white-space: normal; font-size: clamp(30px, 10.5vw, 80px); line-height: 1.1; }
-  .intro-moon { top: 9%; right: 13%; }
-  .intro-nav { top: max(22px, env(safe-area-inset-top)); }
-  .intro-wordmark { font-size: 12px; }
-  .intro-tagline { font-size: 12.5px; letter-spacing: 0.2em; text-indent: 0.2em; max-width: 300px; }
-  .intro-enter { font-size: 12.5px; letter-spacing: 0.2em; }
-}
-@media (max-height: 520px) {
-  .intro-title-slot { height: clamp(80px, 22vh, 140px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .intro *,
-  .intro *::before,
-  .intro-world {
-    animation: none !important;
-    transition: none !important;
+  /* The wordmark sits over the lower mist and the cliff: an ink scrim keeps it legible. */
+  .intro::before {
+    content: '';
+    position: absolute;
+    inset: 45% 0 0;
+    background: linear-gradient(to top, var(--scrim), transparent);
+    pointer-events: none;
   }
-  .intro-parallax { transform: none; }
+  .intro[data-tone='day']::before { display: none; }
+  .intro-hero {
+    inset-inline-start: var(--space-5);
+    inset-inline-end: auto;
+    top: auto;
+    bottom: calc(var(--space-7) + env(safe-area-inset-bottom));
+    width: min(72vw, 22rem);
+    transform: none;
+  }
+  .intro-title-slot { aspect-ratio: 5 / 3; }
+  .intro-title { white-space: normal; text-align: start; }
 }

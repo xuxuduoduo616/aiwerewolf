@@ -54,4 +54,39 @@ describe('ProfileView public identity', () => {
     expect(html).not.toContain('Backpack');
     expect(html).not.toContain('Coming Soon');
   });
+
+  it('offers only the requested tabs, as the lodging wardrobe does', () => {
+    const html = renderToStaticMarkup(
+      <ProfileView
+        identityName="Village Traveler"
+        identityHandle="@player_one"
+        isGuest={false}
+        onSignIn={vi.fn()}
+        tabs={['outfits', 'skins']}
+      />,
+    );
+    expect(html).toContain('class="wol-profile-view"');
+    expect(html).toContain('>Outfits</button>');
+    expect(html).toContain('>Skins</button>');
+    expect(html).not.toContain('>History</button>');
+    expect(html).not.toContain('profile-panel-history');
+    expect(html).toMatch(/id="profile-tab-outfits"[^>]*aria-selected="true"/);
+  });
+
+  it('leaves the identity header out when the lodging header shows it', () => {
+    const html = renderToStaticMarkup(
+      <ProfileView
+        identityName="Village Traveler"
+        identityHandle="@player_one"
+        isGuest
+        onSignIn={vi.fn()}
+        onOpenDailyCheckIn={vi.fn()}
+        tabs={['outfits', 'skins']}
+        showIdentity={false}
+      />,
+    );
+    expect(html).not.toContain('Village Traveler');
+    expect(html).not.toContain('Sign in or create account');
+    expect(html).toContain('>Outfits</button>');
+  });
 });

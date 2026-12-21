@@ -36,7 +36,32 @@ import {
   type GlyphBox,
 } from './wordmarkMotifs';
 
-export const INTRO_EXIT_MS = 760;
+/** The ink disperses behind the travel pass; the pass is interactive at once. */
+export const INTRO_EXIT_MS = 480;
+
+/**
+ * Wordmark inks. Night: moon ivory on the dark mist. Day: scorched ink on the
+ * pale painting. Canvas cannot read CSS variables, so the values mirror
+ * --text-strong / --moon in tokens.css.
+ */
+export type IntroInkTone = 'night' | 'day';
+interface InkPalette {
+  core: string; grain: string; drift: string; wolf: string;
+  mistDim: string; mistBright: string; puff: string; light: string; fog: string;
+  glow: number;
+}
+export const INK_PALETTES: Record<IntroInkTone, InkPalette> = {
+  night: {
+    core: '240, 233, 219', grain: '214, 208, 196', drift: '226, 220, 207', wolf: '242, 236, 224',
+    mistDim: '140, 156, 204', mistBright: '214, 224, 250', puff: '206, 212, 220', light: '236, 229, 214',
+    fog: '206, 212, 222', glow: 0.2,
+  },
+  day: {
+    core: '43, 37, 32', grain: '87, 76, 63', drift: '60, 52, 44', wolf: '43, 37, 32',
+    mistDim: '96, 108, 140', mistBright: '52, 60, 92', puff: '87, 76, 63', light: '251, 246, 234',
+    fog: '236, 227, 208', glow: 0,
+  },
+};
 
 const BREATH_SECONDS = 5.6;
 const BREEZE_START_S = 3.4;
@@ -121,6 +146,8 @@ export interface IntroInkOptions {
   getExitStart: () => number | null;
   onFirstStir?: () => void;
   onReady: () => void;
+  /** Which ink to write with; night by default. */
+  tone?: IntroInkTone;
 }
 
 const makeSprite = (rgb: string): HTMLCanvasElement => {
@@ -144,7 +171,7 @@ const makeSprite = (rgb: string): HTMLCanvasElement => {
  * A long bank of fog: soft blobs, thinning toward both ends, then blurred
  * so no blob shows on its own at any size it is drawn.
  */
-const makeFogTexture = (): HTMLCanvasElement => {
+const makeFogTexture = (rgb: string): HTMLCanvasElement => {
   const blobs = document.createElement('canvas');
   blobs.width = 256;
   blobs.height = 80;
@@ -157,8 +184,8 @@ const makeFogTexture = (): HTMLCanvasElement => {
       const y = 40 + (Math.random() - 0.5) * 16 * body;
       const r = 12 + Math.random() * 20 * (0.4 + 0.6 * body);
       const gradient = g.createRadialGradient(x, y, 0, x, y, r);
-      gradient.addColorStop(0, 'rgba(206, 212, 222, 0.1)');
-      gradient.addColorStop(1, 'rgba(206, 212, 222, 0)');
+      gradient.addColorStop(0, `rgba(${rgb}, 0.1)`);
+      gradient.addColorStop(1, `rgba(${rgb}, 0)`);
       g.fillStyle = gradient;
       g.fillRect(x - r, y - r, r * 2, r * 2);
     }
@@ -252,15 +279,16 @@ const crystalMist = (crystal: Crystal, j: number, t: number) => {
 /** Starts the engine; returns a disposer, or null when 2D canvas is unavailable. */
 export const startIntroInk = (options: IntroInkOptions): (() => void) | null => {
   const { canvas, slot, root, getExitStart, onFirstStir, onReady } = options;
+  const ink = INK_PALETTES[options.tone ?? 'night'];
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  const mist = makeSprite('206, 212, 220');
+  const mist = makeSprite(ink.puff);
   const cinnabar = makeSprite('190, 58, 44');
-  const moonlight = makeSprite('236, 229, 214');
+  const moonlight = makeSprite(ink.light);
   const ember = makeSprite('255, 92, 60');
   const seer = makeSprite('150, 168, 222');
-  const fog = makeFogTexture();
+  const fog = makeFogTexture(ink.fog);
 
   let disposed = false;
   let raf = 0;
@@ -317,10 +345,11 @@ export const startIntroInk = (options: IntroInkOptions): (() => void) | null => 
       }
     }
     field = createInkField(homes, {
-      spreadX: width * 0.42,
-      spreadY: height * 0.3,
+      // A tight gather and a short sweep: written within about 1.2 s.
+      spreadX: Math.min(width * 0.22, rect.width * 0.6),
+      spreadY: Math.min(height * 0.16, rect.height * 1.2),
       settled,
-      sweep: 1.1,
+      sweep: 0.4,
       cell: sampled.step,
       kinds,
     });
@@ -563,7 +592,7 @@ export const startIntroInk = (options: IntroInkOptions): (() => void) | null => 
   };
 
   const drawWisps = (front: boolean, t: number, fade: number) => {
-    const appear = smoothstep(0.8, 3.4, t) * fade;
+    const appear = smoothstep(0.3, 1.6, t) * fade;
     if (appear <= 0) return;
     for (const wisp of wisps) {
       if (wisp.front !== front) continue;
@@ -712,7 +741,7 @@ export const startIntroInk = (options: IntroInkOptions): (() => void) | null => 
     }
 
     const breath = 0.84 + 0.16 * (0.5 + 0.5 * Math.sin((t / BREATH_SECONDS) * Math.PI * 2));
-    const written = smoothstep(0.8, 2.6, t);
+    const written = smoothstep(0.3, 1.2, t);
     // A glint of eyes in the ball now and then, with a blink, while nobody looks in.
     const cycle = (t - TEASE_START_S) % TEASE_CYCLE_S;
     const blink = cycle > 7.45 && cycle < 7.6 ? 0.15 : 1;
@@ -723,7 +752,7 @@ export const startIntroInk = (options: IntroInkOptions): (() => void) | null => 
     // Ink bleeding into the paper around the strokes, once they are written.
     if (layout.glow) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.2 * breath * fade * written;
+      ctx.globalAlpha = ink.glow * breath * fade * written;
       ctx.drawImage(layout.glow, layout.left - layout.glowPad, layout.top - layout.glowPad);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
@@ -787,22 +816,22 @@ export const startIntroInk = (options: IntroInkOptions): (() => void) | null => 
       if (kind === INK_KIND.scar) { scar.rect(x - size / 2, y - size / 2, size, size); continue; }
       (shown < 0.6 || field.tone[i] === 1 ? grain : core).rect(x - size / 2, y - size / 2, size, size);
     }
-    ctx.fillStyle = `rgba(214, 208, 196, ${0.5 * breath * fade})`;
+    ctx.fillStyle = `rgba(${ink.grain}, ${0.5 * breath * fade})`;
     ctx.fill(grain);
-    ctx.fillStyle = `rgba(240, 233, 219, ${0.95 * breath * fade})`;
+    ctx.fillStyle = `rgba(${ink.core}, ${0.95 * breath * fade})`;
     ctx.fill(core);
     ctx.fillStyle = `rgba(206, 56, 42, ${(0.62 + 0.3 * smoulder) * fade})`;
     ctx.fill(scar);
-    ctx.fillStyle = `rgba(140, 156, 204, ${0.34 * fade})`;
+    ctx.fillStyle = `rgba(${ink.mistDim}, ${0.34 * fade})`;
     ctx.fill(mistDim);
-    ctx.fillStyle = `rgba(214, 224, 250, ${0.85 * fade})`;
+    ctx.fillStyle = `rgba(${ink.mistBright}, ${0.85 * fade})`;
     ctx.fill(mistBright);
-    ctx.fillStyle = `rgba(242, 236, 224, ${0.96 * fade})`;
+    ctx.fillStyle = `rgba(${ink.wolf}, ${0.96 * fade})`;
     ctx.fill(wolf);
     ctx.fillStyle = `rgba(255, 70, 48, ${fade})`;
     ctx.fill(eyes);
     ctx.lineWidth = 1.2 * s;
-    ctx.strokeStyle = `rgba(226, 220, 207, ${0.55 * fade})`;
+    ctx.strokeStyle = `rgba(${ink.drift}, ${0.55 * fade})`;
     ctx.stroke(drift);
     ctx.lineWidth = 1.5 * s;
     ctx.strokeStyle = `rgba(232, 186, 156, ${0.8 * fade})`;
@@ -879,7 +908,7 @@ export const startIntroInk = (options: IntroInkOptions): (() => void) | null => 
     }
   };
 
-  void waitForFont(1400).then(() => {
+  void waitForFont(600).then(() => {
     if (disposed) return;
     if (!build(false)) return;
     start = performance.now();

@@ -74,6 +74,8 @@ const CURVE_STEPS = 32;
 export interface GameBgmMix {
   /** Player volume, 0..1. */
   volume: number;
+  /** Settings music level (`aiwerewolf:audio:v1` musicVolume), 0..1; missing reads as 1. */
+  musicVolume?: number;
   speechDucked: boolean;
   overlayActive: boolean;
   isPaused: boolean;
@@ -89,7 +91,8 @@ export interface GameBgmMixTarget {
 
 /** Bus settings for the current match state. Overlay beats speech, and speech beats pause. */
 export const resolveGameBgmMix = (mix: GameBgmMix): GameBgmMixTarget => {
-  const volume = Math.max(0, Math.min(1, mix.volume));
+  const music = Math.max(0, Math.min(1, mix.musicVolume ?? 1));
+  const volume = Math.max(0, Math.min(1, mix.volume)) * music;
   const target = (duck: number, gainTau: number, lowpassHz: number, carveDb: number): GameBgmMixTarget => ({
     gain: Math.max(SILENCE, volume * duck), gainTau, lowpassHz, carveDb,
   });

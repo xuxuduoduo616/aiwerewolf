@@ -80,7 +80,7 @@ describe('GameLogDialog', () => {
     expect(hidden).not.toContain(text);
     const visible = renderToStaticMarkup(<GameLogFeed {...feedProps} logs={logs} canViewWolfChat players={[{ id: 3, name: 'Elena', role: 'Werewolf', camp: 'WEREWOLF', isHuman: false, isAlive: true, canVote: true, isRevealed: false, avatarUrl: '', aiPersonality: '', traits: [], aiModelLabel: '', publicClaims: [], privateKnowledge: [], suspicionMap: {} } as import('../types').Player]} />);
     expect(visible).toContain(text);
-    expect(visible).toContain('Player 3 · Elena · Private');
+    expect(visible).toContain('Player 3 Elena, private');
     expect(visible).toContain('bg-red-950/35');
     expect(visible.indexOf('Day begins')).toBeLessThan(visible.indexOf(text));
     expect(visible.indexOf(text)).toBeLessThan(visible.indexOf('Dawn arrives.'));

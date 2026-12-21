@@ -40,6 +40,8 @@ export const PlayerKnowledgeBadge = ({
   let label: string;
   let description: string;
   let color: string;
+  // Styling hook: only a Seer check is a verdict; the Witch learns no alignment.
+  let verdict: 'good' | 'wolf' | undefined;
 
   // The shared single-check state may belong to the AI Seer; cumulative checks belong to the human Seer.
   // Other roles must never see either.
@@ -53,6 +55,7 @@ export const PlayerKnowledgeBadge = ({
       : undefined;
 
   if (seerCheckedIsGood !== undefined) {
+    verdict = seerCheckedIsGood ? 'good' : 'wolf';
     label = seerCheckedIsGood ? 'Known Good' : 'Confirmed Wolf';
     description = `Your Seer check: ${seerCheckedIsGood ? 'not a werewolf' : 'werewolf'}.`;
     color = seerCheckedIsGood
@@ -74,6 +77,7 @@ export const PlayerKnowledgeBadge = ({
     <span
       className={`inline-flex whitespace-nowrap border text-[10px] px-1.5 py-0.5 rounded-full font-bold ${color}`}
       title={description}
+      data-verdict={verdict}
     >
       {label}
     </span>

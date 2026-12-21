@@ -51,7 +51,7 @@ const saveButtonDisabled = (roundCount: number, wolfKillId: number | null, hasSa
       onWitchSkip: () => {},
     }),
   );
-  const saveMatch = html.match(/<button[^>]*>.*?SAVE<\/button>/);
+  const saveMatch = html.match(/<button[^>]*aria-label="SAVE"[^>]*>.*?<\/button>/);
   expect(saveMatch).not.toBeNull();
   return /\bdisabled\b/.test(saveMatch![0]);
 };
@@ -112,7 +112,7 @@ describe('human ballot eligibility', () => {
       nightState: { wolfKillId: null, witchPoisonId: null, witchSaved: false },
       onAction: () => {}, onVoteSkip: () => {}, onWitchSave: () => {}, onWitchSkip: () => {},
     }));
-    const vote = html.match(/<button([^>]*)>[^]*?VOTE<\/button>/);
+    const vote = html.match(/<button([^>]*aria-label="VOTE"[^>]*)>[^]*?<\/button>/);
     expect(vote).not.toBeNull();
     return /\bdisabled\b/.test(vote![1]);
   };

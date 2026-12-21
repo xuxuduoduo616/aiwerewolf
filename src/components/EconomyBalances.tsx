@@ -1,5 +1,5 @@
 import React from 'react';
-import { CircleDollarSign, Gem } from 'lucide-react';
+import { Seal } from '../ui';
 
 interface Props {
   coins: number;
@@ -13,12 +13,12 @@ const safeBalance = (value: number): number =>
 const EconomyBalances: React.FC<Props> = ({ coins, crystals, compact = false }) => (
   <dl className={`economy-balances${compact ? ' economy-balances--compact' : ''}`} aria-label="Economy balances">
     <div className="economy-balance economy-balance--coins" aria-label={`${safeBalance(coins).toLocaleString()} Coins, Basic currency`}>
-      <CircleDollarSign aria-hidden="true" />
+      <Seal glyph="钱" tone="paper" size="sm" />
       <dt>Coins <span>Basic</span></dt>
       <dd>{safeBalance(coins).toLocaleString()}</dd>
     </div>
     <div className="economy-balance economy-balance--crystals" aria-label={`${safeBalance(crystals).toLocaleString()} Crystals, Premium currency`}>
-      <Gem aria-hidden="true" />
+      <Seal glyph="晶" tone="paper" size="sm" />
       <dt>Crystals <span>Premium</span></dt>
       <dd>{safeBalance(crystals).toLocaleString()}</dd>
     </div>

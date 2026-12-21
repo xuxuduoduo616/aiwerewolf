@@ -16,11 +16,7 @@
 .night-skill-card {
   /* Ink (zinc/charcoal) scale */
   --ink-950: 9, 9, 11;      /* zinc-950 */
-  --ink-900: 24, 24, 27;    /* zinc-900 */
-  --ink-800: 39, 39, 42;    /* zinc-800 */
-  --ink-500: 113, 113, 122; /* zinc-500 */
   --ink-300: 212, 212, 216; /* zinc-300 */
-  --ink-200: 228, 228, 231; /* zinc-200 */
   --ink-100: 244, 244, 245; /* zinc-100 */
   --ink-bright: rgb(244, 244, 245);
 
@@ -35,15 +31,10 @@
 
   /* Shadows */
   --shadow-panel: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 24px 60px rgba(0, 0, 0, 0.45);
-  --shadow-hover: 0 12px 40px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 
-  /* Blur */
-  --blur-panel: 12px;
-
-  /* Oriental Ink-Wash Brush & Literary Typography */
-  --font-ink-brush: 'Eagle Lake', 'Fondamento', Georgia, serif;
-  --font-ink-literary: 'Fondamento', 'Kurale', Georgia, serif;
-  --font-ink-ui: 'Kurale', Georgia, 'PingFang SC', 'Noto Sans SC', serif;
+  /* Legacy type roles. --font-ink-brush is the live-site Eagle Lake heading
+     face (tokens.css); --font-ink-ui stays the v2 body family. */
+  --font-ink-ui: var(--font-ui);
 }
 
 /* ─── Utility pages ─────────────────────────────────────────────────────────
@@ -98,6 +89,10 @@ body {
 
 button, input { font: inherit; }
 
+/* Source Serif 4 sets wider than the old face: keep paragraphs free of
+   one-word last lines. */
+p { text-wrap: pretty; }
+
 img,
 svg,
 canvas,
@@ -105,63 +100,9 @@ video {
   max-width: 100%;
 }
 
-.sketch-scene.login-page {
-  min-height: 100vh;
-  min-height: 100dvh;
-  align-items: center;
-  justify-content: center;
-  overflow-x: hidden;
-  overflow-y: auto;
-  padding:
-    max(24px, env(safe-area-inset-top, 0px))
-    max(16px, env(safe-area-inset-right, 0px))
-    max(24px, env(safe-area-inset-bottom, 0px))
-    max(16px, env(safe-area-inset-left, 0px));
-}
-
-.login-page .auth-panel {
-  width: min(100%, 480px);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.login-title {
-  letter-spacing: 0;
-  overflow-wrap: anywhere;
-}
-
-.turnstile-container {
-  width: 100%;
-  max-width: 100%;
-  justify-content: safe center;
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
-}
-
-.login-page button,
-.login-page input {
-  min-height: 44px;
-}
-
-.login-page button {
-  min-width: 44px;
-}
-
-.login-page :is(button, input, a):focus-visible {
-  outline: 3px solid rgb(var(--ink-100));
-  outline-offset: 3px;
-}
-
-.cinzel {
-  font-family: var(--font-ink-literary);
-  font-feature-settings: "kern" 1, "liga" 1;
-}
-
-/* Shared ink-brush display headings across pages, dialogs, and game console */
+/* Shared display headings across pages and the game console */
 .account-panel h2,
-.app-page-header h1,
 .lobby-feature-header h1,
-.accessible-dialog__title,
 .game-room-phase-summary h2,
 .phase-label-in,
 .game-over-wolves h1,
@@ -169,15 +110,6 @@ video {
   font-family: var(--font-ink-brush);
   letter-spacing: 0.015em;
 }
-
-.guest-trial-label h3,
-.app-section-heading h2 {
-  font-family: var(--font-ink-literary);
-  letter-spacing: 0.025em;
-}
-
-.scrollbar-hide::-webkit-scrollbar { display: none; }
-.scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
 
 /* ─── Sketch scene (living Oriental ink-wash backdrop container) ─────── */
 .sketch-scene {
@@ -222,119 +154,19 @@ video {
   100% { transform: translate3d( 1.5%, -1%,  0) skewX( 0.8deg); opacity: 0.35; }
 }
 
-/* Floating tree silhouettes (pure CSS) */
-.sketch-tree {
-  position: absolute;
-  bottom: 0;
-  pointer-events: none;
-  z-index: -1;
-  opacity: 0.12;
-}
-.sketch-tree::before,
-.sketch-tree::after {
-  content: "";
-  position: absolute;
-  background: rgba(255,255,255,0.65);
-}
-/* Tree trunk */
-.sketch-tree::before {
-  width: 3px;
-  height: 80px;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-}
-/* Tree canopy (triangle via clip-path) */
-.sketch-tree::after {
-  width: 60px;
-  height: 100px;
-  bottom: 70px;
-  left: 50%;
-  transform: translateX(-50%);
-  clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
-  animation: treeSway 8s ease-in-out infinite alternate;
-}
-@keyframes treeSway {
-  from { transform: translateX(-50%) rotate(-2deg); }
-  to   { transform: translateX(-50%) rotate(2deg);  }
-}
-
-/* Moon / night phase indicator */
-.sketch-moon {
-  position: absolute;
-  top: 40px;
-  right: 60px;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: rgba(255,255,255,0.08);
-  box-shadow: 0 0 40px rgba(255,255,255,0.06), inset -6px -4px 0 rgba(0,0,0,0.35);
-  animation: moonGlow 6s ease-in-out infinite alternate;
-  pointer-events: none;
-  z-index: -1;
-}
-@keyframes moonGlow {
-  from { box-shadow: 0 0 30px rgba(255,255,255,0.04), inset -6px -4px 0 rgba(0,0,0,0.35); }
-  to   { box-shadow: 0 0 60px rgba(255,255,255,0.10), inset -6px -4px 0 rgba(0,0,0,0.30); }
-}
-
 /* ─── Panels ──────────────────────────────────────────────────────────────── */
 .auth-panel,
-.mode-card,
 .center-console,
 .wolf-channel {
   box-shadow: var(--shadow-panel);
-}
-
-/* Aged-parchment border for the auth panel — warm brown inner glow layered
-   over the panel's dark drop shadow. Static (no motion). */
-.parchment-border {
-  border-style: solid;
-  border-color: var(--border-subtle);
-  box-shadow:
-    inset 0 0 30px rgba(161, 130, 80, 0.06),
-    0 0 20px rgb(var(--shade, 0 0 0) / calc(0.5 * var(--shade-k, 1)));
-}
-
-/* ─── Lobby Mode Cards ─────────────────────────────────────────────────── */
-.mode-card {
-  min-height: 280px;
-  padding: 24px;
-  border: 1px solid rgb(var(--veil, 161 161 170) / calc(0.28 * var(--veil-line, 1)));
-  border-radius: 8px;
-  background: rgba(var(--ink-950), 0.74);
-  transition: transform 180ms ease, border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
-  cursor: pointer;
-}
-.mode-card:hover {
-  transform: translateY(-4px);
-  border-color: var(--border-strong);
-  background: rgba(var(--ink-900), 0.86);
-  box-shadow: var(--shadow-hover);
-}
-
-/* ─── Icon Buttons ─────────────────────────────────────────────────────── */
-.icon-button {
-  width: 44px; height: 44px;
-  display: inline-flex;
-  align-items: center; justify-content: center;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: rgba(var(--ink-950), 0.72);
-  color: rgb(var(--ink-200));
-  transition: background 160ms ease, border-color 160ms ease;
-}
-.icon-button:hover {
-  background: rgba(var(--ink-800), 0.94);
-  border-color: rgba(var(--ink-100), 0.7);
 }
 
 /* ─── Seat Stage (game board) ──────────────────────────────────────────── */
 .seat-stage {
   position: absolute;
   inset: 16px;
-  border: 1px solid rgb(var(--veil, 226 218 204) / calc(0.16 * var(--veil-line, 1)));
-  border-radius: 18px;
+  border: var(--hairline) solid var(--line-soft);
+  border-radius: var(--radius-none);
   background:
     radial-gradient(ellipse at 50% 52%, rgb(var(--paper, 14 16 20) / 0.44) 0 28%, rgb(var(--paper, 8 10 14) / 0.24) 55%, rgb(var(--paper, 0 0 0) / 0.08) 78%),
     linear-gradient(180deg, rgb(var(--veil, 255 250 240) / 0.02), transparent);
@@ -371,10 +203,9 @@ video {
   width: min(420px, 42vw);
   min-height: 330px;
   transform: translate(-50%, -50%);
-  border: 1px solid rgba(var(--ink-300), 0.28);
-  border-radius: 8px;
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-none);
   background: rgb(var(--paper, 5 5 5) / var(--phase-panel-opacity, 90%));
-  backdrop-filter: blur(var(--blur-panel));
   padding: 22px;
   z-index: 10;
 }
@@ -386,7 +217,7 @@ video {
   gap: 6px;
   border: 1px solid rgba(var(--ink-100), 0.32);
   background: rgba(var(--ink-100), 0.08);
-  border-radius: 999px;
+  border-radius: var(--radius-cut);
   padding: 6px 10px;
   font-size: 12px;
   color: rgb(var(--ink-100));
@@ -398,7 +229,7 @@ video {
   gap: 6px;
   border: 1px solid rgba(var(--ink-100), 0.45);
   background: rgba(var(--ink-100), 0.14);
-  border-radius: 999px;
+  border-radius: var(--radius-cut);
   padding: 6px 12px;
   font-size: 12px;
   font-weight: 600;
@@ -434,86 +265,86 @@ video {
   color: var(--day-gold, #f2d19b);
   font-weight: 600;
 }
-.timer-pill.urgent {
-  border-color: rgba(var(--wolf-red-400), 0.6);
-  color: var(--day-red, rgb(252,165,165));
-  animation: timerPulse 0.8s ease-in-out infinite;
-}
-@keyframes timerPulse {
-  0%, 100% { opacity: 1; }
-  50%       { opacity: 0.6; }
-}
 
-/* ─── Action Buttons ────────────────────────────────────────────────────── */
+/* ─── Action Buttons ────────────────────────────────────────────────────
+   The phase's own action (Vote, Check, Save) is the cinnabar seal of the
+   console; Kill, Poison and Shoot are cinnabar too, always with their glyph
+   and the "Confirm?" note. When a seal already stands in the row (the Witch's
+   Save), the danger action steps back to a cinnabar line. Pass, No vote and
+   Skip night chat are ink. Press: 1px down, darker fill; no hover lift. */
 .action-button {
-  min-height: 44px;
+  min-height: var(--hit-min);
   display: inline-flex;
   align-items: center; justify-content: center;
-  gap: 8px;
-  border: 1px solid rgb(var(--veil, 244 244 245) / calc(0.28 * var(--veil-line, 1)));
-  border-radius: 8px;
-  background: var(--day-button, rgb(244,244,245));
-  color: var(--day-on-button, #050505);
-  padding: 0 14px;
-  font-size: 12px; font-weight: 800;
-  transition: opacity 160ms ease, transform 160ms ease, box-shadow 160ms ease;
+  gap: var(--space-2);
+  border: var(--hairline) solid var(--action);
+  border-radius: var(--radius-cut);
+  background: var(--action);
+  color: var(--action-text);
+  padding: 0 var(--space-4);
+  font-family: var(--font-ui);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  font-weight: 600;
+  transition:
+    transform var(--dur-instant) var(--ease-ink),
+    background-color var(--dur-quick) var(--ease-ink),
+    border-color var(--dur-quick) var(--ease-ink);
 }
-.action-button:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 16px rgb(var(--veil-glow, 244 244 245) / 0.12);
+.action-button > svg { width: var(--space-4); height: var(--space-4); }
+.action-button:active:not(:disabled) {
+  transform: translateY(1px);
+  border-color: var(--action-press);
+  background: var(--action-press);
 }
 .action-button:disabled {
   opacity: 0.38;
   cursor: not-allowed;
 }
 .action-button.danger {
-  background: rgb(var(--wolf-red-900));
-  color: rgb(254,226,226);
-  border-color: rgba(var(--wolf-red-400), 0.36);
+  border-color: var(--danger-fill);
+  background: var(--danger-fill);
+  color: var(--action-text);
 }
-.action-button.danger:hover:not(:disabled) {
-  background: rgb(153,27,27);
-  box-shadow: 0 4px 16px rgba(var(--wolf-red-600), 0.25);
+.action-button:not(.danger, .muted) ~ .action-button.danger {
+  border-color: var(--danger);
+  background: transparent;
+  color: var(--danger);
 }
 .action-button.danger::after {
   /* Visual hint only: the empty alt text keeps it out of the accessible name
      ("SHOOT", not "SHOOT Confirm?"). Older engines keep the first line. */
   content: " Confirm?";
   content: " Confirm?" / "";
-  font-size: 10px;
-  opacity: 0.7;
+  font-size: var(--fs-meta);
+  font-weight: 400;
+  opacity: 0.8;
 }
 .action-button.muted {
-  background: var(--day-card, rgba(39,39,42,0.9));
-  color: var(--day-ink, rgb(212,212,216));
-  border-color: var(--day-line, rgba(113,113,122,0.42));
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--text-strong);
 }
-
-/* ─── Player Dead State ─────────────────────────────────────────────────── */
-.player-dead {
-  position: relative;
-  opacity: 0.55;
+@media (hover: hover) {
+  .action-button.muted:hover:not(:disabled),
+  .action-button:not(.danger, .muted) ~ .action-button.danger:hover:not(:disabled) { border-color: var(--focus); }
 }
-.player-dead::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 1;
-  border-radius: inherit;
-  background-image: repeating-linear-gradient(
-    -45deg,
-    transparent,
-    transparent 3px,
-    rgba(161, 161, 170, 0.14) 3px,
-    rgba(161, 161, 170, 0.14) 4px
-  );
+/* The action's own glyph is drawn straight on the button, no box in a box. */
+.action-button__seal.ui-seal { border: 0; background: transparent; color: inherit; }
+/* Send and the mic: ink IconButtons (40 × 40, 1px line), not seals. */
+.game-speech-input .action-button {
+  min-width: var(--hit-min);
+  padding: 0 var(--space-3);
+  border-color: var(--line-strong);
+  background: transparent;
+  color: var(--text-strong);
 }
-
-/* ─── Player Selected State ─────────────────────────────────────────────── */
-.player-selected {
-  border-width: 2px !important;
-  box-shadow: 0 0 12px rgb(var(--veil-glow, 212 212 216) / 0.18) !important;
+.game-speech-input .action-button:active:not(:disabled) {
+  border-color: var(--line-strong);
+  background: transparent;
+}
+@media (hover: hover) {
+  .game-speech-input .action-button:hover:not(:disabled) { border-color: var(--focus); }
 }
 
 /* ─── Wolf Channel ──────────────────────────────────────────────────────── */
@@ -524,9 +355,8 @@ video {
   max-height: 210px;
   overflow-y: auto;
   border: 1px solid rgba(var(--wolf-red-900), 0.6);
-  border-radius: 8px;
+  border-radius: var(--radius-none);
   background: var(--day-card, rgba(10,0,0,0.80));
-  backdrop-filter: blur(10px);
   padding: 14px;
   z-index: 10;
   animation: wolfChannelIn 0.4s ease-out;
@@ -552,15 +382,6 @@ video {
 @keyframes speakingPulseNight {
   0%, 100% { box-shadow: 0 0 0 0 rgba(180, 200, 255, 0.35); }
   50%       { box-shadow: 0 0 0 8px rgba(180, 200, 255, 0); }
-}
-
-/* ─── Vote Animation ────────────────────────────────────────────────────── */
-.vote-stamp {
-  animation: voteStamp 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.28);
-}
-@keyframes voteStamp {
-  from { transform: scale(0.6) rotate(-8deg); opacity: 0; }
-  to   { transform: scale(1)   rotate(0deg);  opacity: 1; }
 }
 
 /* ─── Role Badge Reveal Animation ───────────────────────────────────────── */
@@ -614,132 +435,149 @@ video {
 @media (max-width: 640px) {
   .center-console { width: calc(100vw - 32px); min-height: 260px; }
   .wolf-channel   { width: calc(100vw - 48px); left: 16px; }
-
-  .login-page .auth-panel {
-    padding: 24px 18px;
-  }
 }
 
 /* ─── Keyboard Focus Visibility ─────────────────────────────────────────── */
-.icon-button:focus-visible,
 .action-button:focus-visible,
-.mode-card:focus-visible,
 .accessible-dialog__close:focus-visible {
-  outline: 2px solid var(--ink-bright);
-  outline-offset: 2px;
+  outline: var(--stroke) solid var(--focus);
+  outline-offset: var(--focus-offset);
 }
 
-/* ─── Accessible dialog ───────────────────────────────────────────────── */
+/* ─── Accessible dialog: one sheet of paper over a scrim ─────────────────── */
 .accessible-dialog__backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: var(--z-dialog);
   display: grid;
   place-items: center;
   overflow: auto;
   padding:
-    max(24px, env(safe-area-inset-top, 0px))
-    max(16px, env(safe-area-inset-right, 0px))
-    max(24px, env(safe-area-inset-bottom, 0px))
-    max(16px, env(safe-area-inset-left, 0px));
-  background: var(--day-backdrop, rgba(0, 0, 0, 0.76));
+    max(var(--space-5), env(safe-area-inset-top, 0px))
+    max(var(--space-4), env(safe-area-inset-right, 0px))
+    max(var(--space-5), env(safe-area-inset-bottom, 0px))
+    max(var(--space-4), env(safe-area-inset-left, 0px));
+  background: var(--scrim);
 }
 
 .accessible-dialog {
   width: min(100%, 42rem);
-  max-height: calc(100vh - 48px);
-  max-height: calc(100dvh - 48px);
+  max-height: calc(100vh - var(--space-7));
+  max-height: calc(100dvh - var(--space-7));
   overflow: auto;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: rgb(var(--ink-950));
-  color: rgb(var(--ink-100));
-  box-shadow: var(--shadow-panel);
+  border: var(--hairline) solid var(--line-strong);
+  border-radius: var(--radius-none);
+  background: linear-gradient(var(--surface-paper), var(--surface-paper)), var(--surface-page);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
   overflow-wrap: anywhere;
+  animation: accessible-dialog-in var(--dur-panel) var(--ease-ink) both;
+}
+@keyframes accessible-dialog-in {
+  from { opacity: 0; transform: translateY(var(--panel-shift)); }
+  to { opacity: 1; transform: none; }
 }
 
 .accessible-dialog__header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
-  padding: 18px 18px 10px;
+  gap: var(--space-4);
+  padding: var(--space-5) var(--space-5) var(--space-3);
 }
 
 .accessible-dialog__title {
   margin: 0;
-  font-size: 1.125rem;
-  line-height: 1.4;
+  font-family: var(--font-display);
+  letter-spacing: var(--tracking-title);
+  font-size: var(--fs-h3);
+  line-height: var(--lh-h3);
+  font-weight: 600;
 }
 
 .accessible-dialog__description {
-  margin: 4px 0 0;
-  color: rgb(var(--ink-300));
-  font-size: 0.875rem;
-  line-height: 1.5;
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-ui);
+  line-height: var(--lh-ui);
+  text-wrap: pretty;
 }
 
 .accessible-dialog__close {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
+  flex: 0 0 var(--hit-min);
+  width: var(--hit-min);
+  height: var(--hit-min);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border: var(--hairline) solid var(--line-soft);
+  border-radius: var(--radius-cut);
   background: transparent;
   color: inherit;
   cursor: pointer;
+  transition: border-color var(--dur-quick) var(--ease-ink);
 }
+.accessible-dialog__close:hover { border-color: var(--focus); }
 
 .accessible-dialog__body {
-  padding: 8px 18px 18px;
+  padding: var(--space-2) var(--space-5) var(--space-5);
 }
 
 /* ─── Reduced Motion ────────────────────────────────────────────────────────
    Neutralize all animations for users who prefer reduced motion, settling any
    mid-keyframe opacity/transform to a static, fully-visible readable state. */
 @media (prefers-reduced-motion: reduce) {
-  html:focus-within { scroll-behavior: auto; }
+  html:not([data-motion='full']):focus-within { scroll-behavior: auto; }
 
-  .login-page *,
-  .wol-shell *,
-  .accessible-dialog,
-  .accessible-dialog * {
+  html:not([data-motion='full']) .wol-shell *,
+html:not([data-motion='full']) .accessible-dialog,
+html:not([data-motion='full']) .accessible-dialog * {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
 
-  .sketch-scene::after { animation: none; }
-  .sketch-tree::after  { animation: none; }
-  .sketch-moon         { animation: none; }
+  html:not([data-motion='full']) .sketch-scene::after { animation: none; }
 
-  .speaking-ring     { animation: none; }
-  .timer-pill.urgent { animation: none; }
+  html:not([data-motion='full']) .speaking-ring     { animation: none; }
 
-  .vote-stamp,
-  .role-reveal,
-  .log-entry-in,
-  .wolf-channel,
-  .game-over-wolves,
-  .game-over-village {
+  html:not([data-motion='full']) .role-reveal,
+  html:not([data-motion='full']) .log-entry-in,
+  html:not([data-motion='full']) .wolf-channel,
+  html:not([data-motion='full']) .game-over-wolves,
+  html:not([data-motion='full']) .game-over-village {
     animation: none;
     opacity: 1;
     transform: none;
   }
 
-  .speaking-ring.night { animation: none; }
-  .player-dead::before { /* static crosshatch — no animation */ }
-
-  /* Mobile-shell animations */
-  .wol-marquee-track { animation: none; }
-  .wol-shimmer { animation: none; }
-  .wol-progress-bar-fill { transition: none; }
-  .wol-store-toast { animation: none; }
+  html:not([data-motion='full']) .speaking-ring.night { animation: none; }
 }
+/* The player's Reduced setting, one kill switch for every legacy surface whose
+   own reduced-motion rule sits behind the media query above. */
+html[data-motion='reduced'] :is(.wol-shell, .accessible-dialog, .game-room, .game-log-dialog, .wuxia-avatar),
+html[data-motion='reduced'] :is(.wol-shell, .accessible-dialog, .game-room, .game-log-dialog, .wuxia-avatar) *,
+html[data-motion='reduced'] :is(.wol-shell, .accessible-dialog, .game-room, .game-log-dialog, .wuxia-avatar) *::before,
+html[data-motion='reduced'] :is(.wol-shell, .accessible-dialog, .game-room, .game-log-dialog, .wuxia-avatar) *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
+}
+html[data-motion='reduced']:focus-within { scroll-behavior: auto; }
+html[data-motion='reduced'] .sketch-scene::after { animation: none; }
+html[data-motion='reduced'] .speaking-ring     { animation: none; }
+html[data-motion='reduced'] .role-reveal,
+  html[data-motion='reduced'] .log-entry-in,
+  html[data-motion='reduced'] .wolf-channel,
+  html[data-motion='reduced'] .game-over-wolves,
+  html[data-motion='reduced'] .game-over-village {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+html[data-motion='reduced'] .speaking-ring.night { animation: none; }
 
 /* Account entry: guest play is the first and most prominent path. */
 .auth-layout { width: min(100%, 1000px); margin: auto; }
@@ -748,23 +586,8 @@ video {
 .auth-brand p { margin-top: 5px; color: var(--day-muted, #a1a1aa); font-size: 12px; letter-spacing: .12em; }
 .auth-brand > svg { color: var(--day-muted, #a1a1aa); flex-shrink: 0; }
 .auth-columns { display: grid; grid-template-columns: 1.12fr 1fr; border: 1px solid var(--day-line, #52525b); border-radius: 12px; background: var(--day-card, rgba(9,9,11,.94)); box-shadow: 0 24px 80px rgb(var(--shade, 0 0 0) / calc(0.6 * var(--shade-k, 1))); overflow: hidden; }
-.guest-welcome { padding: 42px 36px 32px; background: linear-gradient(145deg, rgb(var(--paper, 39 39 42) / 0.4), #09090b00); min-width: 0; }
 .auth-eyebrow { font-size: 10px; letter-spacing: .17em; color: var(--day-muted, #a1a1aa); }
-.guest-welcome h2 { font-size: clamp(25px, 3.2vw, 34px); line-height: 1.35; margin: 20px 0 16px; color: var(--day-ink, #fafafa); }
-.guest-intro { color: var(--day-muted, #b8b8c0); line-height: 1.8; font-size: 14px; max-width: 390px; }
-.guest-trial-card { margin-top: 30px; border: 1px solid var(--day-line, #52525b); border-radius: 8px; padding: 22px; background: rgb(var(--veil, 255 255 255) / 0.02); }
-.guest-trial-label { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-.guest-trial-label h3 { font-size: 17px; font-weight: 700; color: var(--day-ink, #f4f4f5); }
-.guest-trial-label span { color: var(--day-ink, #d4d4d8); border: 1px solid var(--day-line, #52525b); border-radius: 20px; font-size: 10px; padding: 3px 8px; }
-.guest-trial-card > p { font-size: 12px; color: var(--day-muted, #a1a1aa); line-height: 1.7; margin: 12px 0; }
-.account-panel .turnstile-container { display: flex; margin: 16px 0 10px; }
-.guest-play-button { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; padding: 14px; background: #f4f4f5; color: #18181b; border-radius: 5px; font-weight: 700; font-size: 15px; }
-.guest-play-button:hover:enabled { background: white; }
-.login-page button:disabled { opacity: .5; cursor: not-allowed; }
-.guest-trial-card .guest-record-note { font-size: 11px; margin: 13px 0 0; text-align: center; }
 .auth-captcha-note { color: var(--day-muted, #a1a1aa); font-size: 11px; margin: 12px 0 0; line-height: 1.6; }
-.guest-features { display: flex; gap: 12px; flex-wrap: wrap; color: var(--day-muted, #a1a1aa); font-size: 10px; margin-top: 28px; }
-.guest-features span + span { border-left: 1px solid var(--day-line, #52525b); padding-left: 12px; }
 .account-panel { min-width: 0; padding: 32px 34px; border-left: 1px solid var(--day-line, #3f3f46); }
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 4px; border: 1px solid var(--day-line, #3f3f46); border-radius: 7px; }
 .auth-tabs button { font-size: 13px; font-weight: 600; border-radius: 4px; color: var(--day-muted, #a1a1aa); }
@@ -772,9 +595,6 @@ video {
 .account-panel h2 { font-size: 24px; margin: 27px 0 9px; font-weight: 650; color: var(--day-ink, #f4f4f5); }
 .account-description { display: flex; align-items: flex-start; gap: 7px; font-size: 12px; color: var(--day-muted, #a1a1aa); line-height: 1.7; margin-bottom: 22px; }
 .account-description svg { flex-shrink: 0; margin-top: 3px; }
-.login-methods { display: flex; gap: 20px; border-bottom: 1px solid var(--day-line, #3f3f46); margin-bottom: 20px; }
-.login-methods button { font-size: 12px; color: var(--day-muted, #a1a1aa); border-bottom: 2px solid transparent; }
-.login-methods button[aria-pressed="true"] { border-color: var(--day-ink, #e4e4e7); color: var(--day-ink, #fafafa); }
 .auth-fields { display: grid; gap: 15px; min-width: 0; }
 .auth-fields label { display: block; margin-bottom: 7px; font-size: 12px; color: var(--day-ink, #d4d4d8); }
 .auth-fields label span { color: var(--day-muted, #a1a1aa); font-size: 11px; }
@@ -796,9 +616,5 @@ video {
 @media (max-width: 760px) {
   .auth-layout { max-width: 520px; }
   .auth-columns { grid-template-columns: minmax(0, 1fr); }
-  .guest-welcome { padding: 28px 22px 24px; }
-  .guest-welcome h2 { margin: 14px 0 10px; }
-  .guest-trial-card { margin-top: 20px; padding: 16px; }
   .account-panel { border-left: 0; border-top: 1px solid var(--day-line, #3f3f46); padding: 26px 22px; }
-  .guest-features { margin-top: 20px; }
 }

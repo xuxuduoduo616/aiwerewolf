@@ -138,8 +138,11 @@ describe('Integration: full game flow simulation', () => {
 import { shellViewKey } from './App';
 
 describe('shell view transitions', () => {
-  it('keeps the start flow mounted across its two steps so setup state survives', () => {
-    expect(shellViewKey(null, 'home', 'mode-choice')).toBe(shellViewKey(null, 'home', 'match-setup'));
+  it('gives each screen its own key and keeps the lodging mounted across its sections', () => {
+    expect(shellViewKey(null, 'home', 'match-setup')).toBe('home:match-setup');
+    expect(shellViewKey(null, 'home', 'folk')).toBe('home:folk');
+    expect(shellViewKey(null, 'home', 'lodging')).toBe('home:lodging');
+    expect(shellViewKey(null, 'home', 'home')).not.toBe(shellViewKey(null, 'home', 'match-setup'));
     expect(shellViewKey(null, 'home', 'home')).not.toBe(shellViewKey(null, 'home', 'activity'));
     expect(shellViewKey('menu', 'home', 'home')).toBe('utility:menu');
     expect(shellViewKey(null, 'shop', 'home')).toBe('shop');

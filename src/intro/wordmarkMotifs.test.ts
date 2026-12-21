@@ -125,7 +125,7 @@ describe('crystal ball', () => {
   it('holds a wolf with two slanted eyes inside the glass', () => {
     const { head, eyes } = wolfHead(ball);
     for (let i = 0; i < head.length; i += 2) {
-      expect(Math.hypot(head[i] - ball.cx, head[i + 1] - ball.cy)).toBeLessThan(ball.inner);
+      expect(Math.hypot(head[i] - ball.cx, head[i + 1] - ball.cy)).toBeLessThan(ball.radius - ball.ring / 2);
     }
     expect(eyes).toHaveLength(2);
     const [left, right] = eyes.map(polygonCentroid);
@@ -133,9 +133,10 @@ describe('crystal ball', () => {
     expect(right.x).toBeGreaterThan(ball.cx);
     expect(left.y).toBeCloseTo(right.y);
     expect(pointInPolygon(head, left.x, left.y)).toBe(true);
-    // Two ears rise above the brow.
-    expect(pointInPolygon(head, ball.cx - ball.inner * 0.44, ball.cy - ball.inner * 0.6)).toBe(true);
-    expect(pointInPolygon(head, ball.cx, ball.cy - ball.inner * 0.6)).toBe(false);
+    // Two ears rise above the brow, and the head sits higher in the glass than the old low placement.
+    expect(Math.min(...head.filter((_, i) => i % 2 === 1))).toBeLessThan(ball.cy - ball.inner * 0.7);
+    expect(pointInPolygon(head, ball.cx - ball.inner * 0.5, ball.cy - ball.inner * 0.78)).toBe(true);
+    expect(pointInPolygon(head, ball.cx, ball.cy - ball.inner * 0.78)).toBe(false);
   });
 
   it('gives the mist places in the head and a denser set in the eyes', () => {
