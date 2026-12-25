@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AuthState } from '../hooks/useAuth';
 import { prefetchLobbyBgm } from '../hooks/useLobbyBgm';
+import { resolveInkScene } from '../scene/inkSceneConfig';
+import { loadSceneImage } from '../scene/sceneLoading';
+import { useDisplaySettings } from '../settings/displaySettings';
 import type { GameRecord } from '../types';
 import { Button, Panel, Seal, Segmented, Tabs } from '../ui';
 import TurnstileWidget from './TurnstileWidget';
@@ -73,6 +76,7 @@ const ErrorLine: React.FC<{ id?: string; children: React.ReactNode }> = ({ id, c
  * sign in and sign up open on the same framed sheet.
  */
 const LoginView: React.FC<Props> = ({ auth, onReady, onGuest, initialView = 'pass', focusOnMount = false }) => {
+  const { time } = useDisplaySettings();
   const [chosenView, setChosenView] = useState<PassView>(initialView);
   const [stamped, setStamped] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
@@ -95,9 +99,13 @@ const LoginView: React.FC<Props> = ({ auth, onReady, onGuest, initialView = 'pas
   const resendWait = Math.max(0, Math.ceil((resendAt - now) / 1000));
 
   useEffect(() => {
-    const timer = window.setTimeout(() => prefetchLobbyBgm(), 600);
-    return () => window.clearTimeout(timer);
-  }, []);
+    // The music is several times larger than the paintings, so it waits for both.
+    let cancelled = false;
+    void loadSceneImage(resolveInkScene('sign-in', time).imageSrc)
+      .then(() => loadSceneImage(resolveInkScene('lobby', time).imageSrc))
+      .then(() => { if (!cancelled) prefetchLobbyBgm(); });
+    return () => { cancelled = true; };
+  }, [time]);
   useEffect(() => {
     if (focusOnMount) titleRef.current?.focus({ preventScroll: true });
   }, [focusOnMount]);

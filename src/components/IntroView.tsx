@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
 import type { DisplayLanguage } from '../i18n';
 import { INTRO_EXIT_MS, startIntroInk } from '../intro/introInkEngine';
-import { startIntroLandscape, type RangeId } from '../intro/introLandscape';
+import { startIntroLandscape, type MistId, type RangeId } from '../intro/introLandscape';
+import { createNightScene, type NightScene } from '../intro/nightScene';
 import { resolveInkScene } from '../scene/inkSceneConfig';
+import { loadSceneImage } from '../scene/sceneLoading';
 import { useDisplaySettings, useReducedMotion } from '../settings/displaySettings';
 import '../styles/intro.css';
 
@@ -26,14 +27,39 @@ export const INTRO_COPY = {
   },
 } as const;
 
+/** Two scrolls curling out of the frame line, joined by a lobe across the corner, and a trailing wisp. */
+const CLOUD_LINE = 'M60 1.5H25a7.5 7.5 0 0 0 0 15a5.4 5.4 0 0 0 0-10.8a3.5 3.5 0 0 0 0 7a1.7 1.7 0 0 0 0-3.4'
+  + 'M17.6 8.2C13 3.4 5.6 6 5.4 12.2C2.6 13.4 1.5 16 1.5 19V34'
+  + 'M1.5 22a5.6 5.6 0 0 1 11.2 0a4 4 0 0 1-8 0a2.5 2.5 0 0 1 5 0'
+  + 'M12.7 22.6C16 26.4 21 25.6 23.4 22.4C26.4 24.6 31 24 33 20.6M32.4 9C35 13.6 41 13.8 44 10.4C47 12.6 51 12.2 54 9.6';
+const CLOUD_BODY = 'M27 1.5H25C19 1.5 17 5 17.6 8.2C13 3.4 5.6 6 5.4 12.2C2.6 13.4 1.5 16 1.5 19V24C2 28 4.4 27.6 7 27.6C10.4 27.6 12.4 25.4 12.7 22.6C16 26.4 21 25.6 23.4 22.4C26.4 24.6 31 24 33 20.6C31.6 17 32.4 13 32.4 9C32.4 5 30.4 1.5 27 1.5Z';
+
 type InkMode = 'pending' | 'live' | 'static';
 
-const RANGES: RangeId[] = ['far', 'mid', 'near', 'front'];
+type Canvases = Partial<Record<RangeId | MistId | 'sea' | 'night' | 'moon' | 'cloud' | 'shade', HTMLCanvasElement | null>>;
+
+/** An auspicious cloud (祥云) in inlaid line, for a corner of the door. Drawn for the top left; the styles turn it. One of them carries the dye all four are drawn in. */
+const CloudCorner: React.FC<{ low?: boolean; dye?: boolean }> = ({ low, dye }) => (
+  <svg className={`intro-cloud${low ? ' intro-cloud--low' : ''}`} viewBox="0 0 60 34" fill="none">
+    {dye && (
+      <linearGradient id="intro-cloud-silk" gradientUnits="userSpaceOnUse" x1="0" y1="34" x2="60" y2="0">
+        <stop offset="0" className="intro-cloud-a" />
+        <stop offset="0.28" className="intro-cloud-b" />
+        <stop offset="0.48" className="intro-cloud-c" />
+        <stop offset="0.66" className="intro-cloud-d" />
+        <stop offset="1" className="intro-cloud-c" />
+      </linearGradient>
+    )}
+    <path className="intro-cloud-body" d={CLOUD_BODY} />
+    <path className="intro-cloud-line" d={CLOUD_LINE} />
+  </svg>
+);
 
 /**
- * The first screen a new visitor sees: an ink-wash night under a hook of moon, with a living
- * "AI WEREWOLF" wordmark that scatters and regathers under the pointer.
- * One action leads on to the login page.
+ * The first screen a new visitor sees: an ink-wash night under a hook of moon. A lamplit village
+ * sleeps by a lake, in the crook of a mountain range that is a wolf asleep. When its lamps are out,
+ * or the moon is touched, the mist rises until only two peaks stand clear, like ears. Above it hangs a living "AI WEREWOLF" wordmark that scatters and
+ * regathers under the pointer. One action leads on to the login page.
  */
 const IntroView: React.FC<Props> = ({ language, onEnter }) => {
   const copy = INTRO_COPY[language];
@@ -44,43 +70,61 @@ const IntroView: React.FC<Props> = ({ language, onEnter }) => {
   const rootRef = useRef<HTMLElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const slotRef = useRef<HTMLDivElement>(null);
-  const moonRef = useRef<HTMLCanvasElement>(null);
-  const cloudRef = useRef<HTMLCanvasElement>(null);
-  const rangeRefs = useRef<Partial<Record<RangeId, HTMLCanvasElement | null>>>({});
+  const canvases = useRef<Canvases>({});
+  const nightRef = useRef<NightScene | null>(null);
+  const paintedRef = useRef(false);
+  /** Puts the living marks on a freshly painted landscape: moving, or as one still picture. */
+  const lightRef = useRef<() => void>(() => undefined);
   const exitStartRef = useRef<number | null>(null);
   const exitTimerRef = useRef(0);
   const onEnterRef = useRef(onEnter);
   onEnterRef.current = onEnter;
 
   useEffect(() => {
-    if (reducedMotion) { setInkMode('static'); return undefined; }
     const canvas = canvasRef.current;
     const slot = slotRef.current;
     const root = rootRef.current;
+    const { night: nightCanvas, moon } = canvases.current;
     if (!canvas || !slot || !root) return undefined;
+    const night = nightCanvas && moon ? createNightScene(nightCanvas, root, moon) : null;
+    nightRef.current = night;
+    // Nothing moves: the lamps are lit, the mountain sleeps, the heading stands in for the ink.
+    const beStill = () => {
+      lightRef.current = () => night?.still();
+      if (paintedRef.current) lightRef.current();
+      setInkMode('static');
+    };
+    if (reducedMotion) { beStill(); return undefined; }
+    lightRef.current = () => { night?.place(); night?.begin(performance.now()); };
+    if (paintedRef.current) lightRef.current();
     setInkMode('pending');
     const stop = startIntroInk({
-      canvas, slot, root,
+      canvas, slot, root, night,
       getExitStart: () => exitStartRef.current,
       onReady: () => setInkMode('live'),
     });
-    if (!stop) { setInkMode('static'); return undefined; }
+    if (!stop) { beStill(); return undefined; }
     return stop;
   }, [reducedMotion]);
 
   useEffect(() => {
-    const moon = moonRef.current;
-    const cloud = cloudRef.current;
-    const ranges = rangeRefs.current;
-    if (!moon || !cloud || RANGES.some(id => !ranges[id])) return undefined;
-    return startIntroLandscape({ moon, cloud, ranges: ranges as Record<RangeId, HTMLCanvasElement> });
+    const { far, mid, near, front, high, valley, low, sea, moon, cloud, shade } = canvases.current;
+    if (!far || !mid || !near || !front || !high || !valley || !low || !sea || !moon || !cloud || !shade) return undefined;
+    return startIntroLandscape({
+      moon, cloud, shade, sea,
+      ranges: { far, mid, near, front },
+      mists: { high, valley, low },
+      onPainted: () => {
+        paintedRef.current = true;
+        lightRef.current();
+      },
+    });
   }, []);
 
-  // Warm the login backdrop so the next screen paints at once.
+  // Warm the next two backdrops, nearest first, so each paints at once.
   useEffect(() => {
-    const image = new Image();
-    image.decoding = 'async';
-    image.src = resolveInkScene('sign-in', time).imageSrc;
+    void loadSceneImage(resolveInkScene('sign-in', time).imageSrc)
+      .then(() => loadSceneImage(resolveInkScene('lobby', time).imageSrc));
   }, [time]);
 
   useEffect(() => () => window.clearTimeout(exitTimerRef.current), []);
@@ -103,11 +147,15 @@ const IntroView: React.FC<Props> = ({ language, onEnter }) => {
     return () => window.removeEventListener('keydown', onKey);
   }, [enter]);
 
+  const layer = (id: keyof Canvases, className: string) => (
+    <canvas ref={node => { canvases.current[id] = node; }} className={className} />
+  );
   const range = (id: RangeId) => (
     <div className={`intro-parallax intro-parallax--${id}`}>
-      <canvas ref={node => { rangeRefs.current[id] = node; }} className={`intro-range intro-range--${id}`} />
+      {layer(id, `intro-range intro-range--${id}`)}
     </div>
   );
+  const atDoor = (near: boolean) => () => nightRef.current?.welcome(near);
 
   return (
     <main
@@ -120,17 +168,24 @@ const IntroView: React.FC<Props> = ({ language, onEnter }) => {
         <div className="intro-sky" />
         <div className="intro-parallax intro-parallax--moon">
           <div className="intro-moon">
-            <span className="intro-moon-halo" />
-            <canvas ref={moonRef} className="intro-moon-disc" />
-            <canvas ref={cloudRef} className="intro-moon-cloud" />
+            <div className="intro-moon-light">
+              <span className="intro-moon-halo" />
+              {layer('moon', 'intro-moon-disc')}
+            </div>
+            {layer('cloud', 'intro-moon-cloud')}
+            {layer('shade', 'intro-moon-shade')}
           </div>
         </div>
         {range('far')}
-        <div className="intro-mist intro-mist--high" />
+        {layer('high', 'intro-mist intro-mist--high')}
         {range('mid')}
-        <div className="intro-mist intro-mist--low" />
-        {range('near')}
+        <div className="intro-dusk" />
+        {layer('sea', 'intro-mist intro-mist--sea')}
+        {layer('valley', 'intro-mist intro-mist--valley')}
         {range('front')}
+        {range('near')}
+        {layer('night', 'intro-night')}
+        {layer('low', 'intro-mist intro-mist--low')}
         <div className="intro-vignette" />
         <div className="intro-grain" />
       </div>
@@ -148,9 +203,20 @@ const IntroView: React.FC<Props> = ({ language, onEnter }) => {
         </div>
         <p className="intro-tagline">{copy.tagline}</p>
         <div className="intro-actions">
-          <button type="button" className="intro-enter" onClick={enter} disabled={leaving}>
-            <span>{copy.enter}</span>
-            <ChevronRight size={17} strokeWidth={1.75} aria-hidden="true" />
+          <button
+            type="button"
+            className="intro-enter"
+            onClick={enter}
+            disabled={leaving}
+            onPointerEnter={atDoor(true)}
+            onPointerLeave={atDoor(false)}
+            onFocus={atDoor(true)}
+            onBlur={atDoor(false)}
+          >
+            <span className="intro-enter-light" aria-hidden="true" />
+            <span className="intro-enter-leaf intro-enter-leaf--left" aria-hidden="true"><CloudCorner dye /><CloudCorner low /></span>
+            <span className="intro-enter-leaf intro-enter-leaf--right" aria-hidden="true"><CloudCorner /><CloudCorner low /></span>
+            <span className="intro-enter-label">{copy.enter}</span>
           </button>
         </div>
       </section>

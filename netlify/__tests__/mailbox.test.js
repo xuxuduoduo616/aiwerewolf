@@ -74,4 +74,50 @@ describe('mailbox', () => {
     guardStore.setBlobsStoreForTest({ getWithMetadata: async () => { throw new Error('down'); }, set: async () => ({ modified: true }) });
     expect((await sync({ notices: [], readIds: [] })).statusCode).toBe(503);
   });
+
+  it('refuses requests it cannot count, before it contacts the account service', async () => {
+    guardStore.setBlobsStoreForTest({ getWithMetadata: async () => { throw new Error('down'); }, set: async () => { throw new Error('down'); } });
+    const refused = await sync({ notices: [], readIds: [] });
+    expect([refused.statusCode, json(refused)]).toEqual([503, { code: 'GUARD_STORE_UNAVAILABLE' }]);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('sends the token only to a safe account address, and never follows a redirect', async () => {
+    await sync({ notices: [], readIds: [] });
+    expect(fetch.mock.calls[0][0]).toBe('https://example.supabase.co/auth/v1/user');
+    expect(fetch.mock.calls[0][1].redirect).toBe('error');
+    fetch.mockClear();
+    for (const url of ['http://example.com', 'https://user:secret@example.com', 'https://example.com/path', 'nonsense']) {
+      vi.stubEnv('SUPABASE_URL', url);
+      expect(json(await sync({ notices: [], readIds: [] }))).toEqual({ code: 'MAILBOX_NOT_CONFIGURED' });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('answers a preflight, and sends CORS headers to allowed origins only', async () => {
+    const preflight = await sync({}, A, { httpMethod: 'OPTIONS', headers: { origin: ORIGIN } });
+    expect(preflight.statusCode).toBe(204);
+    expect(preflight.headers).toMatchObject({
+      'Access-Control-Allow-Origin': ORIGIN, 'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type', Vary: 'Origin',
+    });
+    const refused = await sync({}, A, { httpMethod: 'OPTIONS', headers: { origin: 'https://evil.example' } });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.headers).not.toHaveProperty('Access-Control-Allow-Origin');
+    const answers = [await sync({ notices: [], readIds: [] }), await sync({ notices: 'x' }), await sync({}, A, { headers: { origin: ORIGIN } })];
+    expect(answers.map(answer => answer.statusCode)).toEqual([200, 400, 401]);
+    for (const answer of answers) expect(answer.headers).toMatchObject({ 'Access-Control-Allow-Origin': ORIGIN, 'X-Content-Type-Options': 'nosniff' });
+    const method = await sync({}, A, { httpMethod: 'GET' });
+    expect([method.statusCode, method.headers.Allow]).toEqual([405, 'POST, OPTIONS']);
+  });
+
+  it('tells a timeout from an outage of the account service', async () => {
+    fetch.mockImplementation(async () => new Response('{}', { status: 500 }));
+    const outage = await sync({ notices: [], readIds: [] });
+    expect([outage.statusCode, json(outage)]).toEqual([502, { code: 'MAILBOX_UNAVAILABLE' }]);
+    const caller = new AbortController();
+    fetch.mockImplementation(() => { caller.abort(); return new Promise(() => {}); });
+    const late = await sync({ notices: [], readIds: [] }, A, { signal: caller.signal });
+    expect([late.statusCode, json(late)]).toEqual([504, { code: 'REQUEST_TIMEOUT' }]);
+  });
 });

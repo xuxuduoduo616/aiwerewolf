@@ -5,6 +5,7 @@ const require = createRequire(import.meta.url);
 const guardStore = require('../functions/_shared/guardStore.cjs');
 const ticketFn = require('../functions/support-ticket.cjs');
 const adminFn = require('../functions/ticket-admin.cjs');
+const cleanupFn = require('../functions/ticket-cleanup.cjs');
 const ticketStore = require('../functions/_shared/tickets.cjs');
 const { isValidImage } = require('../functions/_shared/imageCheck.cjs');
 
@@ -40,8 +41,15 @@ describe('support tickets', () => {
   const admin = (body, { cookie = '', origin = ORIGIN } = {}) => adminFn.handleEvent({
     httpMethod: 'POST', headers: { origin, cookie, 'x-nf-client-connection-ip': IP }, body: JSON.stringify(body),
   });
-  const get = (query, cookie) => adminFn.handleEvent({ httpMethod: 'GET', headers: { cookie }, queryStringParameters: query });
+  const get = (query, cookie, extra = {}) => adminFn.handleEvent({ httpMethod: 'GET', headers: { cookie }, queryStringParameters: query, ...extra });
   const ownerCookie = async () => (await admin({ action: 'sign-in', secret: ADMIN_SECRET })).headers['Set-Cookie'].split(';')[0];
+  const dayOf = daysAgo => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10).replaceAll('-', '');
+  /** A distinct reference suffix; a larger index sorts first in a listing that goes by reference. */
+  const suffix = index => [...String(index).padStart(6, '0')].map(digit => 'ABCDEFGHJK'[digit]).join('');
+  const saveTicket = (reference, receivedAt) => {
+    records.set(`ticket:${reference}`, { data: { reference, receivedAt, status: 'received', category: 'other', title: 'T' } });
+    return reference;
+  };
   const tickets = () => [...records].filter(([key]) => key.startsWith('ticket:')).map(([, entry]) => entry.data);
 
   beforeEach(() => {
@@ -70,7 +78,11 @@ describe('support tickets', () => {
         return { modified: true };
       },
       delete: async key => { if (failDeletes) throw new Error('store offline'); records.delete(key); },
-      list: async ({ prefix }) => ({ blobs: [...records.keys()].filter(key => key.startsWith(prefix)).map(key => ({ key })) }),
+      // Small pages, so every listing in this file crosses a page boundary.
+      async* list({ prefix }) {
+        const keys = [...records.keys()].filter(key => key.startsWith(prefix)).sort();
+        for (let start = 0; start < keys.length; start += 7) yield { blobs: keys.slice(start, start + 7).map(key => ({ key })) };
+      },
     });
   });
   afterEach(() => {
@@ -260,17 +272,98 @@ describe('support tickets', () => {
     });
 
     it('pages through many tickets without skipping any', async () => {
-      const day = new Date().toISOString().slice(0, 10).replaceAll('-', '');
-      const suffix = index => [...String(index).padStart(6, '0')].map(digit => 'ABCDEFGHJK'[digit]).join('');
-      for (let index = 0; index < 60; index += 1) {
-        const reference = `AW-${day}-${suffix(index)}`;
-        records.set(`ticket:${reference}`, { data: { reference, receivedAt: new Date().toISOString(), status: 'received', category: 'other', title: 'T' } });
-      }
+      for (let index = 0; index < 60; index += 1) saveTicket(`AW-${dayOf(0)}-${suffix(index)}`, new Date().toISOString());
       const cookie = await ownerCookie();
       const first = json(await get({}, cookie));
       const second = json(await get({ before: first.next }, cookie));
       expect([first.tickets.length, second.tickets.length, second.next]).toEqual([50, 10, null]);
       expect(new Set([...first.tickets, ...second.tickets].map(item => item.reference)).size).toBe(60);
+    });
+
+    describe('pages of one busy day', () => {
+      let newestFirst;
+      let cookie;
+      const at = minute => new Date(Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`) + minute * 60_000).toISOString();
+      const references = listed => listed.tickets.map(item => item.reference);
+
+      beforeEach(async () => {
+        // The random suffix says nothing about the time: here the oldest ticket has the highest one.
+        newestFirst = Array.from({ length: 120 }, (_, index) => saveTicket(`AW-${dayOf(0)}-${suffix(index)}`, at(120 - index)));
+        newestFirst.push(saveTicket(`AW-${dayOf(1)}-ZZZZZZ`, new Date(Date.now() - 86_400_000).toISOString()));
+        cookie = await ownerCookie();
+      });
+
+      it('go from the newest ticket to the oldest, across pages', async () => {
+        const seen = [];
+        let before;
+        do {
+          const page = json(await get({ before }, cookie));
+          expect(page.total).toBe(121);
+          seen.push(...references(page));
+          before = page.next;
+        } while (before);
+        expect(seen).toEqual(newestFirst);
+      });
+
+      it('continue at the same place when the last ticket of a page is deleted', async () => {
+        const first = json(await get({}, cookie));
+        await admin({ action: 'delete', reference: first.tickets.at(-1).reference }, { cookie });
+        expect(references(json(await get({ before: first.next }, cookie)))).toEqual(newestFirst.slice(50, 100));
+      });
+
+      it('accept a plain reference, and never skip tickets when it is gone', async () => {
+        expect(references(json(await get({ before: newestFirst[9] }, cookie)))[0]).toBe(newestFirst[10]);
+        records.delete(`ticket:${newestFirst[9]}`);
+        expect(references(json(await get({ before: newestFirst[9] }, cookie)))[0]).toBe(newestFirst[0]);
+      });
+
+      it('end without a cursor when a page is exactly full', async () => {
+        for (const reference of newestFirst.slice(50)) records.delete(`ticket:${reference}`);
+        const only = json(await get({}, cookie));
+        expect([only.tickets.length, only.next]).toEqual([50, null]);
+      });
+
+      it.each(['x', 'ticket:other', 'AW-20260101-ABCDEF~', 'AW-20260101-ABCDEF~soon', '../AW-20260101-ABCDEF', `AW-20260101-ABCDEF~${'9'.repeat(20)}`])(
+        'refuse the cursor %s', async (before) => {
+          const refused = await get({ before }, cookie);
+          expect([refused.statusCode, json(refused)]).toEqual([400, { code: 'INVALID_CURSOR' }]);
+        },
+      );
+    });
+
+    it('answers before it deletes expired tickets, and deletes a limited number', async () => {
+      const cookie = await ownerCookie();
+      const reference = saveTicket(`AW-${dayOf(0)}-ABCDEF`, new Date().toISOString());
+      for (let index = 0; index < 30; index += 1) {
+        records.set(`ticket:AW-20200101-${suffix(index)}`, { data: {} });
+        records.set(`screenshot:AW-20200101-${suffix(index)}`, { data: {} });
+      }
+      const work = [];
+      const listed = json(await get({}, cookie, { waitUntil: promise => work.push(promise) }));
+      expect([listed.total, listed.tickets.map(item => item.reference)]).toEqual([1, [reference]]);
+      expect(work).toHaveLength(1);
+      await work[0];
+      const left = [...records.keys()].filter(key => key.includes('AW-2020'));
+      expect([left.filter(key => key.startsWith('ticket:')).length, left.filter(key => key.startsWith('screenshot:')).length]).toEqual([10, 10]);
+    });
+
+    it('limits test alerts, because each one is a real email', async () => {
+      const cookie = await ownerCookie();
+      const testAlert = () => admin({ action: 'test-alert' }, { cookie });
+      expect(json(await testAlert())).toEqual({ code: 'ALERTS_NOT_CONFIGURED' });
+      vi.stubEnv('RESEND_API_KEY', 'test-key');
+      vi.stubEnv('TICKET_ALERT_TO', 'owner@example.com');
+      vi.stubEnv('TICKET_ALERT_FROM', 'tickets@example.com');
+      const send = vi.fn(async () => new Response('{}', { status: 200 }));
+      vi.stubGlobal('fetch', send);
+      try {
+        expect((await admin({ action: 'test-alert' })).statusCode).toBe(401);
+        for (let count = 0; count < 5; count += 1) expect((await testAlert()).statusCode).toBe(200);
+        const limited = await testAlert();
+        expect([limited.statusCode, json(limited)]).toEqual([429, { code: 'RATE_LIMITED' }]);
+        expect(Number(limited.headers['Retry-After'])).toBeGreaterThan(3500);
+        expect(send).toHaveBeenCalledTimes(5);
+      } finally { vi.unstubAllGlobals(); }
     });
   });
 
@@ -279,6 +372,54 @@ describe('support tickets', () => {
     for (const entry of [key('ticket', 92), key('screenshot', 92), key('ticket', 89), key('screenshot', 89)]) records.set(entry, { data: {} });
     expect(await ticketStore.deleteExpiredTickets()).toBe(2);
     expect([...records.keys()]).toEqual([key('ticket', 89), key('screenshot', 89)]);
+  });
+
+  describe('daily cleanup', () => {
+    const warnings = () => console.warn.mock.calls.map(([line]) => JSON.parse(line));
+    const run = () => cleanupFn.default(new Request(`${ORIGIN}/.netlify/functions/ticket-cleanup`, { method: 'POST' }));
+
+    beforeEach(() => {
+      vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      for (let index = 0; index < 50; index += 1) {
+        records.set(`ticket:AW-20200101-${suffix(index)}`, { data: {} });
+        records.set(`screenshot:AW-20200101-${suffix(index)}`, { data: {} });
+      }
+      saveTicket(`AW-${dayOf(0)}-ABCDEF`, new Date().toISOString());
+    });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('deletes every expired record on every page, and logs one summary', async () => {
+      expect((await run()).status).toBe(204);
+      expect([...records.keys()]).toEqual([`ticket:AW-${dayOf(0)}-ABCDEF`]);
+      expect(console.log.mock.calls.map(([line]) => JSON.parse(line)))
+        .toEqual([{ event: 'ticket_cleanup', outcome: 'complete', deleted: 100, failed: 0 }]);
+      expect(warnings()).toEqual([]);
+    });
+
+    it('goes on after a failed delete, and reports what is left without naming it', async () => {
+      const broken = new Set([`ticket:AW-20200101-${suffix(3)}`, `screenshot:AW-20200101-${suffix(44)}`]);
+      const original = records.delete.bind(records);
+      records.delete = (key) => { if (broken.has(key)) throw new Error(`cannot delete ${key}`); return original(key); };
+      expect((await run()).status).toBe(500);
+      expect([...records.keys()].filter(key => key.includes('AW-2020')).sort()).toEqual([...broken].sort());
+      expect(warnings()).toEqual([{ event: 'ticket_cleanup', outcome: 'incomplete', deleted: 98, failed: 2, code: 'blobs-delete-error' }]);
+    });
+
+    it('reports a listing that fails or runs out of time', async () => {
+      const store = list => guardStore.setBlobsStoreForTest({ getWithMetadata: async () => null, set: async () => ({ modified: true }), delete: async () => {}, list });
+      store(async function* list() { throw new Error('store offline'); });
+      expect((await run()).status).toBe(500);
+      store(() => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) }));
+      vi.useFakeTimers();
+      try {
+        const pending = run();
+        await vi.advanceTimersByTimeAsync(25_000);
+        expect((await pending).status).toBe(500);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally { vi.useRealTimers(); }
+      expect(warnings().map(line => line.code)).toEqual(['blobs-list-error', 'blobs-timeout']);
+    });
   });
 
   it('emails the owner without player text, and still saves the ticket when email fails', async () => {

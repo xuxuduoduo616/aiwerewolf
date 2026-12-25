@@ -67,6 +67,8 @@ Function 只需要下列服务端配置名称；本文件不记录任何值：
 | `OPTIONS` + 合法 origin | `204`，仅返回限定 CORS headers |
 | 非 `GET`/`POST`/`OPTIONS` | `405 METHOD_NOT_ALLOWED` |
 | bearer 缺失、畸形、无效或过期 | `401 UNAUTHORIZED` |
+| 同一网络每分钟超过 120 次，或同一账号每分钟超过 60 次 | `429 RATE_LIMITED` + `Retry-After` |
+| 限流存储不可用 | `503 GUARD_STORE_UNAVAILABLE`，无 RPC |
 | POST content type 非 JSON | `415 UNSUPPORTED_MEDIA_TYPE` |
 | body 超过 8 KiB | `413 BODY_TOO_LARGE` |
 | JSON/对象/字段/action/参数/幂等键非法 | 对应稳定 `400` code |

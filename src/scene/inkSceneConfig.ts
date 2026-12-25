@@ -1,6 +1,7 @@
 import type { ShellView } from '../components/GlobalShell';
 import type { LobbySubview } from '../lobbyFeatures';
 import type { VillageTime } from '../settings/displaySettings';
+import { SCENE_PREVIEWS } from './scenePreviews';
 
 export type InkSceneId =
   | 'sign-in'
@@ -21,6 +22,9 @@ export type MotionZone = readonly [number, number, number, number, number, numbe
 
 /** Normalized lantern point [x, y, radius, warmth] in 0..1 image space. */
 export type LanternPoint = readonly [number, number, number, number];
+
+/** Normalized ellipse of open water [cx, cy, rx, ry] in 0..1 image space. */
+export type WaterPool = readonly [number, number, number, number];
 
 export interface InkParticleProfile {
   readonly leaves: number;
@@ -44,6 +48,8 @@ export interface InkSceneSpec {
     readonly radius: number;
     readonly crimsonRim: number;
     readonly pulse: number;
+    /** Keeps moonlight off dark ink. Scenes with `inkLine` always do. */
+    readonly guardInk?: boolean;
   };
   readonly mist: {
     readonly yStart: number;
@@ -58,7 +64,14 @@ export interface InkSceneSpec {
     readonly yEnd: number;
     readonly strength: number;
     readonly speed: number;
+    /** Open water only (up to 4). Left out, the whole yStart..yEnd band ripples. */
+    readonly pools?: readonly WaterPool[];
   };
+  /**
+   * Deepens painted ink contours in the shader; never brightens. Off when left
+   * out. `compact` is for phones, where the painting is scaled down and needs less.
+   */
+  readonly inkLine?: { readonly wide: number; readonly compact: number };
   readonly foliageZones: readonly MotionZone[];
   readonly clothZones: readonly MotionZone[];
   readonly lanterns: readonly LanternPoint[];
@@ -87,7 +100,8 @@ export const INK_SCENES: Record<InkSceneId, InkSceneSpec> = {
     mobileFocal: [0.8, 0.44],
     fallbackGradient:
       'radial-gradient(circle at 70% 24%, rgba(185, 195, 206, 0.14), transparent 36%), linear-gradient(180deg, #0b0d11 0%, #151920 55%, #090b0e 100%)',
-    moon: { x: 0.695, y: 0.24, radius: 0.17, crimsonRim: 0.34, pulse: 0.08 },
+    // The painted disc is 0.218 image heights in radius; the shader's rim peaks at 0.92 × radius.
+    moon: { x: 0.70, y: 0.24, radius: 0.237, crimsonRim: 0.14, pulse: 0.06, guardInk: true },
     mist: { yStart: 0.56, yEnd: 0.96, speed: 0.018, density: 0.34, tint: [0.68, 0.72, 0.76] },
     water: { enabled: false, yStart: 0.85, yEnd: 1.0, strength: 0, speed: 1.0 },
     foliageZones: [
@@ -118,20 +132,34 @@ export const INK_SCENES: Record<InkSceneId, InkSceneSpec> = {
     mobileFocal: [0.64, 0.42],
     fallbackGradient:
       'radial-gradient(circle at 74% 24%, rgba(196, 200, 208, 0.15), transparent 36%), linear-gradient(180deg, #0a0c10 0%, #151920 52%, #080a0d 100%)',
-    moon: { x: 0.74, y: 0.24, radius: 0.16, crimsonRim: 0.32, pulse: 0.07 },
+    // The painted disc is LOBBY_MOON (villageGeometry.ts); the shader's rim peaks at
+    // 0.92 × radius, in image heights, so 0.17 lays it on the painted edge.
+    moon: { x: 0.69, y: 0.196, radius: 0.17, crimsonRim: 0.32, pulse: 0.07 },
     mist: { yStart: 0.46, yEnd: 0.82, speed: 0.015, density: 0.32, tint: [0.70, 0.74, 0.78] },
-    water: { enabled: true, yStart: 0.76, yEnd: 1.0, strength: 0.0024, speed: 1.15 },
+    water: {
+      enabled: true, yStart: 0.76, yEnd: 1.0, strength: 0.0024, speed: 1.15,
+      // The lake, the channel with the window reflections, the inlet by the stilts, the near shore.
+      pools: [
+        [0.555, 0.885, 0.105, 0.055],
+        [0.605, 0.835, 0.040, 0.030],
+        [0.710, 0.905, 0.070, 0.028],
+        [0.520, 0.985, 0.090, 0.028],
+      ],
+    },
+    inkLine: { wide: 1.2, compact: 0.7 },
     foliageZones: [
-      [0.94, 0.42, 0.11, 0.34, 0.0046, 0.0020, 0.68],
+      // Bamboo crown only: it ends above every roof, so the houses stand still.
+      [0.95, 0.20, 0.12, 0.22, 0.0046, 0.0020, 0.68],
       [0.07, 0.20, 0.14, 0.22, 0.0036, 0.0018, 0.54],
       [0.08, 0.82, 0.12, 0.18, 0.0038, 0.0018, 0.74],
     ],
     clothZones: [],
     lanterns: [
-      [0.58, 0.64, 0.032, 0.90],
-      [0.67, 0.68, 0.028, 0.85],
-      [0.46, 0.66, 0.026, 0.75],
-      [0.77, 0.65, 0.024, 0.70],
+      // Lodging's two lanterns, the Terrace hall's lantern, the lit window of the Folk house.
+      [0.923, 0.685, 0.032, 0.90],
+      [0.826, 0.691, 0.028, 0.85],
+      [0.780, 0.583, 0.024, 0.75],
+      [0.607, 0.620, 0.026, 0.75],
     ],
     foreground: { bambooRight: true, pineTop: true, opacity: 0.42 },
     particles: { leaves: 9, petals: 5, embers: 14, inkMotes: 24, windX: -0.38, windY: 0.25 },
@@ -297,6 +325,8 @@ const toDayScene = (scene: InkSceneSpec): InkSceneSpec => ({
   moon: { ...scene.moon, crimsonRim: 0, pulse: 0 },
   mist: { ...scene.mist, density: scene.mist.density * 1.6, tint: [0.97, 0.94, 0.88] },
   lanterns: [],
+  // Day contours come from the inked copy in ink-world.css.
+  inkLine: undefined,
   particles: { ...scene.particles, embers: 0 },
 });
 
@@ -307,6 +337,9 @@ const DAY_SCENES = Object.fromEntries(
 /** Returns a stable object per scene and mode, so effects can depend on it. */
 export const resolveInkScene = (id: InkSceneId, villageTime: VillageTime): InkSceneSpec =>
   (villageTime === 'day' ? DAY_SCENES : INK_SCENES)[id];
+
+/** The tiny inline copy that stands in until the painting itself has loaded. */
+export const scenePreview = (scene: InkSceneSpec): string | undefined => SCENE_PREVIEWS[scene.imageSrc.split('?')[0]];
 
 export const resolveShellSceneId = (
   utilityView: string | null,

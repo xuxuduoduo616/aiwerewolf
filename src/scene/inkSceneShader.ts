@@ -1,4 +1,4 @@
-import type { InkSceneSpec, LanternPoint, MotionZone } from './inkSceneConfig';
+import type { InkSceneSpec, LanternPoint, MotionZone, WaterPool } from './inkSceneConfig';
 
 const VERTEX_SHADER = `
 attribute vec2 a_position;
@@ -31,10 +31,14 @@ uniform vec2 u_parallax;
 
 uniform vec4 u_moon;        // x, y, radius, crimsonRim
 uniform float u_moonPulse;
+uniform float u_moonGuard;     // 1: moonlight stays off the ink even without contours
 uniform vec4 u_mistParams;  // yStart, yEnd, speed, density
 uniform vec3 u_mistTint;
 uniform vec4 u_water;       // enabled, yStart, yEnd, strength
 uniform float u_waterSpeed;
+uniform vec4 u_waterPool[4];   // cx, cy, rx, ry
+uniform float u_waterPooled;   // 1: ripple only inside the pools; 0: the whole band
+uniform float u_inkLine;       // dark-side contour strength; 0 = off
 
 uniform vec4 u_foliageRect[3]; // cx, cy, rx, ry
 uniform vec3 u_foliageAmp[3];  // ampX, ampY, speed
@@ -81,6 +85,30 @@ vec2 coverUv(vec2 uv, vec2 viewRes, vec2 texRes, vec2 focal) {
     scale.x = viewAspect / texAspect;
   }
   return (uv - focal) * scale + focal;
+}
+
+float luma(vec3 c) {
+  return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+// Deepens strokes already darker than their surroundings. It never brightens, so
+// there are no pale halos, and the threshold leaves sky grain and moon texture alone.
+vec3 deepenInk(vec3 color, vec2 at, float strength) {
+  vec2 px = 2.6 / u_texResolution;
+  vec2 dg = px * 0.7071;
+  float around = luma(texture2D(u_tex, at + vec2(px.x, 0.0)).rgb)
+    + luma(texture2D(u_tex, at - vec2(px.x, 0.0)).rgb)
+    + luma(texture2D(u_tex, at + vec2(0.0, px.y)).rgb)
+    + luma(texture2D(u_tex, at - vec2(0.0, px.y)).rgb)
+    + luma(texture2D(u_tex, at + dg).rgb)
+    + luma(texture2D(u_tex, at - dg).rgb)
+    + luma(texture2D(u_tex, at + vec2(dg.x, -dg.y)).rgb)
+    + luma(texture2D(u_tex, at + vec2(-dg.x, dg.y)).rgb);
+  float lum = luma(color);
+  float below = around * 0.125 - lum;
+  float stroke = smoothstep(0.02, 0.12, below) * (1.0 - smoothstep(0.18, 0.40, lum));
+  float cut = min(below * strength * stroke / max(lum, 0.06), 0.34);
+  return color * (1.0 - max(cut, 0.0));
 }
 
 void main() {
@@ -130,6 +158,18 @@ void main() {
   float shimmer = 0.0;
   if (u_water.x > 0.5) {
     waterMask = smoothstep(u_water.y, u_water.y + 0.055, uv.y) * (1.0 - smoothstep(u_water.z - 0.02, u_water.z + 0.02, uv.y));
+    // Keep rocks, stilts and steps on the bank still.
+    if (u_waterPooled > 0.5) {
+      float pool = 0.0;
+      for (int i = 0; i < 4; i++) {
+        vec4 rect = u_waterPool[i];
+        if (rect.z > 0.001 && rect.w > 0.001) {
+          vec2 d = (uv - rect.xy) / rect.zw;
+          pool = max(pool, 1.0 - smoothstep(0.45, 1.0, dot(d, d)));
+        }
+      }
+      waterMask *= pool;
+    }
     if (waterMask > 0.001) {
       float depthFactor = clamp((uv.y - u_water.y) / max(u_water.z - u_water.y, 0.01), 0.0, 1.0);
       float w1 = sin(uv.y * 125.0 - u_time * u_waterSpeed * 2.1 + uv.x * 16.0);
@@ -143,6 +183,10 @@ void main() {
 
   vec2 sampleUv = clamp(uv + swayOffset, vec2(0.002), vec2(0.998));
   vec3 color = texture2D(u_tex, sampleUv).rgb;
+  // Read at the displaced point, so contours travel with the wind and never ghost.
+  if (u_inkLine > 0.001) {
+    color = deepenInk(color, sampleUv, u_inkLine * (1.0 - 0.7 * waterMask));
+  }
 
   // Crossfade seamlessly from the previous scene during view transitions.
   if (u_mix < 0.999) {
@@ -180,10 +224,12 @@ void main() {
     float moonDist = length(moonDelta);
     float breathe = 0.5 + 0.5 * sin(u_time * 0.48);
     float moonHalo = exp(-pow(moonDist / (u_moon.z * 1.45), 2.0));
-    color += vec3(0.84, 0.88, 0.94) * moonHalo * u_moonPulse * (0.55 + 0.45 * breathe);
+    // With contours or the guard on, moonlight stays off the ink: peaks and cloud edges keep their black.
+    float moonProtect = max(u_inkLine, u_moonGuard) > 0.001 ? smoothstep(0.05, 0.20, luma(color)) : 1.0;
+    color += vec3(0.84, 0.88, 0.94) * moonHalo * moonProtect * u_moonPulse * (0.55 + 0.45 * breathe);
     if (u_moon.w > 0.01) {
       float rimRing = exp(-pow((moonDist - u_moon.z * 0.92) / (u_moon.z * 0.24), 2.0));
-      color += vec3(0.76, 0.20, 0.18) * rimRing * u_moon.w * (0.14 + 0.09 * breathe);
+      color += vec3(0.76, 0.20, 0.18) * rimRing * moonProtect * u_moon.w * (0.14 + 0.09 * breathe);
     }
   }
 
@@ -263,15 +309,10 @@ const padZones = (zones: readonly MotionZone[], maxCount: number): { rects: Floa
   return { rects, amps };
 };
 
-const padLanterns = (lanterns: readonly LanternPoint[], maxCount: number): Float32Array => {
+/** Packs lanterns or water pools into a fixed-size vec4 array; unused slots stay zero. */
+const padQuads = (quads: readonly (LanternPoint | WaterPool)[], maxCount: number): Float32Array => {
   const data = new Float32Array(maxCount * 4);
-  for (let i = 0; i < Math.min(lanterns.length, maxCount); i += 1) {
-    const [x, y, r, w] = lanterns[i];
-    data[i * 4] = x;
-    data[i * 4 + 1] = y;
-    data[i * 4 + 2] = r;
-    data[i * 4 + 3] = w;
-  }
+  quads.slice(0, maxCount).forEach((quad, i) => data.set(quad, i * 4));
   return data;
 };
 
@@ -315,8 +356,8 @@ export class InkWebGLRenderer {
 
     const uniformNames = [
       'u_tex', 'u_prevTex', 'u_mix', 'u_time', 'u_resolution', 'u_texResolution',
-      'u_prevTexResolution', 'u_focal', 'u_parallax', 'u_moon', 'u_moonPulse',
-      'u_mistParams', 'u_mistTint', 'u_water', 'u_waterSpeed',
+      'u_prevTexResolution', 'u_focal', 'u_parallax', 'u_moon', 'u_moonPulse', 'u_moonGuard',
+      'u_mistParams', 'u_mistTint', 'u_water', 'u_waterSpeed', 'u_waterPool[0]', 'u_waterPooled', 'u_inkLine',
       'u_foliageRect[0]', 'u_foliageAmp[0]', 'u_clothRect[0]', 'u_clothAmp[0]', 'u_lanterns[0]',
     ];
     this.uniforms = {};
@@ -508,6 +549,7 @@ export class InkWebGLRenderer {
 
     gl.uniform4f(uniforms['u_moon'], scene.moon.x, scene.moon.y, scene.moon.radius, scene.moon.crimsonRim);
     gl.uniform1f(uniforms['u_moonPulse'], scene.moon.pulse);
+    gl.uniform1f(uniforms['u_moonGuard'], scene.moon.guardInk ? 1 : 0);
 
     gl.uniform4f(uniforms['u_mistParams'], scene.mist.yStart, scene.mist.yEnd, scene.mist.speed, scene.mist.density);
     gl.uniform3f(uniforms['u_mistTint'], scene.mist.tint[0], scene.mist.tint[1], scene.mist.tint[2]);
@@ -520,6 +562,12 @@ export class InkWebGLRenderer {
       scene.water.strength,
     );
     gl.uniform1f(uniforms['u_waterSpeed'], scene.water.speed);
+    const pools = scene.water.pools ?? [];
+    gl.uniform4fv(uniforms['u_waterPool[0]'], padQuads(pools, 4));
+    gl.uniform1f(uniforms['u_waterPooled'], pools.length > 0 ? 1 : 0);
+
+    const inkLine = scene.inkLine;
+    gl.uniform1f(uniforms['u_inkLine'], inkLine ? (this.isCompact ? inkLine.compact : inkLine.wide) : 0);
 
     const foliage = padZones(scene.foliageZones, 3);
     gl.uniform4fv(uniforms['u_foliageRect[0]'], foliage.rects);
@@ -529,7 +577,7 @@ export class InkWebGLRenderer {
     gl.uniform4fv(uniforms['u_clothRect[0]'], cloth.rects);
     gl.uniform3fv(uniforms['u_clothAmp[0]'], cloth.amps);
 
-    gl.uniform4fv(uniforms['u_lanterns[0]'], padLanterns(scene.lanterns, 4));
+    gl.uniform4fv(uniforms['u_lanterns[0]'], padQuads(scene.lanterns, 4));
 
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }

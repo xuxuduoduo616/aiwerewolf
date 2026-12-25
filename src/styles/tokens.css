@@ -95,8 +95,8 @@
   --mount-edge: rgb(232 224 203 / 0.2);
   --mount-rod: #4a4036;
 
-  /* ── Standalone arrival page (restored live-site intro, commit 50f95f4) ── */
-  --radius-intro-pill: 999px;
+  /* ── Standalone arrival page (DESIGN.md section 5) ── */
+  --z-intro-lamplight: -3;
   --z-intro-ink: 2;
   --z-intro-hero: 3;
   --z-intro-nav: 4;
@@ -109,9 +109,10 @@
   --fs-intro-tagline: clamp(13px, 1.3vw, 18px);
   --fs-intro-tagline-zh: clamp(16px, 1.5vw, 21px);
   --fs-intro-tagline-sm: 12.5px;
-  --fs-intro-enter: 14px;
-  --fs-intro-enter-zh: 16px;
-  --fs-intro-enter-sm: 12.5px;
+  --fs-intro-enter: clamp(16px, 1.24vw, 19px);
+  --fs-intro-enter-zh: clamp(20px, 1.6vw, 24px);
+  --fs-intro-enter-sm: 15px;
+  --fs-intro-enter-zh-sm: 20px;
   --intro-font-display: 'Cinzel', Georgia, serif;
   --intro-font-title: 'Cinzel', 'Fondamento', Georgia, serif;
   --intro-font-zh: 'STKaiti', 'Kaiti SC', 'KaiTi', 'Songti SC', serif;
@@ -123,15 +124,27 @@
   --intro-ivory-72: rgba(240, 233, 219, 0.72);
   --intro-ivory-68: rgba(240, 233, 219, 0.68);
   --intro-bg: #050608;
-  --intro-sky-bg: radial-gradient(70vmax 46vmax at 76% 16%, rgba(178, 186, 198, 0.09), transparent 62%), linear-gradient(180deg, #040507 0%, #080a0d 38%, #11141a 62%, #171b22 74%, #0b0d10 100%);
+  --intro-sky-bg:
+    radial-gradient(64vmax 44vmax at 80% 18%, rgba(178, 186, 198, 0.1), transparent 62%),
+    linear-gradient(180deg, #050709 0%, #080b0f 32%, #111820 52%, #212c37 68%, #313d4a 82%, #1a222b 89%, #0b0f14 100%);
   --intro-moon-halo-bg: radial-gradient(circle at 57% 58%, rgba(236, 226, 204, 0.12) 0%, rgba(236, 226, 204, 0.045) 13%, rgba(236, 226, 204, 0.012) 26%, transparent 42%);
-  --intro-mist-high-bg: radial-gradient(ellipse at 40% 50%, rgba(170, 178, 190, 0.11), transparent 66%);
-  --intro-mist-low-bg: radial-gradient(ellipse at 60% 50%, rgba(170, 178, 190, 0.1), transparent 64%);
-  --intro-vignette-bg: radial-gradient(ellipse at 50% 44%, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+  --intro-dusk-bg: #04070d;
+  --intro-vignette-bg: radial-gradient(ellipse at 50% 58%, transparent 56%, rgba(0, 0, 0, 0.5) 100%);
   --intro-grain-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='0.6'/></svg>");
-  --intro-enter-bg: #ebe4d4;
-  --intro-enter-hover-bg: #f7f3ea;
-  --intro-enter-fg: #0b0c0e;
+  /* The door: Start Game's night cinnabar (--action), deepened like old lacquer. The page is
+     night at any village time, so these do not follow --action into the day. */
+  --intro-enter-bg: linear-gradient(180deg, #da7564 0, #cb5a4c 3px, #c04a3f 22%, #b03d34 58%, #932f28 88%, #7f2620 100%);
+  --intro-enter-fg: #fbf3e4;
+  --intro-enter-carve: 0 1px 2px rgba(60, 10, 8, 0.6);
+  --intro-enter-line: rgba(246, 222, 182, 0.62);
+  --intro-enter-edge: rgba(236, 176, 152, 0.62);
+  --intro-enter-shadow: 0 10px 28px rgba(3, 4, 7, 0.55), 0 0 30px rgba(184, 67, 58, 0.24);
+  --intro-enter-gap: radial-gradient(closest-side, rgba(255, 150, 92, 0.24), transparent);
+  --intro-enter-light-bg: radial-gradient(closest-side, rgba(236, 104, 70, 0.4), rgba(214, 96, 58, 0.14) 52%, transparent);
+  --intro-cloud-jade: #9fd8c4;
+  --intro-cloud-gold: #f0cc8a;
+  --intro-cloud-ivory: #fff0d2;
+  --intro-cloud-rose: #ffb79c;
   --intro-veil-bg: #050505;
 }
 

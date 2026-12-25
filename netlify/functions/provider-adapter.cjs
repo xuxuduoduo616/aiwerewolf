@@ -4,12 +4,13 @@ const { GoogleGenAI, ThinkingLevel } = require('@google/genai');
 const guardStore = require('./_shared/guardStore.cjs');
 const {
   createDeadline,
+  createV2Handler,
   waitWithin,
   HttpBodyError,
-  readBoundedBody,
-  requestHeaders,
+  readEventBody,
   methodHeaders,
   retryAfter,
+  runInBackground,
 } = require('./_shared/http.cjs');
 
 const MODEL_REGISTRY = Object.freeze({
@@ -142,9 +143,12 @@ const DEEPSEEK_FALLBACK_MIN_REMAINING_MS = 8000;
 let capabilityCache = null;
 let deepseekCapabilityCache = null;
 let doubaoCapabilityCache = null;
+const probes = new Map();
 const circuits = new Map();
 const requestCounters = new Map();
 
+// Upper bound for the input tokens of a request, with room for the system instruction.
+const promptBytes = request => Buffer.byteLength(request.prompt, 'utf8') + 128;
 const estimateTokens = (text) => Math.ceil(String(text || '').length / 4);
 const estimateCost = (model, inputTokens, maxTokens = MODEL_REGISTRY[model]?.maxOutputTokens) => {
   const cfg = MODEL_REGISTRY[model];
@@ -216,12 +220,12 @@ const checkIpSoftTier = (ip, request) => guardStore.checkRateLimit({
 });
 
 const recordLlmTelemetry = (request, counters) => {
-  void Promise.resolve().then(() => guardStore.incrementDailyTelemetry({
-    ...guardOptions(request.deadline),
+  void runInBackground(request.event, budget => guardStore.incrementDailyTelemetry({
+    ...budget,
     onStoreError: 'fallback',
     day: request.day,
     counters,
-  })).catch(() => {});
+  }));
 };
 
 const classifyError = (error) => {
@@ -310,6 +314,28 @@ const arkJson = (path, options, deadline, limitMs) => providerJson(ARK_BASE_URL 
   headers: { Authorization: 'Bearer ' + process.env.ARK_API_KEY, 'Content-Type': 'application/json' },
 }, deadline, limitMs);
 
+// Concurrent requests on a cold instance share one read-only probe per catalog.
+// The probe has its own deadline, so a request that leaves early does not end it
+// for the others. An older probe may belong to a paused instance: start again.
+const sharedProbe = async (catalog, deadline, probe, unavailable) => {
+  let running = probes.get(catalog);
+  if (!running || Date.now() - running.startedAt >= CAPABILITY_TIMEOUT_MS) {
+    const own = createDeadline(CAPABILITY_TIMEOUT_MS);
+    const started = { startedAt: Date.now() };
+    started.result = probe(own).finally(() => {
+      own.dispose();
+      if (probes.get(catalog) === started) probes.delete(catalog);
+    });
+    probes.set(catalog, started);
+    running = started;
+  }
+  try {
+    return await waitWithin(running.result, deadline.signal);
+  } catch {
+    return unavailable;
+  }
+};
+
 // AI Gateway publishes Gemini discovery separately from its inference proxy.
 const gatewayGeminiModels = async (deadline) => {
   if (!process.env.GOOGLE_GEMINI_BASE_URL) return [];
@@ -328,14 +354,11 @@ const gatewayGeminiModels = async (deadline) => {
   }
 };
 
-const verifiedCapabilities = async (deadline) => {
-  const key = getApiKey();
-  if (!key) return null;
-  if (capabilityCache && Date.now() - capabilityCache.at < CAPABILITY_CACHE_MS) return capabilityCache.value;
+const probeGeminiModels = async (deadline) => {
   try {
     let verified = await gatewayGeminiModels(deadline);
     if (!verified.length && !process.env.GOOGLE_GEMINI_BASE_URL) {
-      const client = new GoogleGenAI({ apiKey: key });
+      const client = new GoogleGenAI({ apiKey: getApiKey() });
       const results = await Promise.allSettled(GEMINI_MODEL_IDS.map(model =>
         withPhase(deadline, CAPABILITY_TIMEOUT_MS, abortSignal => client.models.get({ model, config: { abortSignal } }))));
       verified = GEMINI_MODEL_IDS.filter((id, index) =>
@@ -361,15 +384,18 @@ const verifiedCapabilities = async (deadline) => {
     return null;
   }
 };
+const verifiedCapabilities = async (deadline) => {
+  if (!getApiKey()) return null;
+  if (capabilityCache && Date.now() - capabilityCache.at < CAPABILITY_CACHE_MS) return capabilityCache.value;
+  return sharedProbe('gemini', deadline, probeGeminiModels, null);
+};
 const fallbackCapabilities = () => ({
   default_model: SECONDARY_MODEL,
   models: [{ id: SECONDARY_MODEL, label: 'Gemini 2.5 Flash' }],
   verified_models: [],
 });
 
-const verifiedDeepseekModels = async (deadline) => {
-  if (!process.env.DEEPSEEK_API_KEY) return [];
-  if (deepseekCapabilityCache && Date.now() - deepseekCapabilityCache.at < CAPABILITY_CACHE_MS) return deepseekCapabilityCache.models;
+const probeDeepseekModels = async (deadline) => {
   try {
     const result = await deepseekJson('/models', { method: 'GET' }, deadline, CAPABILITY_TIMEOUT_MS);
     if (!Array.isArray(result?.data)) return [];
@@ -379,15 +405,18 @@ const verifiedDeepseekModels = async (deadline) => {
     return models;
   } catch { return []; }
 };
+const verifiedDeepseekModels = async (deadline) => {
+  if (!process.env.DEEPSEEK_API_KEY) return [];
+  if (deepseekCapabilityCache && Date.now() - deepseekCapabilityCache.at < CAPABILITY_CACHE_MS) return deepseekCapabilityCache.models;
+  return sharedProbe('deepseek', deadline, probeDeepseekModels, []);
+};
 
 const arkModelId = id => {
   const override = id === DOUBAO_MODEL ? process.env.ARK_DOUBAO_MODEL : '';
   return String(override || MODEL_REGISTRY[id].upstreamModel).trim();
 };
 
-const verifiedDoubaoModels = async (deadline) => {
-  if (!process.env.ARK_API_KEY) return [];
-  if (doubaoCapabilityCache && Date.now() - doubaoCapabilityCache.at < CAPABILITY_CACHE_MS) return doubaoCapabilityCache.models;
+const probeDoubaoModels = async (deadline) => {
   try {
     // Match only the configured version or exact catalog ID for each route.
     const result = await arkJson('/models', { method: 'GET' }, deadline, CAPABILITY_TIMEOUT_MS);
@@ -397,6 +426,11 @@ const verifiedDoubaoModels = async (deadline) => {
     doubaoCapabilityCache = { at: Date.now(), models };
     return models;
   } catch { return []; }
+};
+const verifiedDoubaoModels = async (deadline) => {
+  if (!process.env.ARK_API_KEY) return [];
+  if (doubaoCapabilityCache && Date.now() - doubaoCapabilityCache.at < CAPABILITY_CACHE_MS) return doubaoCapabilityCache.models;
+  return sharedProbe('doubao', deadline, probeDoubaoModels, []);
 };
 
 const capabilities = async (deadline) => {
@@ -443,30 +477,53 @@ const assertGuardAvailable = (decision) => {
   }
 };
 
-// Keep the original reservation unless this exact record was settled. Failed
-// attempts and missing provider usage remain conservatively charged.
-const settleUsage = async (model, usage, maxTokens, request, reservation, inputTokens) => {
-  if (!Number.isInteger(usage?.prompt_tokens) || usage.prompt_tokens < 0 || usage.prompt_tokens > inputTokens
-    || !Number.isInteger(usage?.completion_tokens) || usage.completion_tokens < 0 || usage.completion_tokens > maxTokens) {
-    return;
-  }
-  const charged = estimateCost(model, usage.prompt_tokens, usage.completion_tokens);
+/** Replaces a reservation with its actual cost. If the store cannot confirm it, the full reservation stays charged. */
+const settle = async (request, reservation, actualCostUsd) => {
   try {
     const result = await guardStore.settleDailySpend({
       scope: 'llm',
       day: reservation.day,
       reservationId: reservation.reservationId,
       storage: reservation.storage,
-      actualCostUsd: charged,
+      actualCostUsd,
       ...guardOptions(request.deadline),
     });
-    if (result.settled && Number.isFinite(result.actualCostUsd)) {
-      request.costEstimate += result.actualCostUsd - reservation.reservedUsd;
-    }
+    if (!result.settled || !Number.isFinite(result.actualCostUsd)) return false;
+    request.costEstimate += result.actualCostUsd - reservation.reservedUsd;
+    return true;
   } catch {
-    // Keep the last confirmed charge if the store cannot confirm settlement.
+    return false;
   }
 };
+
+const isTokenCount = value => Number.isInteger(value) && value >= 0;
+
+// Failed attempts and missing or implausible usage keep the full reservation.
+// The reservation is an estimate: a Chinese prompt can have more tokens than it
+// assumed and still cost less in total, so what decides is the cost.
+const settleUsage = async (model, { input, output }, maxTokens, request, reservation) => {
+  if (!isTokenCount(input) || !isTokenCount(output)) return;
+  const cost = estimateCost(model, input, output);
+  if (cost <= reservation.reservedUsd) {
+    await settle(request, reservation, cost);
+    return;
+  }
+  // A token is at least one byte, so a larger count is not real usage.
+  if (input > promptBytes(request) || output > maxTokens) return;
+  const overrun = cost - reservation.reservedUsd;
+  try {
+    await guardStore.adjustDailySpend({ scope: 'llm', day: reservation.day, deltaUsd: overrun, ...guardOptions(request.deadline) });
+    request.costEstimate += overrun;
+  } catch {
+    // The reservation stays charged.
+  }
+};
+const chatUsage = usage => ({ input: usage?.prompt_tokens, output: usage?.completion_tokens });
+// Gemini bills thinking as output.
+const geminiUsage = usage => ({
+  input: usage?.promptTokenCount,
+  output: isTokenCount(usage?.thoughtsTokenCount ?? 0) ? usage?.candidatesTokenCount + (usage?.thoughtsTokenCount ?? 0) : null,
+});
 
 const systemInstruction = (request, instruction) => request.responseMimeType === 'application/json'
   ? instruction : 'Return only the requested game dialogue.';
@@ -505,7 +562,7 @@ const normalizeText = async (text, request) => {
   return text;
 };
 
-const tryDeepseek = async (model, profile, request, reservation, inputTokens) => {
+const tryDeepseek = async (model, profile, request, reservation) => {
   const body = chatRequest(model, request,
     'Return one valid JSON object matching the dialogue schema with no markdown fences or extra text. Keep reasoning concise so complete JSON fits.',
     { thinking: { type: 'enabled' }, reasoning_effort: profile.effort, max_tokens: profile.maxTokens });
@@ -514,11 +571,11 @@ const tryDeepseek = async (model, profile, request, reservation, inputTokens) =>
     body: JSON.stringify(body),
   }, request.deadline, MODEL_REGISTRY[model].timeout);
   const text = await normalizeText(completeChatText(response, true), request);
-  await settleUsage(model, response.usage, profile.maxTokens, request, reservation, inputTokens);
+  await settleUsage(model, chatUsage(response.usage), profile.maxTokens, request, reservation);
   return text;
 };
 
-const tryDoubao = async (model, request, initialReservation, inputTokens, enforceSoftTier) => {
+const tryDoubao = async (model, request, initialReservation, enforceSoftTier) => {
   const cfg = MODEL_REGISTRY[model];
   const body = chatRequest(arkModelId(model), request,
     'Return a complete JSON object matching the requested game dialogue schema. Do not include reasoning in the answer.',
@@ -533,7 +590,10 @@ const tryDoubao = async (model, request, initialReservation, inputTokens, enforc
   try {
     response = await send(body);
   } catch (error) {
-    if (Number(error?.status) !== 400 || request.deadline.remainingMs() < DOUBAO_RETRY_MIN_REMAINING_MS) throw error;
+    if (Number(error?.status) !== 400) throw error;
+    // Ark does not bill a rejected request, so the retry takes over its place in the budget.
+    if (await settle(request, initialReservation, 0)) request.reservedUsd -= initialReservation.reservedUsd;
+    if (request.deadline.remainingMs() < DOUBAO_RETRY_MIN_REMAINING_MS) throw error;
 
     const retry = await reserveSpend(request, initialReservation.reservedUsd, enforceSoftTier);
     assertGuardAvailable(retry);
@@ -545,11 +605,11 @@ const tryDoubao = async (model, request, initialReservation, inputTokens, enforc
     response = await send(minimalBody);
   }
   const text = await normalizeText(completeChatText(response), request);
-  await settleUsage(model, response.usage, cfg.maxOutputTokens, request, reservation, inputTokens);
+  await settleUsage(model, chatUsage(response.usage), cfg.maxOutputTokens, request, reservation);
   return { text };
 };
 
-const tryGemini = async (model, request) => {
+const tryGemini = async (model, request, reservation) => {
   const cfg = MODEL_REGISTRY[model];
   const client = new GoogleGenAI({ apiKey: getApiKey() });
   const config = { responseMimeType: request.responseMimeType, maxOutputTokens: cfg.maxOutputTokens };
@@ -563,7 +623,9 @@ const tryGemini = async (model, request) => {
   const finishReason = response?.candidates?.[0]?.finishReason;
   if (finishReason === 'MAX_TOKENS') throw new Error('truncated-response');
   if (finishReason && finishReason !== 'STOP') throw new Error('incomplete-response');
-  return normalizeText(response?.text, request);
+  const text = await normalizeText(response?.text, request);
+  await settleUsage(model, geminiUsage(response.usageMetadata), cfg.maxOutputTokens, request, reservation);
+  return text;
 };
 
 const attempt = async (model, request, profile, enforceSoftTier) => {
@@ -573,7 +635,7 @@ const attempt = async (model, request, profile, enforceSoftTier) => {
   if (!key) return { text: null, skipped: 'no-key' };
   if (!circuitAllows(model)) return { text: null, skipped: 'circuit' };
 
-  const inputTokens = gemini ? estimateTokens(request.prompt) : Buffer.byteLength(request.prompt, 'utf8') + 128;
+  const inputTokens = gemini ? estimateTokens(request.prompt) : promptBytes(request);
   const cost = estimateCost(model, inputTokens, profile?.maxTokens);
   const reservation = await reserveSpend(request, cost, enforceSoftTier);
   assertGuardAvailable(reservation);
@@ -581,9 +643,9 @@ const attempt = async (model, request, profile, enforceSoftTier) => {
   try {
     request.deadline.signal.throwIfAborted();
     incrementCounter(model);
-    const outcome = gemini ? { text: await tryGemini(model, request) }
-      : doubao ? await tryDoubao(model, request, reservation, inputTokens, enforceSoftTier)
-        : { text: await tryDeepseek(model, profile, request, reservation, inputTokens) };
+    const outcome = gemini ? { text: await tryGemini(model, request, reservation) }
+      : doubao ? await tryDoubao(model, request, reservation, enforceSoftTier)
+        : { text: await tryDeepseek(model, profile, request, reservation) };
     if (outcome.text) recordCircuitSuccess(model);
     return outcome;
   } catch (error) {
@@ -710,10 +772,7 @@ const REQUEST_ERRORS = Object.freeze({
 });
 
 const generationResult = async (event, headers, deadline, startedAt, day) => {
-  const rawBody = event.readBody ? await event.readBody(deadline.signal) : event.body;
-  if (typeof rawBody === 'string' && Buffer.byteLength(rawBody, 'utf8') > MAX_REQUEST_BYTES) {
-    throw new HttpBodyError(413, 'BODY_TOO_LARGE');
-  }
+  const rawBody = await readEventBody(event, MAX_REQUEST_BYTES, deadline.signal);
   const { requested, difficulty, prompt, responseMimeType } = parseRequest(rawBody);
   const profile = requested === DEEPSEEK_AUTO || DEEPSEEK_MODELS.includes(requested)
     ? DIFFICULTY_PROFILES[difficulty] : null;
@@ -728,7 +787,7 @@ const generationResult = async (event, headers, deadline, startedAt, day) => {
     const dryRun = process.env.ADAPTER_DRY_RUN === 'true' && !guardStore.isProductionRuntime();
     if (dryRun) {
       const inputTokens = profile || isDoubaoModel(initialModel)
-        ? Buffer.byteLength(prompt, 'utf8') + 128 : estimateTokens(prompt);
+        ? promptBytes({ prompt }) : estimateTokens(prompt);
       return jsonResult(200, headers, {
         text: '[dry-run] mock response',
         model_used: initialModel,
@@ -743,6 +802,7 @@ const generationResult = async (event, headers, deadline, startedAt, day) => {
     if (!rate.allowed) return jsonResult(429, { ...headers, ...retryAfter(rate.resetAt) }, { error: 'Rate limit exceeded' });
 
     const request = {
+      event,
       day,
       deadline: routeDeadline,
       prompt,
@@ -769,7 +829,7 @@ const generationResult = async (event, headers, deadline, startedAt, day) => {
 const handleEvent = async (event = {}) => {
   const startedAt = Date.now();
   const deadline = createDeadline(REQUEST_TIMEOUT_MS, event.signal);
-  const allowedOrigin = guardStore.resolveAllowedOrigin(event.headers);
+  const allowedOrigin = guardStore.resolveAllowedOrigin(event.headers, [], { targetOrigin: event.targetOrigin });
   const headers = headersFor(allowedOrigin);
   try {
     if (!allowedOrigin) return jsonResult(403, headers, { error: 'Forbidden' });
@@ -804,21 +864,7 @@ const handleEvent = async (event = {}) => {
   }
 };
 
-const v2Handler = async (req, context) => {
-  const headers = requestHeaders(req);
-  if (!headers.host) headers.host = new URL(req.url).host;
-  const result = await handleEvent({
-    httpMethod: req.method,
-    headers,
-    platformIp: context?.ip,
-    signal: req.signal,
-    readBody: (signal) => readBoundedBody(req, MAX_REQUEST_BYTES, signal),
-  });
-  const hasBody = result.statusCode !== 204 && result.body !== '';
-  return new Response(hasBody ? result.body : null, { status: result.statusCode, headers: result.headers });
-};
-
-exports.default = v2Handler;
+exports.default = createV2Handler(handleEvent);
 exports.handleEvent = handleEvent;
 exports.MODEL_REGISTRY = MODEL_REGISTRY;
 exports.PRIMARY_MODEL = PRIMARY_MODEL;
@@ -843,6 +889,7 @@ exports.resetAdapterState = () => {
   capabilityCache = null;
   deepseekCapabilityCache = null;
   doubaoCapabilityCache = null;
+  probes.clear();
   circuits.clear();
   requestCounters.clear();
   guardStore.resetGuardMemory();

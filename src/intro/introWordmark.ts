@@ -26,9 +26,13 @@ export interface SampledWordmark {
   kinds: Uint8Array;
   size: number;
   step: number;
+  /** Cap line and baseline of each written line, viewport px. */
+  lines: Array<{ top: number; baseline: number }>;
   /** Soft ink-bleed halo of the wordmark, drawn under the particles. */
   glow: HTMLCanvasElement | null;
   glowPad: number;
+  glowWidth: number;
+  glowHeight: number;
   claw: { box: GlyphBox; marks: ClawMark[] } | null;
   crystal: { ball: CrystalBall; head: Float32Array; eyes: Float32Array } | null;
 }
@@ -79,10 +83,13 @@ const drawCrystal = (ctx: CanvasRenderingContext2D, ball: CrystalBall, cap: numb
   ctx.lineCap = 'butt';
 };
 
-/** Samples the wordmark inside `rect` into viewport-space homes. */
-export const sampleWordmark = (rect: DOMRect, maxCount: number): SampledWordmark | null => {
-  const w = Math.max(1, Math.floor(rect.width));
-  const h = Math.max(1, Math.floor(rect.height));
+/**
+ * Samples the wordmark inside `rect` into viewport-space homes. `detail` samples
+ * on a finer bitmap than CSS pixels, so small letters are written in finer ink.
+ */
+export const sampleWordmark = (rect: DOMRect, maxCount: number, detail = 1): SampledWordmark | null => {
+  const w = Math.max(1, Math.floor(rect.width * detail));
+  const h = Math.max(1, Math.floor(rect.height * detail));
   const off = document.createElement('canvas');
   off.width = w;
   off.height = h;
@@ -176,23 +183,34 @@ export const sampleWordmark = (rect: DOMRect, maxCount: number): SampledWordmark
   const kinds = new Uint8Array(homes.length / 2);
   kinds.fill(INK_KIND.scar, ink.length / 2);
   for (let i = 0; i < homes.length; i += 2) {
-    homes[i] += rect.left;
-    homes[i + 1] += rect.top;
+    homes[i] = homes[i] / detail + rect.left;
+    homes[i + 1] = homes[i + 1] / detail + rect.top;
   }
 
   const toViewport = (box: GlyphBox): GlyphBox => ({
-    ...box, x: box.x + rect.left, top: box.top + rect.top, baseline: box.baseline + rect.top,
+    char: box.char,
+    x: box.x / detail + rect.left,
+    width: box.width / detail,
+    top: box.top / detail + rect.top,
+    cap: box.cap / detail,
+    baseline: box.baseline / detail + rect.top,
   });
   const clawView = clawBox ? toViewport(clawBox) : null;
   const crystalView = crystalBox ? crystalBall(toViewport(crystalBox)) : null;
   return {
     homes,
     kinds,
-    size,
-    step,
+    size: size / detail,
+    step: step / detail,
+    lines: lines.map((_, n) => {
+      const foot = ((h - block) / 2 + cap + n * LINE_ADVANCE_EM * size) / detail + rect.top;
+      return { top: foot - cap / detail, baseline: foot };
+    }),
     glow: glowCtx ? glow : null,
-    glowPad,
+    glowPad: glowPad / detail,
+    glowWidth: glow.width / detail,
+    glowHeight: glow.height / detail,
     claw: clawView ? { box: clawView, marks: clawMarks(clawView) } : null,
-    crystal: crystalView ? { ball: crystalView, ...crystalTargets(crystalView, step) } : null,
+    crystal: crystalView ? { ball: crystalView, ...crystalTargets(crystalView, step / detail) } : null,
   };
 };

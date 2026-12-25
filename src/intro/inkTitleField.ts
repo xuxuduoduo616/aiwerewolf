@@ -83,7 +83,7 @@ export const smoothstep = (edge0: number, edge1: number, value: number): number 
 
 /**
  * Turns an RGBA bitmap's alpha channel into home points on a grid of `step`
- * px. Each point is nudged by up to half a cell so the wordmark reads as
+ * px. Each point is nudged by up to a quarter of a cell so the wordmark reads as
  * brushed ink rather than a dot matrix.
  */
 export const sampleInkPoints = (
@@ -99,7 +99,7 @@ export const sampleInkPoints = (
   for (let y = 0; y < height; y += cell) {
     for (let x = 0; x < width; x += cell) {
       if (rgba[(y * width + x) * 4 + 3] < threshold) continue;
-      points.push(x + (random() - 0.5) * cell * 0.7, y + (random() - 0.5) * cell * 0.7);
+      points.push(x + (random() - 0.5) * cell * 0.5, y + (random() - 0.5) * cell * 0.5);
     }
   }
   return Float32Array.from(points);
@@ -163,8 +163,8 @@ export const createInkField = (homes: Float32Array, options: CreateFieldOptions)
   const cell = Math.max(1, options.cell ?? 2);
   for (let i = 0; i < count; i++) {
     field.k[i] = 0.034 + random() * 0.03;
-    field.size[i] = (0.85 + random() * 0.6) * cell;
-    field.tone[i] = random() < 0.15 ? 1 : 0;
+    field.size[i] = (1.02 + random() * 0.56) * cell;
+    field.tone[i] = random() < 0.12 ? 1 : 0;
     field.seed[i] = random() * Math.PI * 2;
     if (options.settled) {
       field.x[i] = field.hx[i];
@@ -180,6 +180,34 @@ export const createInkField = (homes: Float32Array, options: CreateFieldOptions)
     field.delay[i] = ((field.hx[i] - minX) / width) * sweep + random() * 0.3;
   }
   return field;
+};
+
+/**
+ * Hands the ink of one field on to another, so rewritten letters flow out of
+ * the old ones instead of snapping: every new particle takes over the place,
+ * motion, heat and gathering time of an old one of its own kind, matched by
+ * where along the word it belongs.
+ */
+export const carryInk = (from: InkField, to: InkField): void => {
+  for (const kind of Object.values(INK_KIND)) {
+    const along = (field: InkField) => {
+      const members: number[] = [];
+      for (let i = 0; i < field.count; i++) if (field.kind[i] === kind) members.push(i);
+      return members.sort((a, b) => field.hx[a] - field.hx[b] || field.hy[a] - field.hy[b]);
+    };
+    const old = along(from);
+    const next = along(to);
+    if (old.length === 0) continue;
+    next.forEach((i, n) => {
+      const j = old[Math.min(old.length - 1, Math.floor(((n + 0.5) / next.length) * old.length))];
+      to.x[i] = from.x[j];
+      to.y[i] = from.y[j];
+      to.vx[i] = from.vx[j];
+      to.vy[i] = from.vy[j];
+      to.delay[i] = from.delay[j];
+      to.energy[i] = from.energy[j];
+    });
+  }
 };
 
 /** How visible a particle is while the wordmark is being written. */

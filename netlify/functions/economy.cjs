@@ -6,14 +6,22 @@
  * balances are never accepted from the browser.
  */
 
-const { getHeader: readHeader, resolveAllowedOrigin } = require('./_shared/guardStore.cjs');
-const { createDeadline, methodHeaders, waitWithin } = require('./_shared/http.cjs');
+const {
+  checkRateLimit, clientIpFromHeaders, getHeader: readHeader, resolveAllowedOrigin,
+} = require('./_shared/guardStore.cjs');
+const {
+  createDeadline, createV2Handler, HttpBodyError, isSecureOrigin, jsonResult, methodHeaders, rateLimitRefusal, readEventBody, waitWithin,
+} = require('./_shared/http.cjs');
+const { bearerToken, isUuid, supabaseConfig, verifySupabaseToken } = require('./_shared/supabaseAuth.cjs');
 
 const MAX_BODY_BYTES = 8 * 1024;
 const MAX_LEDGER_LIMIT = 100;
 const DEFAULT_LEDGER_LIMIT = 25;
 const REQUEST_TIMEOUT_MS = 23_000;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// Per minute. A network can hold many players (a school, a café), so its limit is wider.
+const RATE_WINDOW_MS = 60_000;
+const NETWORK_LIMIT = 120;
+const PLAYER_LIMIT = 60;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,127}$/;
 const SKIN_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
@@ -63,65 +71,15 @@ const getHeader = (headers, name) => readHeader(headers, name).trim();
 
 const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 
-const response = (statusCode, code, origin, extraHeaders = {}) => ({
-  statusCode,
-  headers: {
-    'Content-Type': 'application/json',
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-    ...(origin ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}),
-    ...extraHeaders,
-  },
-  body: JSON.stringify({ code }),
-});
-
-const success = (data, origin) => ({
-  statusCode: 200,
-  headers: {
-    'Content-Type': 'application/json',
-    'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
-    'Access-Control-Allow-Origin': origin,
-    Vary: 'Origin',
-  },
-  body: JSON.stringify({ data }),
-});
+const originHeaders = origin => (origin ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {});
+const response = (statusCode, code, origin, extraHeaders = {}) =>
+  jsonResult(statusCode, { code }, { ...originHeaders(origin), ...extraHeaders });
+const success = (data, origin) => jsonResult(200, { data }, originHeaders(origin));
 
 const readConfig = () => {
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-  const rawOrigins = process.env.ALLOWED_ORIGIN || '';
-  const allowedOrigins = rawOrigins.split(',').map((value) => value.trim()).filter(Boolean);
-
-  if (anonKey.length < 16 || allowedOrigins.length === 0) {
-    return null;
-  }
-
-  try {
-    const parsedSupabaseUrl = new URL(supabaseUrl);
-    const localSupabase = ['localhost', '127.0.0.1', '[::1]'].includes(parsedSupabaseUrl.hostname);
-    if (parsedSupabaseUrl.origin !== supabaseUrl
-      || (parsedSupabaseUrl.protocol !== 'https:' && !localSupabase)) {
-      throw new Error('invalid Supabase URL');
-    }
-    const normalizedOrigins = allowedOrigins.map((value) => {
-      const parsed = new URL(value);
-      const localOrigin = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname);
-      if (parsed.origin !== value || (parsed.protocol !== 'https:' && !localOrigin)) {
-        throw new Error('invalid origin');
-      }
-      return parsed.origin;
-    });
-    return { supabaseUrl: parsedSupabaseUrl.origin, anonKey, allowedOrigins: normalizedOrigins };
-  } catch {
-    return null;
-  }
-};
-
-const parseBearer = (headers) => {
-  const authorization = getHeader(headers, 'authorization');
-  const match = /^Bearer ([^\s]{16,4096})$/.exec(authorization);
-  return match ? match[1] : null;
+  const supabase = supabaseConfig(process.env);
+  const allowedOrigins = (process.env.ALLOWED_ORIGIN || '').split(',').map((value) => value.trim()).filter(Boolean);
+  return supabase && allowedOrigins.length > 0 && allowedOrigins.every(isSecureOrigin) ? { supabase, allowedOrigins } : null;
 };
 
 const requestOrigin = (event, method, allowedOrigins) => {
@@ -173,26 +131,14 @@ const parseLedgerQuery = (event) => {
   const ledgerCursor = query.ledgerCursor == null || query.ledgerCursor === ''
     ? null
     : String(query.ledgerCursor);
-  if (ledgerCursor !== null && !UUID_PATTERN.test(ledgerCursor)) return null;
+  if (ledgerCursor !== null && !isUuid(ledgerCursor)) return null;
   return { p_ledger_limit: ledgerLimit, p_ledger_cursor: ledgerCursor };
 };
 
-const parsePostBody = (event) => {
-  if (event.isBase64Encoded === true || typeof event.body !== 'string') {
-    return { error: 'INVALID_REQUEST' };
-  }
-
-  const contentLength = getHeader(event.headers, 'content-length');
-  if (contentLength && (!/^[0-9]+$/.test(contentLength) || Number(contentLength) > MAX_BODY_BYTES)) {
-    return { error: 'BODY_TOO_LARGE' };
-  }
-  if (Buffer.byteLength(event.body, 'utf8') > MAX_BODY_BYTES) {
-    return { error: 'BODY_TOO_LARGE' };
-  }
-
+const parsePostBody = (rawBody) => {
   let body;
   try {
-    body = JSON.parse(event.body);
+    body = JSON.parse(rawBody);
   } catch {
     return { error: 'INVALID_JSON' };
   }
@@ -212,7 +158,7 @@ const parsePostBody = (event) => {
     return { error: 'INVALID_IDEMPOTENCY_KEY' };
   }
   if (action === 'claim_gameplay_reward'
-    && (typeof body.gameRecordId !== 'string' || !UUID_PATTERN.test(body.gameRecordId))) {
+    && !isUuid(body.gameRecordId)) {
     return { error: 'INVALID_GAME_RECORD_ID' };
   }
   if ((action === 'unlock_skin' || action === 'equip_skin')
@@ -252,29 +198,20 @@ const mapRpcError = (error, origin, action = '') => {
 
 const createUserClient = (config, token, deadlineSignal) => {
   const { createClient } = require('@supabase/supabase-js');
-  return createClient(config.supabaseUrl, config.anonKey, {
+  return createClient(config.url, config.anonKey, {
     auth: { autoRefreshToken: false, persistSession: false },
     global: {
       headers: { Authorization: `Bearer ${token}` },
       fetch: (input, options) => fetch(input, {
         ...options,
+        redirect: 'error',
         signal: options?.signal ? AbortSignal.any([options.signal, deadlineSignal]) : deadlineSignal,
       }),
     },
   });
 };
 
-const mapAuthError = (error, origin, signal) => {
-  const status = Number(error?.status);
-  if (signal.aborted || status === 408 || status === 504) return response(504, 'ECONOMY_TIMEOUT', origin);
-  if (status === 429 || status === 503) return response(503, 'ECONOMY_UPSTREAM_ERROR', origin);
-  if (status === 0 || status >= 500 || error?.name === 'AuthRetryableFetchError' || error?.name === 'AuthUnknownError') {
-    return response(502, 'ECONOMY_UPSTREAM_ERROR', origin);
-  }
-  return response(401, 'UNAUTHORIZED', origin);
-};
-
-exports.handler = async function handler(event = {}) {
+const handleEvent = async (event = {}) => {
   // Configuration is the first gate and is evaluated before auth or request data.
   const config = readConfig();
   if (!config) return response(503, 'ECONOMY_NOT_CONFIGURED', '');
@@ -307,19 +244,23 @@ exports.handler = async function handler(event = {}) {
     }
   }
 
-  const token = parseBearer(event.headers);
+  const token = bearerToken(event.headers);
   if (!token) return response(401, 'UNAUTHORIZED', origin);
 
-  const deadline = createDeadline(REQUEST_TIMEOUT_MS);
+  const deadline = createDeadline(REQUEST_TIMEOUT_MS, event.signal);
   const { signal } = deadline;
+  const refusedByLimit = async (scope, identifier, limit) => rateLimitRefusal(await checkRateLimit({
+    scope, identifier, limit, windowMs: RATE_WINDOW_MS, onStoreError: 'fail-closed', deadlineMs: deadline.deadlineMs, signal,
+  }), originHeaders(origin));
   try {
-    const client = createUserClient(config, token, signal);
-    const authResult = await waitWithin(client.auth.getUser(token), signal);
-    if (authResult?.error) return mapAuthError(authResult.error, origin, signal);
-    const user = authResult && authResult.data && authResult.data.user;
-    if (!user || typeof user.id !== 'string' || !UUID_PATTERN.test(user.id)) {
-      return response(401, 'UNAUTHORIZED', origin);
-    }
+    const networkRefusal = await refusedByLimit('economy-ip', clientIpFromHeaders(event.headers, event.platformIp), NETWORK_LIMIT);
+    signal.throwIfAborted();
+    if (networkRefusal) return networkRefusal;
+
+    const { status, user } = await verifySupabaseToken({ config: config.supabase, token, signal });
+    if (status === 401) return response(401, 'UNAUTHORIZED', origin);
+    if (status === 504) return response(504, 'ECONOMY_TIMEOUT', origin);
+    if (!user) return response(status, 'ECONOMY_UPSTREAM_ERROR', origin);
 
     let rpcName;
     let params;
@@ -330,17 +271,18 @@ exports.handler = async function handler(event = {}) {
       if (!params) return response(400, 'INVALID_PAGINATION', origin);
       rpcName = 'economy_get_state';
     } else {
-      const parsed = parsePostBody(event);
-      if (parsed.error) {
-        const statusCode = parsed.error === 'BODY_TOO_LARGE' ? 413 : 400;
-        return response(statusCode, parsed.error, origin);
-      }
+      const parsed = parsePostBody(await readEventBody(event, MAX_BODY_BYTES, signal));
+      if (parsed.error) return response(400, parsed.error, origin);
       rpcName = parsed.contract.rpc;
       params = parsed.contract.params(parsed.body);
       action = parsed.body.action;
     }
 
+    const playerRefusal = await refusedByLimit('economy-user', user.id, PLAYER_LIMIT);
     signal.throwIfAborted();
+    if (playerRefusal) return playerRefusal;
+
+    const client = createUserClient(config.supabase, token, signal);
     const result = await waitWithin(client.rpc(rpcName, params), signal);
     if (result.error) {
       if (result.status === 503) return response(503, 'ECONOMY_UPSTREAM_ERROR', origin);
@@ -349,10 +291,14 @@ exports.handler = async function handler(event = {}) {
     }
     if (!isRecord(result.data)) return response(502, 'ECONOMY_UPSTREAM_ERROR', origin);
     return success(result.data, origin);
-  } catch {
+  } catch (error) {
     if (signal.aborted) return response(504, 'ECONOMY_TIMEOUT', origin);
+    if (error instanceof HttpBodyError) return response(error.status, error.code, origin);
     return response(502, 'ECONOMY_UPSTREAM_ERROR', origin);
   } finally {
     deadline.dispose();
   }
 };
+
+exports.default = createV2Handler(handleEvent);
+exports.handleEvent = handleEvent;

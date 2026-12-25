@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 
-const { handler, selectVoice, ENGLISH_VOICES, resetTtsGuardState } = createRequire(import.meta.url)('../../netlify/functions/bailian-tts.cjs');
-const { issueSessionToken, setGuardMemoryStoreForTest } = createRequire(import.meta.url)('../../netlify/functions/_shared/guardStore.cjs');
+const ttsFn = createRequire(import.meta.url)('../../netlify/functions/bailian-tts.cjs');
+const { handleEvent, selectVoice, ENGLISH_VOICES, resetTtsGuardState } = ttsFn;
+const { issueSessionToken, readDailyTelemetry, setGuardMemoryStoreForTest } = createRequire(import.meta.url)('../../netlify/functions/_shared/guardStore.cjs');
 const origin = 'https://deploy-preview-123--werewolf-example.netlify.app';
 const tester = '39fae582-93ac-42b3-813b-6abb49b6e09b';
 const jwt = 'test-placeholder-auth-token';
@@ -72,10 +73,10 @@ describe('Bailian voice pilot', () => {
     const production = 'https://ai-werewolf.net';
     vi.stubEnv('BAILIAN_TTS_PREVIEW_ORIGIN', production);
     const productionEvent = { ...event, rawUrl: production, headers: { ...event.headers, origin: production } };
-    expect((await handler(productionEvent)).statusCode).toBe(503);
+    expect((await handleEvent(productionEvent)).statusCode).toBe(503);
     vi.stubEnv('BAILIAN_TTS_PREVIEW_ORIGIN', origin);
-    expect((await handler({ ...event, headers: { origin } })).statusCode).toBe(401);
-    expect((await handler({ ...event, body: JSON.stringify({ text: 'x'.repeat(601), lang: 'en-US', seat: 2 }) })).statusCode).toBe(400);
+    expect((await handleEvent({ ...event, headers: { origin } })).statusCode).toBe(401);
+    expect((await handleEvent({ ...event, body: JSON.stringify({ text: 'x'.repeat(601), lang: 'en-US', seat: 2 }) })).statusCode).toBe(400);
     expect(upstream).not.toHaveBeenCalled();
   });
 
@@ -85,16 +86,16 @@ describe('Bailian voice pilot', () => {
     vi.stubEnv('BAILIAN_TTS_PRODUCTION_PILOT', 'true');
     const productionEvent = { ...event, rawUrl: production, headers: { ...event.headers, origin: production } };
     upstream.mockResolvedValueOnce(auth('9577d5e9-75c4-4839-aaea-56c4890d632f'));
-    expect((await handler(productionEvent)).statusCode).toBe(403);
+    expect((await handleEvent(productionEvent)).statusCode).toBe(403);
     expect(upstream).toHaveBeenCalledTimes(1);
     upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(output())
       .mockResolvedValueOnce(new Response(wave));
-    expect((await handler(productionEvent)).statusCode).toBe(200);
+    expect((await handleEvent(productionEvent)).statusCode).toBe(200);
   });
 
   it('checks trusted identity before using the paid endpoint', async () => {
     upstream.mockResolvedValueOnce(auth('9577d5e9-75c4-4839-aaea-56c4890d632f'));
-    expect((await handler(event)).statusCode).toBe(403);
+    expect((await handleEvent(event)).statusCode).toBe(403);
     expect(upstream).toHaveBeenCalledTimes(1);
     expect(String(upstream.mock.calls[0][0])).toBe('https://test.supabase.co/auth/v1/user');
   });
@@ -102,7 +103,7 @@ describe('Bailian voice pilot', () => {
   it('keeps the line intact and streams no key to the audio host or browser', async () => {
     upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(output())
       .mockResolvedValueOnce(new Response(wave));
-    const result = await handler(event);
+    const result = await handleEvent(event);
     expect(result.statusCode).toBe(200);
     expect(result.isBase64Encoded).toBe(true);
     expect(result.body).toBe(wave.toString('base64'));
@@ -127,7 +128,7 @@ describe('Bailian voice pilot', () => {
         upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(output())
           .mockResolvedValueOnce(new Response(wave));
         const body = JSON.stringify({ text: line, lang: 'en-US', seat });
-        expect((await handler({ ...event, body })).statusCode).toBe(200);
+        expect((await handleEvent({ ...event, body })).statusCode).toBe(200);
         expect(JSON.parse(upstream.mock.calls[1][1].body)).toEqual({
           model: 'qwen-audio-3.1-tts-flash',
           input: {
@@ -162,7 +163,7 @@ describe('Bailian voice pilot', () => {
       .mockResolvedValueOnce(new Response(wave));
     const line = '  你为什么在最后一轮改票？  ';
     const body = JSON.stringify({ text: line, lang: 'zh-CN', seat });
-    expect((await handler({ ...event, body })).statusCode).toBe(200);
+    expect((await handleEvent({ ...event, body })).statusCode).toBe(200);
     expect(JSON.parse(upstream.mock.calls[1][1].body)).toEqual({
       model: 'qwen-audio-3.1-tts-flash',
       input: {
@@ -186,7 +187,7 @@ describe('Bailian voice pilot', () => {
       });
 
       upstream.mockResolvedValueOnce(auth()).mockImplementationOnce(hangWithSignal);
-      const enPending = handler(event);
+      const enPending = handleEvent(event);
       await vi.advanceTimersByTimeAsync(19_999);
       expect(signals[0]?.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
@@ -195,7 +196,7 @@ describe('Bailian voice pilot', () => {
 
       upstream.mockResolvedValueOnce(auth()).mockImplementationOnce(hangWithSignal);
       const chinese = JSON.stringify({ text: '  你为什么投三号？  ', lang: 'zh-CN', seat: 2 });
-      const zhPending = handler({ ...event, body: chinese });
+      const zhPending = handleEvent({ ...event, body: chinese });
       await vi.advanceTimersByTimeAsync(5_499);
       expect(signals[1]?.aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(1);
@@ -208,7 +209,7 @@ describe('Bailian voice pilot', () => {
 
   it('refuses an unexpected audio host before downloading it', async () => {
     upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(output('https://example.org/audio.wav'));
-    expect((await handler(event)).statusCode).toBe(502);
+    expect((await handleEvent(event)).statusCode).toBe(502);
     expect(upstream).toHaveBeenCalledTimes(2);
   });
 
@@ -216,7 +217,7 @@ describe('Bailian voice pilot', () => {
     const streamed = pcmWave(true);
     upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(output())
       .mockResolvedValueOnce(new Response(streamed));
-    const result = await handler(event);
+    const result = await handleEvent(event);
     expect(result.statusCode).toBe(200);
     expect(result.body).toBe(streamed.toString('base64'));
   });
@@ -238,10 +239,71 @@ describe('Bailian voice pilot', () => {
   ] as const)('refuses WAV data with %s', async (_, fixture) => {
     upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(output())
       .mockResolvedValueOnce(new Response(fixture()));
-    expect(await handler(event)).toMatchObject({
+    expect(await handleEvent(event)).toMatchObject({
       statusCode: 502,
       body: JSON.stringify({ code: 'TTS_UNAVAILABLE' }),
     });
+  });
+});
+
+describe('account checks', () => {
+  beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => undefined); });
+  const codeFor = async (answer: Response | Error) => {
+    if (answer instanceof Error) upstream.mockRejectedValueOnce(answer); else upstream.mockResolvedValueOnce(answer);
+    const result = await handleEvent(event);
+    return [result.statusCode, JSON.parse(result.body).code];
+  };
+
+  it('refuses a token that is not valid, and an anonymous player', async () => {
+    expect(await codeFor(new Response('{}', { status: 401 }))).toEqual([403, 'TESTER_REQUIRED']);
+    expect(await codeFor(Response.json({ id: tester, is_anonymous: true }))).toEqual([403, 'TESTER_REQUIRED']);
+    vi.stubEnv('BAILIAN_TTS_TESTER_ONLY', '');
+    expect(await codeFor(new Response('{}', { status: 401 }))).toEqual([401, 'UNAUTHORIZED']);
+    expect(await codeFor(Response.json({ id: tester, is_anonymous: true }))).toEqual([401, 'UNAUTHORIZED']);
+    expect(upstream).toHaveBeenCalledTimes(4);
+  });
+
+  it('reports an account service outage as an outage, not as a refusal', async () => {
+    expect(await codeFor(new Response('{}', { status: 500 }))).toEqual([502, 'TTS_UNAVAILABLE']);
+    expect(await codeFor(new TypeError('fetch failed'))).toEqual([502, 'TTS_UNAVAILABLE']);
+  });
+
+  it('never follows a redirect with the token, or sends it to an unsafe address', async () => {
+    await codeFor(auth('9577d5e9-75c4-4839-aaea-56c4890d632f'));
+    expect(upstream.mock.calls[0][1].redirect).toBe('error');
+    vi.stubEnv('SUPABASE_URL', 'http://test.supabase.co');
+    expect((await handleEvent(event)).statusCode).toBe(503);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('deployed entry point', () => {
+  const request = (body: BodyInit) => new Request(event.rawUrl, { method: 'POST', headers: event.headers, body });
+
+  it('is a Functions v2 entry point, so the platform supplies storage and waitUntil', () => {
+    expect(typeof ttsFn.default).toBe('function');
+    expect(ttsFn).not.toHaveProperty('handler');
+  });
+
+  it('returns the exact WAV bytes, and hands telemetry to the platform', async () => {
+    const waitUntil = vi.fn();
+    upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(output()).mockResolvedValueOnce(new Response(wave));
+    const response = await ttsFn.default(request(event.body), { ip: '203.0.113.7', waitUntil });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('audio/wav');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(Buffer.from(await response.arrayBuffer()).equals(wave)).toBe(true);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+    await waitUntil.mock.calls[0][0];
+    expect((await readDailyTelemetry()).counters).toMatchObject({ tts_calls: 1, tts_success: 1 });
+  });
+
+  it('keeps the 400 contract for bodies the bounded reader refuses', async () => {
+    for (const body of ['x'.repeat(8193), new Uint8Array([0xff, 0xfe]), '']) {
+      const response = await ttsFn.default(request(body), {});
+      expect([response.status, await response.json()]).toEqual([400, { code: 'INVALID_SPEECH' }]);
+    }
+    expect(upstream).not.toHaveBeenCalled();
   });
 });
 
@@ -255,7 +317,7 @@ describe('structured failure logs', () => {
 
   it('logs tts_rate_limited for upstream 429 while keeping the 502 contract', async () => {
     upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(new Response('', { status: 429 }));
-    const result = await handler(event);
+    const result = await handleEvent(event);
     expect(result).toMatchObject({ statusCode: 502, body: JSON.stringify({ code: 'TTS_UNAVAILABLE' }) });
     expect(lines()).toEqual([{ event: 'tts_rate_limited', lang: 'en-US', seat: 2 }]);
     expect(JSON.stringify(lines())).not.toContain(text);
@@ -266,20 +328,20 @@ describe('structured failure logs', () => {
     upstream.mockResolvedValueOnce(auth()).mockRejectedValueOnce(
       new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
     );
-    expect((await handler(event)).statusCode).toBe(502);
+    expect((await handleEvent(event)).statusCode).toBe(502);
     expect(lines()).toEqual([{ event: 'tts_timeout', lang: 'en-US', seat: 2 }]);
   });
 
   it('logs tts_unavailable for other upstream failures', async () => {
     upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(new Response('', { status: 503 }));
-    expect((await handler(event)).statusCode).toBe(502);
+    expect((await handleEvent(event)).statusCode).toBe(502);
     expect(lines()).toEqual([{ event: 'tts_unavailable', lang: 'en-US', seat: 2 }]);
   });
 
   it('keeps the success path free of failure logs', async () => {
     upstream.mockResolvedValueOnce(auth()).mockResolvedValueOnce(output())
       .mockResolvedValueOnce(new Response(wave));
-    expect((await handler(event)).statusCode).toBe(200);
+    expect((await handleEvent(event)).statusCode).toBe(200);
     expect(warnings).toEqual([]);
   });
 });
@@ -295,7 +357,7 @@ describe('Public Cloud TTS mode (guests + daily fuse)', () => {
       return output();
     });
 
-    const results = await Promise.all([handler(event), handler(event)]);
+    const results = await Promise.all([handleEvent(event), handleEvent(event)]);
 
     expect(results.map(result => result.statusCode).sort()).toEqual([200, 503]);
     expect(results.find(result => result.statusCode === 503)?.body).toContain('TTS_BUDGET_EXCEEDED');
@@ -305,7 +367,7 @@ describe('Public Cloud TTS mode (guests + daily fuse)', () => {
   it('fails closed with 503 GUARD_STORE_UNAVAILABLE when no shared guard store is configured', async () => {
     setGuardMemoryStoreForTest(false);
     const issued = issueSessionToken();
-    const res = await handler({
+    const res = await handleEvent({
       httpMethod: 'POST',
       rawUrl: `${prodOrigin}/.netlify/functions/bailian-tts`,
       headers: { origin: prodOrigin, 'x-session-token': issued.token, 'x-nf-client-connection-ip': '203.0.113.15' },
@@ -329,7 +391,7 @@ describe('Public Cloud TTS mode (guests + daily fuse)', () => {
   it('allows guests with a valid HMAC session token without requiring Supabase login', async () => {
     const issued = issueSessionToken();
     upstream.mockResolvedValueOnce(output()).mockResolvedValueOnce(new Response(wave));
-    const res = await handler({
+    const res = await handleEvent({
       httpMethod: 'POST',
       rawUrl: `${prodOrigin}/.netlify/functions/bailian-tts`,
       headers: { origin: prodOrigin, 'x-session-token': issued.token, 'x-nf-client-connection-ip': '203.0.113.10' },
@@ -341,7 +403,7 @@ describe('Public Cloud TTS mode (guests + daily fuse)', () => {
   });
 
   it('rejects requests without a session token or Bearer JWT', async () => {
-    const res = await handler({
+    const res = await handleEvent({
       httpMethod: 'POST',
       rawUrl: `${prodOrigin}/.netlify/functions/bailian-tts`,
       headers: { origin: prodOrigin, 'x-nf-client-connection-ip': '203.0.113.11' },
@@ -361,8 +423,8 @@ describe('Public Cloud TTS mode (guests + daily fuse)', () => {
       headers: { origin: prodOrigin, 'x-session-token': issued.token, 'x-nf-client-connection-ip': '203.0.113.12' },
       body: JSON.stringify({ text, lang: 'en-US', seat: 2 }),
     };
-    expect((await handler(req)).statusCode).toBe(200);
-    const second = await handler(req);
+    expect((await handleEvent(req)).statusCode).toBe(200);
+    const second = await handleEvent(req);
     expect(second.statusCode).toBe(503);
     expect(JSON.parse(second.body).code).toBe('TTS_BUDGET_EXCEEDED');
   });

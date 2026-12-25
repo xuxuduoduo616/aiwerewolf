@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  carryInk,
   chooseSampleStep,
   createInkField,
   INK_KIND,
@@ -103,6 +104,23 @@ describe('ink field motion', () => {
     expect(field.x[0]).toBeLessThan(40);
     expect(field.x[2]).toBeGreaterThan(60);
     expect(field.y[1]).toBeLessThan(50);
+  });
+
+  it('carries ink over to rewritten letters without a jump, each kind to its own', () => {
+    const line = (n: number, width: number) => Float32Array.from({ length: n * 2 }, (_, i) => (i % 2 ? 50 : ((i / 2) * width) / n));
+    const kinds = (n: number) => Array.from({ length: n }, (_, i) => (i % 5 === 0 ? INK_KIND.scar : INK_KIND.ink));
+    const old = createInkField(line(100, 400), { spreadX: 60, spreadY: 40, kinds: kinds(100) });
+    step(old, 40, {}, 0);
+    const next = createInkField(line(140, 300), { spreadX: 0, spreadY: 0, settled: true, kinds: kinds(140) });
+    carryInk(old, next);
+    for (let i = 0; i < next.count; i++) {
+      const j = Array.from(old.x).findIndex((x, n) => x === next.x[i] && old.y[n] === next.y[i]);
+      expect(j).toBeGreaterThanOrEqual(0);
+      expect(old.kind[j]).toBe(next.kind[i]);
+      expect([next.vx[i], next.vy[i], next.delay[i]]).toEqual([old.vx[j], old.vy[j], old.delay[j]]);
+      // Matched by place in the word: the same share of the way along both.
+      expect(Math.abs(old.hx[j] / 400 - next.hx[i] / 300)).toBeLessThan(0.08);
+    }
   });
 
   it('stays finite with degenerate input', () => {

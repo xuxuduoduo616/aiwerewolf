@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync } from 'node:fs';
+import { LOBBY_IMAGE, LOBBY_MOON, VILLAGE_ANCHOR_POINTS } from '../components/village/villageGeometry';
 import { INK_SCENES, resolveInkScene, resolveShellSceneId, type InkSceneId } from './inkSceneConfig';
 
 describe('ink-wash scene registry and routing', () => {
@@ -56,5 +57,56 @@ describe('ink-wash scene registry and routing', () => {
       expect(day.imageSrc).toContain('/scenes/day/');
       expect(existsSync(`public${day.imageSrc.split('?')[0]}`)).toBe(true);
     }
+  });
+});
+
+describe('lobby effects stay on the things they were painted for', () => {
+  const { lobby } = INK_SCENES;
+  const inside = (x: number, y: number, [cx, cy, rx, ry]: readonly number[]) =>
+    ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 < 1;
+
+  it('locks the moonlight to the painted, clickable moon', () => {
+    expect([lobby.moon.x, lobby.moon.y]).toEqual([...LOBBY_MOON.center]);
+    // LOBBY_MOON.radius is in image widths, the shader's in image heights with the rim at 0.92.
+    const painted = LOBBY_MOON.radius * (LOBBY_IMAGE.width / LOBBY_IMAGE.height);
+    expect(Math.abs(lobby.moon.radius * 0.92 - painted)).toBeLessThan(0.005);
+  });
+
+  it('keeps wind and ripples off the buildings, stilts and steps', () => {
+    const still: Array<readonly [number, number]> = [
+      ...Object.values(VILLAGE_ANCHOR_POINTS),
+      [0.86, 0.49], [0.885, 0.55], // hall ridge and right eave
+      [0.94, 0.45], [0.97, 0.53], [0.90, 0.58], [0.95, 0.55], // upper house, Lodging roof
+      [0.75, 0.80], [0.775, 0.84], [0.80, 0.84], [0.88, 0.86], [0.85, 0.93], // stilts and steps
+      [0.55, 0.83], [0.66, 0.86], [0.53, 0.94], // rocks in the lake
+    ];
+    for (const [x, y] of still) {
+      for (const zone of [...lobby.foliageZones, ...(lobby.water.pools ?? [])]) {
+        expect(inside(x, y, zone), `${x}, ${y} moves with ${zone.join(', ')}`).toBe(false);
+      }
+    }
+    expect(lobby.water.pools?.some(pool => inside(0.6, 0.88, pool))).toBe(true);
+  });
+
+  it('deepens ink contours in the night lobby only', () => {
+    for (const id of Object.keys(INK_SCENES) as InkSceneId[]) {
+      expect(resolveInkScene(id, 'day').inkLine).toBeUndefined();
+      expect(Boolean(resolveInkScene(id, 'night').inkLine)).toBe(id === 'lobby');
+    }
+  });
+});
+
+describe('sign-in moonlight', () => {
+  it('puts the cinnabar rim on the painted moon edge and stays off the ink', () => {
+    const { moon } = INK_SCENES['sign-in'];
+    // Fitted to sign-in-bg.webp: centre 0.700, 0.240; radius 0.218 image heights.
+    expect(Math.hypot(moon.x - 0.7, moon.y - 0.24)).toBeLessThan(0.005);
+    expect(Math.abs(moon.radius * 0.92 - 0.218)).toBeLessThan(0.005);
+    expect(moon.guardInk).toBe(true);
+  });
+
+  it('adds no moonlight in Village Day', () => {
+    const { moon } = resolveInkScene('sign-in', 'day');
+    expect([moon.crimsonRim, moon.pulse]).toEqual([0, 0]);
   });
 });

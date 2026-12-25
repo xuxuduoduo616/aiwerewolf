@@ -1,10 +1,10 @@
 // Public cloud voice synthesis with session-token/JWT gating, per-IP rate
 // limits, and a shared daily budget fuse (seamless browser fallback on limit).
-const { createClient } = require('@supabase/supabase-js');
 const {
   resolveAllowedOrigin,
   clientIpFromHeaders,
   getSessionSecret,
+  getHeader,
   verifySessionToken,
   checkRateLimit,
   dayKey,
@@ -12,7 +12,10 @@ const {
   incrementDailyTelemetry,
   resetGuardMemory,
 } = require('./_shared/guardStore.cjs');
-const { createDeadline, waitWithin, methodHeaders, retryAfter } = require('./_shared/http.cjs');
+const {
+  createDeadline, createV2Handler, HttpBodyError, jsonResult, methodHeaders, readEventBody, retryAfter, runInBackground, waitWithin,
+} = require('./_shared/http.cjs');
+const { bearerToken, supabaseConfig, verifySupabaseToken } = require('./_shared/supabaseAuth.cjs');
 
 const MODEL_PATH = '/api/v1/services/audio/tts/SpeechSynthesizer';
 const AUDIO_HOST = 'dashscope-result-bj.oss-cn-beijing.aliyuncs.com';
@@ -25,6 +28,10 @@ const ENGLISH_VOICES = [
   'Annie_v3.1', 'Eric_v3.1', 'Beth_v3.1', 'Luca_v3.1', 'Luna_v3.1', 'Donna_v3.1',
 ];
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
+const MAX_BODY_BYTES = 8 * 1024;
+// English sentences are longer and need a wider synthesis budget; the previous
+// 5.5s cutoff produced 502s that fell back to browser voices.
+const TIMEOUT_MS = { 'en-US': 20_000, 'zh-CN': 5_500 };
 const TTS_BURST_LIMIT = 40;
 const TTS_BURST_WINDOW_MS = 10 * 60 * 1000;
 const TTS_DAILY_IP_LIMIT = 180;
@@ -41,11 +48,7 @@ const ttsDailyBudget = () => {
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_TTS_DAILY_BUDGET_USD;
 };
 
-const errorResponse = (statusCode, code, headers = {}) => ({
-  statusCode,
-  headers: { ...HEADERS, 'Content-Type': 'application/json', ...headers },
-  body: JSON.stringify({ code }),
-});
+const errorResponse = (statusCode, code, headers) => jsonResult(statusCode, { code }, headers);
 
 // H1-D observability: one enum-only JSON line per failed synthesis attempt.
 // `lang` and `seat` are the validated request enums; no speech text, token or
@@ -62,9 +65,6 @@ const logTtsEvent = (event, speech) => {
   console.warn(JSON.stringify({ event, lang: speech.lang, seat: speech.seat }));
 };
 
-const header = (event, name) =>
-  Object.entries(event.headers || {}).find(([key]) => key.toLowerCase() === name)?.[1] || '';
-
 function isAllowedPublicOrigin(event) {
   const extra = [process.env.BAILIAN_TTS_PREVIEW_ORIGIN].filter(Boolean);
   try {
@@ -79,7 +79,7 @@ function isAllowedPublicOrigin(event) {
 
 function isPilotRequest(event) {
   const expected = process.env.BAILIAN_TTS_PREVIEW_ORIGIN;
-  if (!expected || header(event, 'origin') !== expected) return false;
+  if (!expected || getHeader(event.headers, 'origin') !== expected) return false;
   try {
     const target = new URL(event.rawUrl);
     if (target.origin !== expected) return false;
@@ -99,10 +99,9 @@ function isPilotRequest(event) {
   }
 }
 
-function parseSpeech(event) {
-  if (event.isBase64Encoded || typeof event.body !== 'string' || Buffer.byteLength(event.body) > 8192) return null;
+function parseSpeech(body) {
   try {
-    const { text, lang, seat } = JSON.parse(event.body);
+    const { text, lang, seat } = JSON.parse(body);
     if (typeof text !== 'string' || !text.trim() || [...text].length > 600) return null;
     if (!['zh-CN', 'en-US'].includes(lang) || !Number.isInteger(seat) || seat < 2 || seat > 12) return null;
     return { text, lang, seat };
@@ -184,27 +183,26 @@ async function readWave(response) {
   return audio;
 }
 
-exports.handler = async (event = {}, context) => {
+const handleEvent = async (event = {}) => {
   const startedAt = Date.now();
   if (event.httpMethod !== 'POST') return errorResponse(405, 'METHOD_NOT_ALLOWED', methodHeaders('POST'));
   const key = process.env.DASHSCOPE_API_KEY;
   const host = process.env.BAILIAN_TTS_API_HOST || '';
   const testerOnly = process.env.BAILIAN_TTS_TESTER_ONLY === 'true';
   const tester = process.env.BAILIAN_TTS_TESTER_ID;
-  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+  const config = supabaseConfig();
 
   const validHost = /^(?:ws|llm)-[a-z0-9-]{1,59}\.cn-beijing\.maas\.aliyuncs\.com$/.test(host);
   const originOk = testerOnly ? isPilotRequest(event) : isAllowedPublicOrigin(event);
   if (process.env.BAILIAN_TTS_ENABLED !== 'true' || !originOk || !validHost || !key) {
     return errorResponse(503, 'TTS_DISABLED');
   }
-  if (testerOnly && (!tester || !supabaseUrl || !anonKey)) {
+  if (testerOnly && (!tester || !config)) {
     return errorResponse(503, 'TTS_DISABLED');
   }
 
-  const bearer = /^Bearer ([^\s]{16,4096})$/.exec(header(event, 'authorization'))?.[1] || '';
-  const sessionToken = header(event, 'x-session-token');
+  const bearer = bearerToken(event.headers);
+  const sessionToken = getHeader(event.headers, 'x-session-token');
   const verifiedSession = !testerOnly && getSessionSecret() ? verifySessionToken(sessionToken) : null;
 
   if (testerOnly) {
@@ -213,40 +211,42 @@ exports.handler = async (event = {}, context) => {
     return errorResponse(401, 'UNAUTHORIZED');
   }
 
-  const speech = parseSpeech(event);
+  let speech;
+  const reading = createDeadline(TIMEOUT_MS['zh-CN'], event.signal);
+  try {
+    speech = parseSpeech(await readEventBody(event, MAX_BODY_BYTES, reading.signal));
+  } catch (error) {
+    if (!(error instanceof HttpBodyError)) throw error;
+    if (error.status === 504) return errorResponse(502, 'TTS_UNAVAILABLE');
+  } finally {
+    reading.dispose();
+  }
   if (!speech) return errorResponse(400, 'INVALID_SPEECH');
 
-  // English sentences are longer and need a wider synthesis budget; the
-  // previous 5.5s cutoff produced 502s that fell back to browser voices.
-  const limit = speech.lang === 'en-US' ? 20_000 : 5_500;
-  const deadline = createDeadline(Math.max(0, limit - (Date.now() - startedAt)));
+  const deadline = createDeadline(Math.max(0, TIMEOUT_MS[speech.lang] - (Date.now() - startedAt)), event.signal);
   const { signal } = deadline;
-  const guardOptions = {
-    day: dayKey(new Date(startedAt)), lambdaEvent: event, deadlineMs: deadline.deadlineMs, signal,
-  };
-  const record = (counters) => {
-    void incrementDailyTelemetry({ ...guardOptions, counters, onStoreError: 'fallback' }).catch(() => {});
-  };
+  const day = dayKey(new Date(startedAt));
+  const guardOptions = { day, deadlineMs: deadline.deadlineMs, signal };
+  const record = counters => runInBackground(event, budget =>
+    incrementDailyTelemetry({ ...budget, day, counters, onStoreError: 'fallback' }));
   try {
     // Verify Supabase JWT when tester-only mode is active or when Bearer auth is used without a valid session token.
     if (testerOnly || (!verifiedSession && bearer)) {
-      if (!supabaseUrl || !anonKey) return errorResponse(401, 'UNAUTHORIZED');
-      const auth = createClient(supabaseUrl, anonKey, {
-        auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
-        global: { fetch: (url, options) => fetch(url, { ...options, signal }) },
-      });
-      const { data, error } = await waitWithin(auth.auth.getUser(bearer), signal);
-      if (error || !data.user || data.user.is_anonymous) {
+      if (!config) return errorResponse(401, 'UNAUTHORIZED');
+      const { status, user } = await verifySupabaseToken({ config, token: bearer, signal });
+      signal.throwIfAborted();
+      if (!user && status !== 401) throw new Error('account service unavailable');
+      if (!user || user.isAnonymous) {
         return errorResponse(testerOnly ? 403 : 401, testerOnly ? 'TESTER_REQUIRED' : 'UNAUTHORIZED');
       }
-      if (testerOnly && data.user.id !== tester) {
+      if (testerOnly && user.id !== tester.toLowerCase()) {
         return errorResponse(403, 'TESTER_REQUIRED');
       }
     }
 
     // Per-IP burst/daily limits and shared daily USD budget fuse protect public TTS.
     if (!testerOnly) {
-      const ip = clientIpFromHeaders(event.headers, context?.ip);
+      const ip = clientIpFromHeaders(event.headers, event.platformIp);
       const rateId = verifiedSession ? `${ip}:${verifiedSession.sid}` : ip;
       const rateRules = [
         { scope: 'tts-burst', identifier: rateId, limit: TTS_BURST_LIMIT, windowMs: TTS_BURST_WINDOW_MS },
@@ -256,7 +256,7 @@ exports.handler = async (event = {}, context) => {
         const rate = await checkRateLimit({ ...guardOptions, ...rule, onStoreError: 'fail-closed' });
         if (rate.storeError) return errorResponse(503, 'GUARD_STORE_UNAVAILABLE');
         if (!rate.allowed) {
-          record({ tts_rate_limited: 1 });
+          void record({ tts_rate_limited: 1 });
           return errorResponse(429, 'TTS_RATE_LIMITED', retryAfter(rate.resetAt));
         }
       }
@@ -267,16 +267,16 @@ exports.handler = async (event = {}, context) => {
     });
     if (reservation.storeError) return errorResponse(503, 'GUARD_STORE_UNAVAILABLE');
     if (!reservation.allowed) {
-      record({ tts_budget_exceeded: 1 });
+      void record({ tts_budget_exceeded: 1 });
       return errorResponse(503, 'TTS_BUDGET_EXCEEDED');
     }
     signal.throwIfAborted();
     const result = await waitWithin(synthesize(speech, host, key, signal), signal);
-    record(result.statusCode === 200 ? { tts_calls: 1, tts_success: 1 } : { tts_calls: 1, tts_failures: 1 });
+    void record(result.statusCode === 200 ? { tts_calls: 1, tts_success: 1 } : { tts_calls: 1, tts_failures: 1 });
     return result;
   } catch (error) {
     if (error?.name === 'GuardStoreError') return errorResponse(503, 'GUARD_STORE_UNAVAILABLE');
-    record({ tts_calls: 1, tts_failures: 1 });
+    void record({ tts_calls: 1, tts_failures: 1 });
     logTtsEvent(ttsEventForError(error), speech);
     return errorResponse(502, 'TTS_UNAVAILABLE');
   } finally {
@@ -318,8 +318,8 @@ async function synthesize(speech, host, key, signal) {
   };
 }
 
-exports.synthesize = synthesize;
-exports.parseSpeech = parseSpeech;
+exports.default = createV2Handler(handleEvent);
+exports.handleEvent = handleEvent;
 exports.selectVoice = selectVoice;
 exports.ENGLISH_VOICES = ENGLISH_VOICES;
 exports.resetTtsGuardState = resetGuardMemory;

@@ -318,6 +318,126 @@ describe('Gemini provider adapter', () => {
   });
 });
 
+describe('Gemini spend settlement', () => {
+  const MODEL = 'gemini-3.6-flash'; // USD 1.5 input and 7.5 output per 1M tokens, at most 256 output tokens
+  const reservedFor = prompt => (Math.ceil(prompt.length / 4) * 0.0015 + 256 * 0.0075) / 1000;
+  const ask = async (prompt, usageMetadata) => {
+    mocks.generateContent.mockReset().mockResolvedValue({ text: 'model text', usageMetadata });
+    mocks.GoogleGenAI.mockReset().mockImplementation(() => ({ models: { get: mocks.get, generateContent: mocks.generateContent } }));
+    const reply = json(await load().handleEvent(event({ model: MODEL, prompt })));
+    expect(reply.model_used).toBe(MODEL);
+    return { cost: reply.cost_estimate, spent: await realGuardStore.getDailySpend({ scope: 'llm' }) };
+  };
+  beforeEach(() => {
+    for (const key of Object.keys(original)) delete process.env[key];
+    process.env.API_KEY = 'test-key'; process.env.ALLOWED_ORIGIN = 'https://game.example';
+  });
+  afterEach(() => { for (const [key, value] of Object.entries(original)) value === undefined ? delete process.env[key] : process.env[key] = value; });
+
+  it('charges the reported usage, with thinking billed as output', async () => {
+    const { cost, spent } = await ask('hello', { promptTokenCount: 10, candidatesTokenCount: 20, thoughtsTokenCount: 30 });
+    expect(cost).toBeCloseTo((10 * 0.0015 + 50 * 0.0075) / 1000, 6);
+    expect(spent).toBeCloseTo(cost, 6);
+  });
+  it.each([
+    undefined, {}, { promptTokenCount: 10 }, { promptTokenCount: -1, candidatesTokenCount: 5 },
+    { promptTokenCount: 10, candidatesTokenCount: 5, thoughtsTokenCount: 'many' }, { promptTokenCount: 1e6, candidatesTokenCount: 5 },
+  ])('keeps the reservation for missing or implausible usage %j', async (usage) => {
+    const { cost, spent } = await ask('hello', usage);
+    expect(cost).toBeCloseTo(reservedFor('hello'), 5);
+    expect(spent).toBeCloseTo(cost, 6);
+  });
+  it('settles a Chinese prompt that has more tokens than its length suggested', async () => {
+    const prompt = '汉'.repeat(1000); // estimated as 250 tokens
+    const { cost, spent } = await ask(prompt, { promptTokenCount: 900, candidatesTokenCount: 40 });
+    expect(cost).toBeCloseTo((900 * 0.0015 + 40 * 0.0075) / 1000, 6);
+    expect(cost).toBeLessThan(reservedFor(prompt));
+    expect(spent).toBeCloseTo(cost, 6);
+  });
+  it('records the part of a real cost that is above the reservation', async () => {
+    const prompt = '汉'.repeat(3000);
+    const { cost, spent } = await ask(prompt, { promptTokenCount: 2800, candidatesTokenCount: 256 });
+    expect(cost).toBeCloseTo((2800 * 0.0015 + 256 * 0.0075) / 1000, 5);
+    expect(cost).toBeGreaterThan(reservedFor(prompt));
+    expect(spent).toBeCloseTo(cost, 6);
+  });
+});
+
+describe('deployed adapter runtime', () => {
+  const url = 'https://game.example/.netlify/functions/provider-adapter';
+  const catalog = { headers: { Origin: 'https://game.example' } };
+  const settled = () => new Promise(resolve => setTimeout(resolve, 5));
+  beforeEach(() => {
+    for (const key of Object.keys(original)) delete process.env[key];
+    process.env.ALLOWED_ORIGIN = 'https://game.example';
+    process.env.DEEPSEEK_API_KEY = 'test-deepseek-key';
+    mocks.fetch.mockReset();
+  });
+  afterEach(() => { for (const [key, value] of Object.entries(original)) value === undefined ? delete process.env[key] : process.env[key] = value; });
+
+  it('hands telemetry to the platform instead of leaving it detached', async () => {
+    mocks.fetch.mockResolvedValue(httpResponse(deepseekResponse()));
+    const waitUntil = vi.fn();
+    const response = await load().default(new Request(url, {
+      method: 'POST', ...catalog, body: JSON.stringify({ model: 'deepseek-flash', prompt: 'hello' }),
+    }), { ip: '198.51.100.20', waitUntil });
+    expect(response.status).toBe(200);
+    expect(waitUntil).toHaveBeenCalledTimes(1);
+    await waitUntil.mock.calls[0][0];
+    expect((await realGuardStore.readDailyTelemetry()).counters).toMatchObject({ llm_calls: 1, llm_success: 1, 'llm_model:deepseek-flash': 1 });
+  });
+
+  it('answers an Origin-less request as the exact origin it was sent to', async () => {
+    process.env.ALLOWED_ORIGIN = 'http://game.example,https://game.example';
+    delete process.env.DEEPSEEK_API_KEY;
+    const response = await load().default(new Request(url, { headers: { 'sec-fetch-site': 'same-origin' } }), {});
+    expect([response.status, response.headers.get('access-control-allow-origin')]).toEqual([200, 'https://game.example']);
+  });
+
+  it('shares one probe of each catalog between concurrent cold requests', async () => {
+    process.env.ARK_API_KEY = 'test-ark-key';
+    process.env.API_KEY = 'test-key';
+    mocks.get.mockReset().mockImplementation(async ({ model }) => { await settled(); return { name: `models/${model}` }; });
+    mocks.GoogleGenAI.mockReset().mockImplementation(() => ({ models: { get: mocks.get } }));
+    mocks.fetch.mockImplementation(async () => { await settled(); return httpResponse({ data: [{ id: 'deepseek-flash' }] }); });
+    const adapter = load();
+    const answers = await Promise.all(Array.from({ length: 5 }, async () => (await adapter.default(new Request(url, catalog), {})).json()));
+    expect(new Set(answers.map(answer => JSON.stringify(answer))).size).toBe(1);
+    expect(answers[0].verified_models).toEqual(['deepseek-flash', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-2.5-flash']);
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
+    expect(mocks.get).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not let one cancelled request end the probe that others wait for', async () => {
+    let release;
+    mocks.fetch.mockImplementation(() => new Promise(resolve => { release = resolve; }));
+    const adapter = load();
+    const leaving = new AbortController();
+    const first = adapter.default(new Request(url, { ...catalog, signal: leaving.signal }), {});
+    const second = adapter.default(new Request(url, catalog), {});
+    await settled();
+    leaving.abort();
+    await first;
+    release(httpResponse({ data: [{ id: 'deepseek-flash' }] }));
+    expect((await (await second).json()).verified_models).toEqual(['deepseek-flash']);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts again after a probe that hung or failed', async () => {
+    vi.useFakeTimers();
+    mocks.fetch.mockImplementationOnce(() => new Promise(() => {}));
+    const adapter = load();
+    const hung = adapter.handleEvent(event({}, { httpMethod: 'GET' }));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(json(await hung).verified_models).toEqual([]);
+    mocks.fetch.mockRejectedValueOnce(new Error('offline'));
+    expect(json(await adapter.handleEvent(event({}, { httpMethod: 'GET' }))).verified_models).toEqual([]);
+    mocks.fetch.mockResolvedValueOnce(httpResponse({ data: [{ id: 'deepseek-flash' }] }));
+    expect(json(await adapter.handleEvent(event({}, { httpMethod: 'GET' }))).verified_models).toEqual(['deepseek-flash']);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 const deepseekResponse = (overrides = {}) => ({
   choices: [{ finish_reason: 'stop', message: { content: '{"en":"Complete dialogue"}', reasoning_content: 'PRIVATE REASONING' } }],
   usage: { prompt_tokens: 100, completion_tokens: 200 },
@@ -943,6 +1063,24 @@ describe('Doubao expression routing through Volcano Ark', () => {
     expect(retry).toMatchObject({ model: 'doubao-seed-1-6-flash-250615', max_tokens: 512 });
     expect(retry).not.toHaveProperty('thinking');
     expect(retry).not.toHaveProperty('response_format');
+  });
+  it('does not charge the attempt that Ark rejected, and needs no budget for two', async () => {
+    const model = 'doubao-seed-2.1-lite'; // each attempt reserves about USD 0.00021
+    process.env.ADAPTER_DAILY_BUDGET_USD = '0.0003';
+    const rejected = { ok: false, status: 400, json: async () => ({}) };
+    mocks.fetch.mockResolvedValueOnce(rejected).mockResolvedValueOnce(httpResponse(arkResponse()));
+    const reply = json(await load().handleEvent(event({ model, prompt: 'hello' })));
+    expect(reply.model_used).toBe(model);
+    expect(reply.cost_estimate).toBeCloseTo((120 * 0.000112676 + 90 * 0.000380282) / 1000, 5);
+    expect(await realGuardStore.getDailySpend({ scope: 'llm' })).toBeCloseTo(reply.cost_estimate, 6);
+
+    realGuardStore.resetGuardMemory();
+    mocks.fetch.mockReset().mockResolvedValue(rejected);
+    const both = json(await load().handleEvent(event({ model, prompt: 'hello' })));
+    expect(both.model_used).toBe('local-fallback');
+    expect(both.cost_estimate).toBeGreaterThan(0);
+    expect(both.cost_estimate).toBeLessThan(0.0003);
+    expect(await realGuardStore.getDailySpend({ scope: 'llm' })).toBeCloseTo(both.cost_estimate, 6);
   });
   it('falls back to local dialogue when Ark rejects both attempts', async () => {
     mocks.fetch.mockResolvedValue({ ok: false, status: 400, json: async () => ({ error: 'PRIVATE PROVIDER ERROR' }) });

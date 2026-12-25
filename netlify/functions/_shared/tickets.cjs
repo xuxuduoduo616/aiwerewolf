@@ -7,7 +7,7 @@
 // the reference, and the reference contains the UTC day, so a record's age is
 // known from its key.
 
-const { checkRateLimit, listPrivateKeys, deletePrivateRecord } = require('./guardStore.cjs');
+const { GuardStoreError, checkRateLimit, listPrivateKeyPages, deletePrivateRecord } = require('./guardStore.cjs');
 
 const TICKET_STORE = 'aiwerewolf-tickets';
 const TICKET_PREFIX = 'ticket:';
@@ -47,15 +47,48 @@ const deleteTicket = async (reference, access = {}) => {
   await deletePrivateRecord({ ...access, storeName: TICKET_STORE, key: ticketKey(reference) });
 };
 
-const deleteExpiredTickets = async (access = {}, now = Date.now()) => {
-  const keys = (await Promise.all([TICKET_PREFIX, SCREENSHOT_PREFIX].map(prefix =>
-    listPrivateKeys({ ...access, storeName: TICKET_STORE, prefix })))).flat();
-  const expired = keys.filter(key => isExpired(key.slice(key.indexOf(':') + 1), now));
-  for (let start = 0; start < expired.length; start += DELETE_BATCH) {
-    await Promise.all(expired.slice(start, start + DELETE_BATCH).map(key =>
-      deletePrivateRecord({ ...access, storeName: TICKET_STORE, key })));
+/** Some expired records are still there. `code` is an enum, so it is safe to log. */
+class TicketCleanupError extends Error {
+  constructor(code, deleted, failed) {
+    super(`ticket cleanup incomplete (${code})`);
+    this.name = 'TicketCleanupError';
+    this.code = code;
+    this.deleted = deleted;
+    this.failed = failed;
   }
-  return expired.length;
+}
+
+/**
+ * Deletes every record past the retention period and resolves with the number
+ * deleted. One record that cannot be deleted does not stop the rest; the
+ * rejection comes at the end, with the first reason.
+ */
+const deleteExpiredTickets = async (access = {}, now = Date.now()) => {
+  let deleted = 0;
+  let failed = 0;
+  let code = null;
+  const note = (error, otherwise) => { code ??= error instanceof GuardStoreError ? error.code : otherwise; };
+  const sweep = async (prefix) => {
+    try {
+      for await (const keys of listPrivateKeyPages({ ...access, storeName: TICKET_STORE, prefix })) {
+        const expired = keys.filter(key => isExpired(key.slice(prefix.length), now));
+        for (let start = 0; start < expired.length; start += DELETE_BATCH) {
+          const outcomes = await Promise.allSettled(expired.slice(start, start + DELETE_BATCH).map(key =>
+            deletePrivateRecord({ ...access, storeName: TICKET_STORE, key })));
+          for (const { status, reason } of outcomes) {
+            if (status === 'fulfilled') deleted += 1;
+            else { failed += 1; note(reason, 'blobs-delete-error'); }
+          }
+          if (outcomes.some(({ reason }) => reason?.code === 'guard-deadline')) return;
+        }
+      }
+    } catch (error) {
+      note(error, 'blobs-list-error');
+    }
+  };
+  await Promise.all([TICKET_PREFIX, SCREENSHOT_PREFIX].map(sweep));
+  if (code) throw new TicketCleanupError(code, deleted, failed);
+  return deleted;
 };
 
 const alertConfig = () => {
@@ -113,5 +146,5 @@ const alertOwner = async (ticket, siteOrigin) => {
 
 module.exports = {
   TICKET_STORE, TICKET_PREFIX, RETENTION_DAYS, REFERENCE_PATTERN, CATEGORY_LABELS,
-  ticketKey, screenshotKey, isExpired, deleteTicket, deleteExpiredTickets, alertConfig, sendAlertEmail, alertOwner,
+  ticketKey, screenshotKey, isExpired, deleteTicket, TicketCleanupError, deleteExpiredTickets, alertConfig, sendAlertEmail, alertOwner,
 };

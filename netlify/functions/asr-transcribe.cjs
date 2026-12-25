@@ -16,6 +16,7 @@ const {
   clientIpFromHeaders,
   getSessionSecret,
   isProductionRuntime,
+  getHeader,
   verifySessionToken,
   checkRateLimit,
   dayKey,
@@ -23,12 +24,15 @@ const {
   incrementDailyTelemetry,
   resetGuardMemory,
 } = require('./_shared/guardStore.cjs');
-const { createDeadline, waitWithin, methodHeaders, retryAfter } = require('./_shared/http.cjs');
+const {
+  createDeadline, createV2Handler, HttpBodyError, jsonResult, methodHeaders, readEventBody, retryAfter, runInBackground, waitWithin,
+} = require('./_shared/http.cjs');
 
 const MODEL = 'qwen3-asr-flash';
 // OpenAI-compatible Qwen ASR endpoint (single-shot request, `messages` input).
 const ASR_ENDPOINT = 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
 const ASR_TIMEOUT_MS = 12_000;
+const REQUEST_TIMEOUT_MS = 14_000;
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 const MAX_BODY_BYTES = 3 * 1024 * 1024;
 const MAX_DURATION_MS = 60_000;
@@ -39,28 +43,18 @@ const ASR_DAILY_IP_LIMIT = 120;
 const ASR_DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const ASR_COST_PER_CHUNK_USD = 0.0005;
 const DEFAULT_ASR_DAILY_BUDGET_USD = 1.00;
-const HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
 const asrDailyBudget = () => {
   const raw = Number(process.env.ASR_DAILY_BUDGET_USD);
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_ASR_DAILY_BUDGET_USD;
 };
 
-const jsonResponse = (statusCode, payload, headers = {}) => ({
-  statusCode,
-  headers: { ...HEADERS, 'Content-Type': 'application/json', ...headers },
-  body: JSON.stringify(payload),
-});
-
-const errorResponse = (statusCode, code, headers) => jsonResponse(statusCode, { code }, headers);
-
-const header = (event, name) =>
-  Object.entries(event.headers || {}).find(([key]) => key.toLowerCase() === name)?.[1] || '';
+const errorResponse = (statusCode, code, headers) => jsonResult(statusCode, { code }, headers);
 
 // Only the site's own pages may call this function (same-origin browser POST).
 // When ALLOWED_ORIGIN is configured, the Origin must also be allowlisted.
 function isSameOrigin(event) {
-  if (!header(event, 'origin')) return false;
+  if (!getHeader(event.headers, 'origin')) return false;
   try {
     const target = new URL(event.rawUrl);
     if (!['http:', 'https:'].includes(target.protocol)) return false;
@@ -85,23 +79,19 @@ function readAudio(value) {
   };
 }
 
-function parseRequest(event) {
-  const contentType = header(event, 'content-type').split(';')[0].trim().toLowerCase();
+async function parseRequest(event, signal) {
+  const contentType = getHeader(event.headers, 'content-type').split(';')[0].trim().toLowerCase();
   if (contentType !== 'application/json') {
     return { statusCode: 415, code: 'UNSUPPORTED_MEDIA_TYPE' };
-  }
-  if (event.isBase64Encoded || typeof event.body !== 'string' || !event.body) {
-    return { statusCode: 400, code: 'INVALID_REQUEST' };
-  }
-  if (Buffer.byteLength(event.body) > MAX_BODY_BYTES) {
-    return { statusCode: 400, code: 'INVALID_AUDIO' };
   }
 
   let parsed;
   try {
-    parsed = JSON.parse(event.body);
-  } catch {
-    return { statusCode: 400, code: 'INVALID_REQUEST' };
+    parsed = JSON.parse(await readEventBody(event, MAX_BODY_BYTES, signal));
+  } catch (error) {
+    if (error instanceof HttpBodyError && error.status === 504) return { statusCode: 504, code: error.code };
+    // Only a recording makes a body this large.
+    return { statusCode: 400, code: error instanceof HttpBodyError && error.status === 413 ? 'INVALID_AUDIO' : 'INVALID_REQUEST' };
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return { statusCode: 400, code: 'INVALID_REQUEST' };
@@ -190,11 +180,10 @@ async function transcribe(request, key, deadline) {
     logAsrEvent('asr_unavailable', request, response.status);
     return errorResponse(502, 'ASR_UNAVAILABLE');
   }
-  return jsonResponse(200, { text: text.trim(), model: MODEL, durationMs: request.durationMs });
+  return jsonResult(200, { text: text.trim(), model: MODEL, durationMs: request.durationMs });
 }
 
-exports.handler = async (event = {}, context) => {
-  const startedAt = Date.now();
+const handleEvent = async (event = {}) => {
   if (event.httpMethod !== 'POST') return errorResponse(405, 'METHOD_NOT_ALLOWED', methodHeaders('POST'));
   if (!isSameOrigin(event)) return errorResponse(403, 'FORBIDDEN_ORIGIN');
 
@@ -208,35 +197,32 @@ exports.handler = async (event = {}, context) => {
   }
   let sessionId = '';
   if (secretConfigured) {
-    const sessionToken = header(event, 'x-session-token');
+    const sessionToken = getHeader(event.headers, 'x-session-token');
     const verified = verifySessionToken(sessionToken);
     if (!verified) return errorResponse(401, 'SESSION_TOKEN_REQUIRED');
     sessionId = verified.sid;
   }
 
-  const request = parseRequest(event);
-  if (!request || Number.isInteger(request.statusCode)) {
-    return errorResponse(request.statusCode, request.code);
-  }
-
-  const deadline = createDeadline(Math.max(0, 14_000 - (Date.now() - startedAt)));
-  const day = dayKey(new Date(startedAt));
-  const ip = clientIpFromHeaders(event.headers, context?.ip);
+  const deadline = createDeadline(REQUEST_TIMEOUT_MS, event.signal);
+  const day = dayKey();
+  const ip = clientIpFromHeaders(event.headers, event.platformIp);
   const rateId = sessionId ? `${ip}:${sessionId}` : ip;
-  const guardOptions = { day, lambdaEvent: event, deadlineMs: deadline.deadlineMs, signal: deadline.signal };
-  const record = (counters) => {
-    void incrementDailyTelemetry({ ...guardOptions, counters, onStoreError: 'fallback' }).catch(() => {});
-  };
+  const guardOptions = { day, deadlineMs: deadline.deadlineMs, signal: deadline.signal };
+  const record = counters => runInBackground(event, budget =>
+    incrementDailyTelemetry({ ...budget, day, counters, onStoreError: 'fallback' }));
   const rateRules = [
     { scope: 'asr-burst', identifier: rateId, limit: ASR_BURST_LIMIT, windowMs: ASR_BURST_WINDOW_MS },
     { scope: 'asr-daily-ip', identifier: ip, limit: ASR_DAILY_IP_LIMIT, windowMs: ASR_DAY_WINDOW_MS },
   ];
+  let request;
   try {
+    request = await parseRequest(event, deadline.signal);
+    if (request.statusCode) return errorResponse(request.statusCode, request.code);
     for (const rule of rateRules) {
       const rate = await checkRateLimit({ ...guardOptions, ...rule, onStoreError: 'fail-closed' });
       if (rate.storeError) return errorResponse(503, 'GUARD_STORE_UNAVAILABLE');
       if (!rate.allowed) {
-        record({ asr_rate_limited: 1 });
+        void record({ asr_rate_limited: 1 });
         return errorResponse(429, 'ASR_RATE_LIMITED', retryAfter(rate.resetAt));
       }
     }
@@ -245,15 +231,15 @@ exports.handler = async (event = {}, context) => {
     });
     if (reservation.storeError) return errorResponse(503, 'GUARD_STORE_UNAVAILABLE');
     if (!reservation.allowed) {
-      record({ asr_budget_exceeded: 1 });
+      void record({ asr_budget_exceeded: 1 });
       return errorResponse(503, 'ASR_BUDGET_EXCEEDED');
     }
     const result = await transcribe(request, key, deadline);
-    record(result.statusCode === 200 ? { asr_calls: 1, asr_success: 1 } : { asr_calls: 1, asr_failures: 1 });
+    void record(result.statusCode === 200 ? { asr_calls: 1, asr_success: 1 } : { asr_calls: 1, asr_failures: 1 });
     return result;
   } catch (error) {
     if (error?.name === 'GuardStoreError') return errorResponse(503, 'GUARD_STORE_UNAVAILABLE');
-    record({ asr_calls: 1, asr_failures: 1 });
+    void record({ asr_calls: 1, asr_failures: 1 });
     logAsrEvent(isTimeout(error) ? 'asr_timeout' : 'asr_unavailable', request, null);
     return errorResponse(502, 'ASR_UNAVAILABLE');
   } finally {
@@ -261,9 +247,10 @@ exports.handler = async (event = {}, context) => {
   }
 };
 
+exports.default = createV2Handler(handleEvent);
+exports.handleEvent = handleEvent;
 exports.MODEL = MODEL;
 exports.ASR_ENDPOINT = ASR_ENDPOINT;
 exports.ASR_TIMEOUT_MS = ASR_TIMEOUT_MS;
 exports.MAX_AUDIO_BYTES = MAX_AUDIO_BYTES;
-exports.parseRequest = parseRequest;
 exports.resetAsrGuardState = resetGuardMemory;

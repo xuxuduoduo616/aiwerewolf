@@ -408,6 +408,11 @@
     drop-shadow(0 0 var(--space-2) color-mix(in srgb, var(--moon) 34%, transparent))
     drop-shadow(0 var(--space-2) var(--space-4) var(--scrim));
 }
+/* Near bamboo at full ink: half-clear leaves doubled up with the painted ones behind. */
+:root:not([data-village-time='day']) .wol-shell:has(.village-home) .ink-world[data-ink-scene='lobby'] .ink-world-layer--bamboo {
+  opacity: 0.92;
+  filter: drop-shadow(0 var(--space-1) var(--space-2) var(--scrim));
+}
 
 /* ── Village Day: 白描 contours, not glass ── */
 :root[data-village-time='day'] .village-anchor__lamp {

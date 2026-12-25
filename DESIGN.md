@@ -42,10 +42,6 @@ Three values only: `--radius-none` 0 (paper, panels, scroll mounts, plaques),
 `--radius-cut` 2px (buttons, inputs, tags, square seals), `--radius-round` 50%
 (round seals, avatars). No 6/8/12/16px cards, no pills.
 
-*Standalone arrival exception:* the restored live-site intro page
-(`src/components/IntroView.tsx`, `src/styles/intro.css`) keeps its pill button
-radius via `--radius-intro-pill` (999px).
-
 ## 4. Type
 | Token | Family | Use |
 |---|---|---|
@@ -53,14 +49,14 @@ radius via `--radius-intro-pill` (999px).
 | `--font-ui` | Source Serif 4 (optical sizes, 400/600), then Noto Serif SC, Songti SC | body, controls, labels, Chinese running text |
 | `--font-glyph` | Ma Shan Zheng, then STKaiti, Kaiti SC | one or two CJK characters: seals, place marks |
 | `--font-ink-brush` | Eagle Lake, then Fondamento, Georgia | live-site heading face: village homepage text, “Night falls. Close your eyes.” |
-| `Cinzel` (arrival exception) | Cinzel 400/700, then Fondamento, Georgia | restored live-site arrival wordmark and intro chrome (`--intro-font-display`, `--intro-font-title`, `WORDMARK_FONT`) |
+| `Cinzel` (arrival exception) | Cinzel 400/700, then Fondamento, Georgia | arrival wordmark and intro chrome (`--intro-font-display`, `--intro-font-title`, `WORDMARK_FONT`) |
 
 Loaded once in `index.html` from Google Fonts with `display=swap`. Don't add
 families beyond this table. Legacy roles:
 `--font-ink-ui` → ui,
 Tailwind `font-cinzel` → display, `font-sans` → ui. Canvas can't read CSS
-variables, so canvases name the families directly: the restored live-site
-intro wordmark (`src/intro/introWordmark.ts`) uses Cinzel (with Fondamento
+variables, so canvases name the families directly: the arrival
+wordmark (`src/intro/introWordmark.ts`) uses Cinzel (with Fondamento
 and Georgia fallbacks), and the share card (`src/services/shareCardImage.ts`,
 which waits for `document.fonts.load` before drawing) uses Cormorant Garamond
 for titles and Source Serif 4 for text.
@@ -121,12 +117,32 @@ Semantics:
 - Legacy tokens (`--page-*`, `--ink-*`, `--day-*`, `--tw-*`, `--shadow-*`,
   `--motion-*`) keep working, unchanged, until their screens are rebuilt. New
   code uses only the tokens above.
-- *Standalone arrival exception:* the restored live-site arrival page
-  (`src/styles/intro.css`) reads dedicated `--intro-*`, `--fs-intro-*`,
-  `--radius-intro-pill`, and `--z-intro-*` tokens in `src/styles/tokens.css` so
-  its moonlit ink-wash palette, gradients, grain SVG, typography, pill CTA, and
-  internal stacking steps (`2/3/4/6`) match commit `50f95f4` verbatim while
-  keeping zero raw literals outside `tokens.css`.
+- *Standalone arrival exception:* the arrival page
+  (`src/components/IntroView.tsx`, `src/styles/intro.css`, painted by
+  `src/intro/`) is night at any village time and reads its own `--intro-*`,
+  `--fs-intro-*` and `--z-intro-*` tokens in `src/styles/tokens.css`. The page
+  stacks at `2/3/4/6`; `--z-intro-lamplight` (`-3`) sits only inside the
+  button's own stack. `intro.css` holds no raw colour; the canvas painters name
+  their pigments directly.
+- *What the arrival page says:* a village of twelve lamps, one per player,
+  sleeps by a lake under real mountains, whose twin summits stand like a wolf's
+  ears if you care to see them. One rule: when every lamp is out, or someone
+  touches the moon or looks into the crystal ball, the moon goes behind cloud,
+  the lamps sink and the mist takes the mountains, until only the two summits
+  stand clear. The mountain's wolf is suggested, never drawn: no face, no eyes.
+  Anything added serves that rule. No human figures; the boat is empty.
+- *Arrival mountains:* relief, not outlines. `src/intro/terrain.ts` raises and
+  weathers the land, `wolfMountain.ts` lights it from the moon's side. No cones,
+  no even rows of peaks, no two summits alike; they stay clear of the button.
+- *Arrival village:* one building manner. The tall one is a timber watchtower on
+  a stone foot with a lamp room under a single tiled roof, not a pagoda.
+- *Arrival door:* the way in is red from the first screen, so a player learns
+  once that the red seal starts the game. It is Start Game's cinnabar, deepened
+  to lacquer, with an inlaid line that curls into an auspicious cloud (祥云) at
+  each corner, jade to gold to rose. Only this door wears the clouds; the seals
+  further in keep their plain corner marks. Its two leaves part on hover and
+  focus, with lamplight behind them. The other reds here are the wolf's: the
+  claws, the ball, its one lamp.
 
 ## 6. The value ladder (墨分五色) and contours
 - Five values: 焦 scorched (foreground line, body text) → 浓 thick (interactive

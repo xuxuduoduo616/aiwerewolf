@@ -115,7 +115,7 @@ describe('guardStore + session-token + events + ASR security', () => {
     }), { status: 200, headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
 
-    const noToken = await asrFn.handler({
+    const noToken = await asrFn.handleEvent({
       httpMethod: 'POST',
       rawUrl: `${ORIGIN}/.netlify/functions/asr-transcribe`,
       headers: { origin: ORIGIN, 'content-type': 'application/json', 'x-nf-client-connection-ip': '198.51.100.4' },
@@ -137,8 +137,8 @@ describe('guardStore + session-token + events + ASR security', () => {
       },
       body: JSON.stringify({ audio, lang: 'en-US', durationMs: 1200 }),
     };
-    expect((await asrFn.handler(okReq)).statusCode).toBe(200);
-    const overBudget = await asrFn.handler(okReq);
+    expect((await asrFn.handleEvent(okReq)).statusCode).toBe(200);
+    const overBudget = await asrFn.handleEvent(okReq);
     expect(overBudget.statusCode).toBe(503);
     expect(JSON.parse(overBudget.body).code).toBe('ASR_BUDGET_EXCEEDED');
   });

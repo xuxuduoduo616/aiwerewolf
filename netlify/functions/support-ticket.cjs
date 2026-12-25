@@ -18,7 +18,9 @@ const {
   checkRateLimit,
   createPrivateRecord,
 } = require('./_shared/guardStore.cjs');
-const { createDeadline, HttpBodyError, readBoundedBody, requestHeaders, methodHeaders, retryAfter } = require('./_shared/http.cjs');
+const {
+  corsHeaders, createDeadline, createV2Handler, HttpBodyError, jsonResult, methodHeaders, noContent, rateLimitRefusal, readEventBody,
+} = require('./_shared/http.cjs');
 
 const { isSupportedType, isValidImage } = require('./_shared/imageCheck.cjs');
 const { TICKET_STORE, CATEGORY_LABELS, ticketKey, screenshotKey, alertOwner } = require('./_shared/tickets.cjs');
@@ -102,7 +104,7 @@ const parseContext = (value) => {
 
 const parseTicket = (rawBody) => {
   let body;
-  try { body = JSON.parse(rawBody || ''); } catch { throw new TicketError(400, 'INVALID_JSON'); }
+  try { body = JSON.parse(rawBody); } catch { throw new TicketError(400, 'INVALID_JSON'); }
   if (!isRecord(body)) throw new TicketError(400, 'INVALID_JSON');
   requireKnownKeys(body, TICKET_FIELDS);
   if (!isCategory(body.category)) throw invalid('category');
@@ -122,18 +124,7 @@ const createReference = (now) => {
   return `AW-${dayKey(now).replaceAll('-', '')}-${suffix}`;
 };
 
-const headersFor = (allowedOrigin) => ({
-  'Content-Type': 'application/json',
-  'Cache-Control': 'no-store',
-  'X-Content-Type-Options': 'nosniff',
-  ...(allowedOrigin ? {
-    Vary: 'Origin',
-    'Access-Control-Allow-Origin': allowedOrigin,
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Session-Token',
-  } : {}),
-});
-const result = (statusCode, headers, body) => ({ statusCode, headers, body: JSON.stringify(body) });
+const result = (statusCode, headers, body) => jsonResult(statusCode, body, headers);
 
 const storeTicket = async ({ screenshot, ...fields }, { deadlineMs, signal }) => {
   const now = new Date();
@@ -158,10 +149,7 @@ const submitTicket = async (event, headers, deadline) => {
     return result(401, headers, { code: 'SESSION_TOKEN_REQUIRED' });
   }
 
-  const rawBody = event.request ? await readBoundedBody(event.request, MAX_BODY_BYTES, deadline.signal) : event.body;
-  if (typeof rawBody === 'string' && Buffer.byteLength(rawBody, 'utf8') > MAX_BODY_BYTES) {
-    throw new TicketError(413, 'BODY_TOO_LARGE');
-  }
+  const rawBody = await readEventBody(event, MAX_BODY_BYTES, deadline.signal);
   // Validate first so a correctable typo does not use up the hourly allowance.
   const parsed = parseTicket(rawBody);
 
@@ -169,11 +157,11 @@ const submitTicket = async (event, headers, deadline) => {
     scope, identifier, limit, windowMs, deadlineMs: deadline.deadlineMs, signal: deadline.signal, onStoreError: 'fail-closed',
   });
   const own = await allow('support-ticket', clientIpFromHeaders(event.headers, event.platformIp), RATE_LIMIT, RATE_WINDOW_MS);
-  if (own.storeError) return result(503, headers, { code: 'GUARD_STORE_UNAVAILABLE' });
-  if (!own.allowed) return result(429, { ...headers, ...retryAfter(own.resetAt) }, { code: 'RATE_LIMITED' });
+  const ownRefusal = rateLimitRefusal(own, headers);
+  if (ownRefusal) return ownRefusal;
   const site = await allow('support-ticket-site', 'site', SITE_LIMIT, SITE_WINDOW_MS);
-  if (site.storeError) return result(503, headers, { code: 'GUARD_STORE_UNAVAILABLE' });
-  if (!site.allowed) return result(429, { ...headers, ...retryAfter(site.resetAt) }, { code: 'INBOX_FULL' });
+  const siteRefusal = rateLimitRefusal(site, headers, 'INBOX_FULL');
+  if (siteRefusal) return siteRefusal;
 
   const ticket = await storeTicket(parsed, deadline);
   const alert = alertOwner(ticket, headers['Access-Control-Allow-Origin']);
@@ -185,12 +173,12 @@ const submitTicket = async (event, headers, deadline) => {
 const handleEvent = async (event = {}) => {
   const method = String(event.httpMethod || 'GET').toUpperCase();
   const deadline = createDeadline(REQUEST_TIMEOUT_MS, event.signal);
-  let headers = headersFor(null);
+  let headers = {};
   try {
     const allowedOrigin = resolveAllowedOrigin(event.headers, [], { targetOrigin: event.targetOrigin });
-    headers = headersFor(allowedOrigin);
+    headers = corsHeaders(allowedOrigin, { methods: 'POST, OPTIONS', headers: 'Content-Type, X-Session-Token' });
     if (!allowedOrigin) return result(403, headers, { code: 'FORBIDDEN_ORIGIN' });
-    if (method === 'OPTIONS') return { statusCode: 204, headers, body: '' };
+    if (method === 'OPTIONS') return noContent(headers);
     if (method !== 'POST') {
       return result(405, { ...headers, ...methodHeaders('POST', 'OPTIONS') }, { code: 'METHOD_NOT_ALLOWED' });
     }
@@ -207,20 +195,5 @@ const handleEvent = async (event = {}) => {
   }
 };
 
-const v2Handler = async (req, context) => {
-  const url = new URL(req.url);
-  const response = await handleEvent({
-    httpMethod: req.method,
-    headers: requestHeaders(req),
-    request: req,
-    signal: req.signal,
-    targetOrigin: url.origin,
-    platformIp: context?.ip,
-    ...(typeof context?.waitUntil === 'function' ? { waitUntil: promise => context.waitUntil(promise) } : {}),
-  });
-  const hasBody = response.statusCode !== 204 && response.body !== '';
-  return new Response(hasBody ? response.body : null, { status: response.statusCode, headers: response.headers });
-};
-
-exports.default = v2Handler;
+exports.default = createV2Handler(handleEvent);
 exports.handleEvent = handleEvent;

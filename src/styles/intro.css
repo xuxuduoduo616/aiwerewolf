@@ -1,14 +1,19 @@
 /* ─── Intro page ────────────────────────────────────────────────────────────
    A moonlit ink-wash night, lots of empty space, one living wordmark, one
-   action. Moon and mountain pixels are painted by src/intro/introLandscape.ts;
-   breathing motion only touches opacity and transform. Parallax comes from
-   --intro-px / --intro-py, which the ink engine sets in -1..1.
-   All colour, font-size, radius, grain and internal z-index values read tokens
-   from src/styles/tokens.css to match commit 50f95f4 verbatim within budget. */
+   action. A village sleeps by a lake in the crook of a mountain range that is
+   a wolf asleep. Pixels are painted by src/intro/introLandscape.ts, the lamps
+   by src/intro/nightScene.ts; motion here only touches opacity and
+   transform. Set from script, all in -1..1 or 0..1:
+     --intro-px / --intro-py  pointer parallax
+     --intro-dim              how far the moon has gone behind cloud
+     --intro-rise             how far the mist has climbed the mountain
+   Raw colour, size, radius, grain and z-index values live in tokens.css. */
 
 .intro {
   --intro-px: 0;
   --intro-py: 0;
+  --intro-dim: 0;
+  --intro-rise: 0;
   position: fixed;
   inset: 0;
   z-index: var(--z-scene-fg);
@@ -30,10 +35,9 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  animation: introFade 1.6s ease-out both;
 }
 
-/* Night sky with moonlit haze settling over the valleys. */
+/* Night sky with moonlit haze settling over the valley: there from the first frame. */
 .intro-sky {
   position: absolute;
   inset: 0;
@@ -47,9 +51,10 @@
 }
 .intro-parallax--moon  { transform: translate3d(calc(var(--intro-px) * -10px), calc(var(--intro-py) * -6px), 0); }
 .intro-parallax--far   { transform: translate3d(calc(var(--intro-px) * -8px),  calc(var(--intro-py) * -3px), 0); }
-.intro-parallax--mid   { transform: translate3d(calc(var(--intro-px) * -16px), calc(var(--intro-py) * -5px), 0); }
-.intro-parallax--near  { transform: translate3d(calc(var(--intro-px) * -26px), calc(var(--intro-py) * -8px), 0); }
-.intro-parallax--front { transform: translate3d(calc(var(--intro-px) * -38px), calc(var(--intro-py) * -10px), 0); }
+/* The mountain and the village carry live marks: keep in step with PARALLAX in nightScene.ts. */
+.intro-parallax--mid   { transform: translate3d(calc(var(--intro-px) * -14px), calc(var(--intro-py) * -4px), 0); }
+.intro-parallax--near,
+.intro-parallax--front { transform: translate3d(calc(var(--intro-px) * -24px), calc(var(--intro-py) * -7px), 0); }
 
 .intro-moon {
   position: absolute;
@@ -70,6 +75,18 @@
   transition: opacity 2.4s ease-out;
 }
 .intro-moon-disc.is-ready { opacity: 1; }
+/* Touched, the moon goes in: its light sinks and a bank of cloud slides over it. */
+.intro-moon-light { position: absolute; inset: 0; opacity: calc(1 - var(--intro-dim) * 0.5); }
+.intro-moon-shade {
+  position: absolute;
+  left: -150%;
+  top: -45%;
+  width: 400%;
+  max-width: none;
+  height: 190%;
+  opacity: var(--intro-dim);
+  transform: translateX(calc((1 - var(--intro-dim)) * -16%));
+}
 /* Warm glow gathered on the lit side of the hook. */
 .intro-moon-halo {
   position: absolute;
@@ -96,31 +113,53 @@
   position: absolute;
   max-width: none;
   opacity: 0;
-  transition: opacity 1.8s ease-out;
+  transition: opacity 0.9s ease-out;
 }
 .intro-range.is-ready { opacity: 1; }
-.intro-parallax--far { animation: introBreathFar 9s ease-in-out infinite; }
-.intro-parallax--mid { animation: introBreathMid 12s ease-in-out infinite; }
+/* The light leaving the sky and the mountain while the moon is in. */
+.intro-dusk {
+  position: absolute;
+  inset: 0;
+  background: var(--intro-dusk-bg);
+  opacity: calc(var(--intro-dim) * 0.34);
+}
 
+/* Banks of cloud-sea mist between the layers, wider than the page so they can drift. */
 .intro-mist {
   position: absolute;
   left: -20%;
   width: 140%;
-  border-radius: var(--radius-round);
-  filter: blur(22px);
-  will-change: transform, opacity;
+  max-width: none;
+  opacity: 0;
+  transition: opacity 1.6s ease-out;
+  will-change: transform;
 }
-.intro-mist--high {
-  top: 63%;
-  height: 14%;
-  background: var(--intro-mist-high-bg);
-  animation: introMistDrift 40s ease-in-out infinite alternate, introMistBreath 7s ease-in-out infinite;
+.intro-mist--high   { top: 50%; height: 30%; animation: introMistDrift 76s ease-in-out infinite alternate; }
+.intro-mist--valley { top: 68%; height: 24%; animation: introMistDrift 58s ease-in-out infinite alternate-reverse; }
+.intro-mist--low    { top: 84%; height: 9%;  animation: introMistDrift 44s ease-in-out infinite alternate; }
+.intro-mist--high.is-ready   { opacity: 0.42; }
+.intro-mist--valley.is-ready { opacity: 0.86; }
+.intro-mist--low.is-ready    { opacity: 0.5; }
+/* The banks lift with the rising mist; `translate` leaves their drift alone. */
+.intro-mist--high   { translate: 0 calc(var(--intro-rise) * -8%); }
+.intro-mist--valley { translate: 0 calc(var(--intro-rise) * -34%); }
+/* The sea of mist, out of the lake and up to the two peaks. Top and height are set by introLandscape.ts. */
+.intro-mist--sea,
+.intro-mist--sea.is-ready {
+  left: -25%;
+  width: 150%;
+  opacity: min(1, var(--intro-rise) * 1.5);
+  translate: 0 calc((1 - var(--intro-rise)) * 58%);
+  transition: none;
+  animation: introMistDrift 64s ease-in-out infinite alternate;
 }
-.intro-mist--low {
-  top: 76%;
-  height: 16%;
-  background: var(--intro-mist-low-bg);
-  animation: introMistDrift 52s ease-in-out infinite alternate-reverse, introMistBreath 9s ease-in-out infinite;
+
+/* Lamps, breath, boat and ripples. Top and height are set by nightScene.ts. */
+.intro-night {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  max-width: none;
 }
 
 .intro-vignette {
@@ -193,7 +232,7 @@
   align-items: center;
   text-align: center;
   padding: 0 20px;
-  margin-top: -4vh;
+  margin-top: -14vh;
 }
 .intro-eyebrow {
   margin: 0 0 clamp(12px, 1.8vw, 24px);
@@ -252,31 +291,133 @@
   margin-top: clamp(26px, 3.2vw, 38px);
   animation: introRise 1.1s var(--ease-ink) 1.85s both;
 }
+/* The door: two leaves of cinnabar lacquer, the same red seal as Start Game further in,
+   inlaid with auspicious clouds, lamplight behind them. It opens a hand's breadth when
+   you reach for it. */
 .intro-enter {
+  position: relative;
+  isolation: isolate;
+  --intro-rim: var(--intro-enter-edge);
+  --intro-inlay: var(--intro-enter-line);
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 24px 0 32px;
+  justify-content: center;
+  min-width: 400px;
+  min-height: 76px;
+  padding: 0 66px;
   border: 0;
-  border-radius: var(--radius-intro-pill);
-  background: var(--intro-enter-bg);
+  border-radius: var(--radius-cut);
+  background: none;
+  box-shadow: var(--intro-enter-shadow);
   color: var(--intro-enter-fg);
   font-size: var(--fs-intro-enter);
-  font-weight: 400;
-  letter-spacing: 0.24em;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+  text-shadow: var(--intro-enter-carve);
+  white-space: nowrap;
   cursor: pointer;
-  transition: background 0.25s ease, transform 0.25s var(--ease-ink);
+  transition: transform 0.25s var(--ease-ink), box-shadow 0.3s var(--ease-ink);
 }
-.intro-enter svg { flex: none; margin-top: -1px; transition: transform 0.25s var(--ease-ink); }
-.intro:lang(zh-CN) .intro-enter { font-size: var(--fs-intro-enter-zh); font-weight: 400; letter-spacing: 0.4em; }
-.intro-enter:hover { background: var(--intro-enter-hover-bg); }
-.intro-enter:hover svg { transform: translateX(2px); }
-.intro-enter:active { transform: scale(0.98); }
+.intro-enter-light {
+  position: absolute;
+  z-index: var(--z-intro-lamplight);
+  inset: -58px -84px;
+  background: var(--intro-enter-light-bg);
+  opacity: 0.62;
+  transition: opacity 0.5s var(--ease-ink), transform 0.5s var(--ease-ink);
+  animation: introLamp 5.6s ease-in-out infinite;
+}
+/* Between the leaves: the same lacquer, so they part without a seam... */
+.intro-enter::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: 0 calc(50% - 20px);
+  /* Rim and inlay run on across the opening. */
+  background:
+    linear-gradient(var(--intro-rim), var(--intro-rim)) top / 100% 1px no-repeat,
+    linear-gradient(var(--intro-rim), var(--intro-rim)) bottom / 100% 1px no-repeat,
+    linear-gradient(var(--intro-inlay), var(--intro-inlay)) 0 7px / 100% 1px no-repeat,
+    linear-gradient(var(--intro-inlay), var(--intro-inlay)) 0 calc(100% - 7px) / 100% 1px no-repeat,
+    var(--intro-enter-bg);
+}
+/* ...and the lamplight that warms it as it opens. */
+.intro-enter::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 12%;
+  background: var(--intro-enter-gap);
+  opacity: 0;
+  transition: opacity 0.45s var(--ease-ink);
+}
+.intro-enter:hover::after,
+.intro-enter:focus-visible::after { opacity: 1; }
+.intro-enter-leaf {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  width: calc(50% + 0.5px);
+  overflow: hidden;
+  background: var(--intro-enter-bg);
+  transition: transform 0.45s var(--ease-ink), opacity 0.45s var(--ease-ink);
+}
+.intro-enter-leaf--left  { left: 0; border-radius: var(--radius-cut) 0 0 var(--radius-cut); }
+.intro-enter-leaf--right { right: 0; border-radius: 0 var(--radius-cut) var(--radius-cut) 0; }
+/* The rim of each leaf and, inside it, the inlaid line that runs on from cloud to cloud. */
+.intro-enter-leaf::before,
+.intro-enter-leaf::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--intro-rim);
+}
+.intro-enter-leaf::after {
+  inset: 7px;
+  border: 0;
+  background:
+    linear-gradient(var(--intro-inlay), var(--intro-inlay)) top right / calc(100% - 58px) 1px no-repeat,
+    linear-gradient(var(--intro-inlay), var(--intro-inlay)) bottom right / calc(100% - 58px) 1px no-repeat;
+}
+.intro-enter-leaf--left::before  { border-right: 0; }
+.intro-enter-leaf--right::before { border-left: 0; }
+.intro-enter-leaf--left::after   { right: 0; }
+.intro-enter-leaf--right::after  { left: 0; transform: scaleX(-1); }
+.intro-cloud {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 60px;
+  height: 34px;
+  overflow: visible;
+}
+.intro-cloud--low { top: auto; bottom: 6px; transform: scaleY(-1); }
+.intro-enter-leaf--right .intro-cloud { left: auto; right: 6px; transform: scaleX(-1); }
+.intro-enter-leaf--right .intro-cloud--low { transform: scale(-1); }
+.intro-cloud-line { stroke: url('#intro-cloud-silk'); stroke-width: 1.15; stroke-linecap: round; stroke-linejoin: round; }
+.intro-cloud-body { fill: url('#intro-cloud-silk'); opacity: 0.2; transition: opacity 0.45s var(--ease-ink); }
+.intro-cloud-a { stop-color: var(--intro-cloud-jade); }
+.intro-cloud-b { stop-color: var(--intro-cloud-gold); }
+.intro-cloud-c { stop-color: var(--intro-cloud-ivory); }
+.intro-cloud-d { stop-color: var(--intro-cloud-rose); }
+.intro-enter:hover,
+.intro-enter:focus-visible { --intro-rim: var(--intro-cloud-gold); --intro-inlay: var(--intro-cloud-gold); }
+.intro-enter:hover .intro-cloud-body,
+.intro-enter:focus-visible .intro-cloud-body { opacity: 0.38; }
+.intro:lang(zh-CN) .intro-enter { font-size: var(--fs-intro-enter-zh); letter-spacing: 0.4em; text-indent: 0.4em; }
+.intro-enter:hover .intro-enter-leaf--left,
+.intro-enter:focus-visible .intro-enter-leaf--left  { transform: translateX(-13px); }
+.intro-enter:hover .intro-enter-leaf--right,
+.intro-enter:focus-visible .intro-enter-leaf--right { transform: translateX(13px); }
+.intro-enter:hover .intro-enter-light,
+.intro-enter:focus-visible .intro-enter-light { opacity: 1; animation: none; }
+.intro-enter:active { transform: translateY(1px); }
 .intro-enter:disabled { cursor: default; }
 .intro-enter:focus-visible {
   outline: 2px solid var(--intro-ivory-90);
-  outline-offset: 4px;
+  outline-offset: 18px;
 }
 
 /* ── Leaving: the ink disperses (canvas), the page dims into the login ── */
@@ -293,16 +434,19 @@
 .intro.is-leaving .intro-nav,
 .intro.is-leaving .intro-eyebrow,
 .intro.is-leaving .intro-tagline,
-.intro.is-leaving .intro-actions {
+.intro.is-leaving .intro-enter-label {
   opacity: 0;
-  transition: opacity 0.38s ease;
+  transition: opacity 0.3s ease;
 }
+/* The door swings wide, then the dark takes it too. */
+.intro.is-leaving .intro-enter-leaf--left  { transform: translateX(-72px); opacity: 0; }
+.intro.is-leaving .intro-enter-leaf--right { transform: translateX(72px); opacity: 0; }
+.intro.is-leaving .intro-enter { box-shadow: none; }
+.intro.is-leaving .intro-enter::before { opacity: 0; }
+.intro.is-leaving .intro-enter::after,
+.intro.is-leaving .intro-enter-light { opacity: 0; transition: opacity 0.5s ease 0.08s; animation: none; }
 
 /* ── Keyframes ──────────────────────────────────────────────────────────── */
-@keyframes introFade {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
 @keyframes introRise {
   from { opacity: 0; transform: translateY(12px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -315,43 +459,45 @@
   from { transform: translateX(-9%); }
   to   { transform: translateX(7%); }
 }
-@keyframes introBreathFar {
-  0%, 100% { opacity: 0.88; }
-  50%      { opacity: 1; }
-}
-@keyframes introBreathMid {
-  0%, 100% { opacity: 0.94; }
-  50%      { opacity: 1; }
+@keyframes introLamp {
+  0%, 100% { opacity: 0.5; }
+  50%      { opacity: 0.72; }
 }
 @keyframes introMistDrift {
   from { transform: translateX(-4%); }
   to   { transform: translateX(6%); }
 }
-@keyframes introMistBreath {
-  0%, 100% { opacity: 0.6; }
-  50%      { opacity: 1; }
-}
-
 /* ── Responsive ─────────────────────────────────────────────────────────── */
 @media (max-width: 640px) {
   /* Two-line wordmark: AI / WEREWOLF. */
-  .intro-title-slot { width: 88vw; height: clamp(160px, 50vw, 250px); }
+  .intro-title-slot { width: 88vw; height: clamp(118px, 36vw, 220px); }
   .intro-title { white-space: normal; font-size: var(--fs-intro-title-sm); line-height: 1.1; }
-  .intro-moon { top: 9%; right: 13%; }
+  .intro-hero { margin-top: -19vh; }
+  .intro-moon { top: 8%; right: 13%; }
   .intro-nav { top: max(22px, env(safe-area-inset-top)); }
   .intro-wordmark { font-size: var(--fs-intro-wordmark-sm); }
   .intro-tagline { font-size: var(--fs-intro-tagline-sm); letter-spacing: 0.2em; text-indent: 0.2em; max-width: 300px; }
-  .intro-enter { font-size: var(--fs-intro-enter-sm); letter-spacing: 0.2em; }
+  .intro-enter { min-width: min(312px, 86vw); min-height: 68px; padding: 0 34px; font-size: var(--fs-intro-enter-sm); letter-spacing: 0.14em; text-indent: 0.14em; }
+  .intro-cloud { width: 50px; height: 28.4px; }
+  .intro-enter-leaf::after { background-size: calc(100% - 48px) 1px; }
+  .intro:lang(zh-CN) .intro-enter { font-size: var(--fs-intro-enter-zh-sm); }
+}
+@media (max-width: 640px) and (max-height: 740px) {
+  .intro-moon { top: 5%; right: 11%; width: 58px; }
 }
 @media (max-height: 520px) {
+  .intro-moon { top: 5%; right: 4%; width: 54px; }
+  .intro-enter { min-width: 340px; min-height: 54px; }
+  .intro-cloud { width: 38px; height: 21.5px; }
+  .intro-enter-leaf::after { background-size: calc(100% - 37px) 1px; }
   .intro-title-slot { height: clamp(80px, 22vh, 140px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html:not([data-motion='full']) .intro *,
   html:not([data-motion='full']) .intro *::before,
-  html:not([data-motion='full']) .intro.is-leaving *,
-  html:not([data-motion='full']) .intro-world {
+  html:not([data-motion='full']) .intro *::after,
+  html:not([data-motion='full']) .intro.is-leaving * {
     animation: none;
     transition: none;
   }
@@ -360,8 +506,8 @@
 
 html[data-motion='reduced'] .intro *,
 html[data-motion='reduced'] .intro *::before,
-html[data-motion='reduced'] .intro.is-leaving *,
-html[data-motion='reduced'] .intro-world {
+html[data-motion='reduced'] .intro *::after,
+html[data-motion='reduced'] .intro.is-leaving * {
   animation: none;
   transition: none;
 }

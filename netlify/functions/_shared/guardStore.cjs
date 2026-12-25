@@ -18,6 +18,8 @@ const RESERVATION_TTL_MS = 5 * 60_000;
 const CAS_MAX_ATTEMPTS = 8;
 const CAS_BASE_BACKOFF_MS = process.env.VITEST || process.env.NODE_ENV === 'test' ? 1 : 5;
 const CAS_MAX_BACKOFF_MS = process.env.VITEST || process.env.NODE_ENV === 'test' ? 5 : 40;
+// Well above what the site-wide ticket limit can add within the retention period.
+const MAX_LISTED_KEYS = 50_000;
 
 const STORE_FAILURE_POLICIES = Object.freeze({ FALLBACK: 'fallback', FAIL_CLOSED: 'fail-closed', THROW: 'throw' });
 const VALID_FAILURE_POLICIES = new Set(Object.values(STORE_FAILURE_POLICIES));
@@ -39,7 +41,9 @@ const memoryTelemetryByDay = new Map();
 const keyOperationQueues = new Map();
 let lastDaySweep = null;
 let blobsModuleCache;
-let injectedBlobsStore = null;
+// Test replacements by store name; ANY_STORE answers for names without their own.
+const ANY_STORE = '*';
+const injectedBlobsStores = new Map();
 let injectedMemoryStore = false;
 
 // A process-only key supports offline development without turning the stored
@@ -150,13 +154,13 @@ function hasSdkTransport(store) {
     && typeof store.client.fetch === 'function';
 }
 
-function getBlobsStore(lambdaEvent, name = STORE_NAME) {
-  if (injectedBlobsStore) return injectedBlobsStore;
+function getBlobsStore(name = STORE_NAME) {
+  const injected = injectedBlobsStores.get(name) ?? injectedBlobsStores.get(ANY_STORE);
+  if (injected) return injected;
   if (isTestRuntime()) return null;
   const mod = loadBlobsModule();
   if (!mod || typeof mod.getStore !== 'function') return null;
   try {
-    if (lambdaEvent?.blobs && typeof mod.connectLambda === 'function') mod.connectLambda(lambdaEvent);
     const store = mod.getStore({ name });
     return hasSdkTransport(store) ? store : null;
   } catch {
@@ -223,8 +227,9 @@ async function readBlobWithEtag(store, key, budget, limitMs = BLOBS_TIMEOUT_MS) 
       response = await get('strong');
     } catch (error) {
       if (error?.name !== 'BlobsConsistencyError') throw error;
-      // Lambda v1 lacks an uncached edge URL. Its possibly stale read can
-      // only seed a server-validated CAS; repeated conflicts deny admission.
+      // Functions v2 always has an uncached edge URL. Without one, a possibly
+      // stale read can only seed a server-validated CAS; repeated conflicts
+      // deny admission.
       signal.throwIfAborted();
       response = await get('eventual');
     }
@@ -454,12 +459,12 @@ function throwStoreError(error, operation, key) {
 }
 
 async function checkRateLimit({
-  scope, identifier, limit, windowMs, nowMs = Date.now(), lambdaEvent = null, onStoreError, deadlineMs, signal,
+  scope, identifier, limit, windowMs, nowMs = Date.now(), onStoreError, deadlineMs, signal,
 }) {
   const operation = 'checkRateLimit';
   const policy = resolveStoreFailurePolicy(onStoreError);
   const key = `rl:${scope}:${hashIdentifier(identifier)}`;
-  const store = getBlobsStore(lambdaEvent);
+  const store = getBlobsStore();
   const budget = operationBudget(deadlineMs, signal);
   const explicitlyLocal = useTestMemory(store);
   const nextBucket = base => {
@@ -508,11 +513,11 @@ function updateSpendRecord(record, spent, additions = {}) {
   return { ...record, ...additions, spent, updatedAt: new Date().toISOString() };
 }
 
-async function getDailySpend({ scope, day = dayKey(), lambdaEvent = null, onStoreError, deadlineMs, signal }) {
+async function getDailySpend({ scope, day = dayKey(), onStoreError, deadlineMs, signal }) {
   const operation = 'getDailySpend';
   const policy = resolveStoreFailurePolicy(onStoreError);
   const key = `budget:${scope}:${day}`;
-  const store = getBlobsStore(lambdaEvent);
+  const store = getBlobsStore();
   const budget = operationBudget(deadlineMs, signal);
   return withKeyLock(key, budget, operation, async () => {
     sweepPreviousDays();
@@ -523,16 +528,16 @@ async function getDailySpend({ scope, day = dayKey(), lambdaEvent = null, onStor
   });
 }
 
-// Retained for administrative/legacy accounting. Provider usage settlement
+// For cost beyond a reservation, and administrative accounting. Settlement
 // uses settleDailySpend so a refund is tied to the original reservation.
-async function adjustDailySpend({ scope, deltaUsd, day = dayKey(), lambdaEvent = null, onStoreError, deadlineMs, signal }) {
+async function adjustDailySpend({ scope, deltaUsd, day = dayKey(), onStoreError, deadlineMs, signal }) {
   if (!Number.isFinite(deltaUsd) || deltaUsd === 0) {
-    return getDailySpend({ scope, day, lambdaEvent, onStoreError, deadlineMs, signal });
+    return getDailySpend({ scope, day, onStoreError, deadlineMs, signal });
   }
   const operation = 'adjustDailySpend';
   const policy = resolveStoreFailurePolicy(onStoreError);
   const key = `budget:${scope}:${day}`;
-  const store = getBlobsStore(lambdaEvent);
+  const store = getBlobsStore();
   const budget = operationBudget(deadlineMs, signal);
   const compute = base => {
     const record = spendRecord(base, day);
@@ -552,7 +557,7 @@ async function adjustDailySpend({ scope, deltaUsd, day = dayKey(), lambdaEvent =
 
 async function reserveDailySpend({
   scope, costUsd, limitUsd, ceilingUsd = Infinity, softLimitUsd, day = dayKey(),
-  lambdaEvent = null, onStoreError, deadlineMs, signal,
+  onStoreError, deadlineMs, signal,
 }) {
   const operation = 'reserveDailySpend';
   const policy = resolveStoreFailurePolicy(onStoreError);
@@ -579,7 +584,7 @@ async function reserveDailySpend({
   }
   if (!Number.isFinite(limitUsd) || limitUsd < 0) return result({ reason: 'budget_exceeded' });
 
-  const store = getBlobsStore(lambdaEvent);
+  const store = getBlobsStore();
   const budget = operationBudget(deadlineMs, signal);
   const reservationId = crypto.randomUUID();
   const compute = base => {
@@ -618,7 +623,7 @@ async function reserveDailySpend({
 }
 
 async function settleDailySpend({
-  scope, day, reservationId, storage, actualCostUsd, lambdaEvent = null, onStoreError, deadlineMs, signal,
+  scope, day, reservationId, storage, actualCostUsd, onStoreError, deadlineMs, signal,
 }) {
   const operation = 'settleDailySpend';
   const policy = resolveStoreFailurePolicy(onStoreError);
@@ -664,7 +669,7 @@ async function settleDailySpend({
       if (decision.write) cacheSpend(key, decision.next);
       return decision.result;
     }
-    const cas = await mutateBlobJson(getBlobsStore(lambdaEvent), key, compute, budget);
+    const cas = await mutateBlobJson(getBlobsStore(), key, compute, budget);
     if (cas.ok) return cas.result;
     if (policy === STORE_FAILURE_POLICIES.THROW) throwStoreError(cas, operation, key);
     return refused('store_error', cas.errorCode);
@@ -672,12 +677,12 @@ async function settleDailySpend({
 }
 
 async function incrementDailyTelemetry({
-  day = dayKey(), counters = {}, lambdaEvent = null, onStoreError, deadlineMs, signal,
+  day = dayKey(), counters = {}, onStoreError, deadlineMs, signal,
 }) {
   const operation = 'incrementDailyTelemetry';
   const policy = resolveStoreFailurePolicy(onStoreError);
   const key = `telemetry:${day}`;
-  const store = getBlobsStore(lambdaEvent);
+  const store = getBlobsStore();
   const budget = operationBudget(deadlineMs, signal);
   const deltas = Object.entries(counters || {}).filter(([, delta]) => Number.isFinite(delta) && delta !== 0);
   const compute = record => {
@@ -700,11 +705,11 @@ async function incrementDailyTelemetry({
   });
 }
 
-async function readDailyTelemetry({ day = dayKey(), lambdaEvent = null, onStoreError, deadlineMs, signal } = {}) {
+async function readDailyTelemetry({ day = dayKey(), onStoreError, deadlineMs, signal } = {}) {
   const operation = 'readDailyTelemetry';
   const policy = resolveStoreFailurePolicy(onStoreError);
   const key = `telemetry:${day}`;
-  const store = getBlobsStore(lambdaEvent);
+  const store = getBlobsStore();
   const budget = operationBudget(deadlineMs, signal);
   const explicitlyLocal = useTestMemory(store);
   const budgets = ['llm', 'tts', 'asr'];
@@ -730,7 +735,7 @@ async function readDailyTelemetry({ day = dayKey(), lambdaEvent = null, onStoreE
 }
 
 function privateStore(storeName, operation, key) {
-  const store = getBlobsStore(null, storeName);
+  const store = getBlobsStore(storeName);
   if (!store || !hasCompareAndSwap(store)) throw new GuardStoreError('blobs-unavailable', { operation, key });
   return store;
 }
@@ -749,13 +754,33 @@ async function readPrivateRecord({ storeName, key, deadlineMs, signal }) {
   return (await readBlobWithEtag(store, key, operationBudget(deadlineMs, signal), PRIVATE_RECORD_TIMEOUT_MS)).data;
 }
 
-async function listPrivateKeys({ storeName, prefix, deadlineMs, signal }) {
-  const store = privateStore(storeName, 'listPrivateKeys', prefix);
-  const { blobs } = await bounded(
-    () => store.list({ prefix }), operationBudget(deadlineMs, signal),
-    { key: prefix, operation: 'listPrivateKeys', limitMs: PRIVATE_RECORD_TIMEOUT_MS },
-  );
-  return blobs.map(blob => blob.key);
+// Yields the keys under a prefix one page at a time, so a caller can work on
+// what has arrived. A listing that cannot be finished rejects: it never ends
+// early without saying so.
+async function* listPrivateKeyPages({ storeName, prefix, deadlineMs, signal }) {
+  const operation = 'listPrivateKeys';
+  const store = privateStore(storeName, operation, prefix);
+  const budget = operationBudget(deadlineMs, signal);
+  const listing = store.list({ prefix, paginate: true });
+  // A test store may answer with one promised page instead of an iterator.
+  const pages = listing[Symbol.asyncIterator]?.() ?? [listing].values();
+  let listed = 0;
+  while (true) {
+    const { done, value } = await bounded(async () => {
+      const page = await pages.next();
+      return { done: page.done, value: await page.value };
+    }, budget, { key: prefix, operation, limitMs: PRIVATE_RECORD_TIMEOUT_MS });
+    if (done) return;
+    listed += value.blobs.length;
+    if (listed > MAX_LISTED_KEYS) throw new GuardStoreError('blobs-list-limit', { operation, key: prefix });
+    yield value.blobs.map(blob => blob.key);
+  }
+}
+
+async function listPrivateKeys(options) {
+  const keys = [];
+  for await (const page of listPrivateKeyPages(options)) keys.push(...page);
+  return keys;
 }
 
 // Compare-and-swap update. `compute(current)` gets null for a missing record
@@ -783,8 +808,11 @@ function resetGuardMemory() {
   lastDaySweep = null;
 }
 
-function setBlobsStoreForTest(store) {
-  injectedBlobsStore = store;
+/** Replaces one store, or every store without a replacement of its own when no name is given. Null alone removes them all. */
+function setBlobsStoreForTest(store, storeName = ANY_STORE) {
+  if (store) injectedBlobsStores.set(storeName, store);
+  else if (storeName === ANY_STORE) injectedBlobsStores.clear();
+  else injectedBlobsStores.delete(storeName);
 }
 
 function setGuardMemoryStoreForTest(enabled = true) {
@@ -816,6 +844,7 @@ module.exports = {
   readDailyTelemetry,
   createPrivateRecord,
   readPrivateRecord,
+  listPrivateKeyPages,
   listPrivateKeys,
   updatePrivateRecord,
   deletePrivateRecord,

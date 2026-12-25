@@ -16,7 +16,7 @@ const {
   incrementDailyTelemetry,
   readDailyTelemetry,
 } = require('./_shared/guardStore.cjs');
-const { createDeadline, HttpBodyError, readBoundedBody, requestHeaders, methodHeaders, retryAfter } = require('./_shared/http.cjs');
+const { createDeadline, createV2Handler, HttpBodyError, readBoundedBody, methodHeaders, retryAfter } = require('./_shared/http.cjs');
 
 const ALLOWED_EVENTS = new Set([
   'match_started',
@@ -184,17 +184,6 @@ const handleRequest = async (event, method, { deadlineMs, signal }) => {
   }
 };
 
-const v2Handler = async (req, context) => {
-  const url = new URL(req.url);
-  const result = await handleEvent({
-    httpMethod: req.method, headers: requestHeaders(req), request: req, signal: req.signal,
-    targetOrigin: url.origin, platformIp: context?.ip,
-    queryStringParameters: Object.fromEntries(url.searchParams.entries()),
-  });
-  const hasBody = result.statusCode !== 204 && result.body !== '';
-  return new Response(hasBody ? result.body : null, { status: result.statusCode, headers: result.headers });
-};
-
-exports.default = v2Handler;
+exports.default = createV2Handler(handleEvent);
 exports.handleEvent = handleEvent;
 exports.parseTelemetryPayload = parseTelemetryPayload;

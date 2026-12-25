@@ -239,6 +239,7 @@
   background: var(--surface-raised);
   font-size: var(--fs-ui);
   line-height: var(--lh-ui);
+  pointer-events: none;
 }
 
 .economy-section-heading { margin: var(--space-7) 0 var(--space-3); }

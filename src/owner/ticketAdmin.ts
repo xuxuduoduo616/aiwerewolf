@@ -43,7 +43,7 @@ export class TicketAdminError extends Error {
 const MESSAGES: Record<string, string> = {
   UNAUTHORIZED: 'Your session ended. Sign in again.',
   WRONG_SECRET: 'That is not the value of ADMIN_TELEMETRY_SECRET.',
-  RATE_LIMITED: 'Too many sign-in attempts. Try again in an hour.',
+  RATE_LIMITED: 'Too many attempts. Try again in an hour.',
   TICKET_ADMIN_NOT_CONFIGURED: 'ADMIN_TELEMETRY_SECRET is not set on this site, or is shorter than 16 characters.',
   NOT_FOUND: 'This ticket no longer exists.',
   ALERTS_NOT_CONFIGURED: 'Email alerts are not set up.',

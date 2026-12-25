@@ -1,74 +1,18 @@
 /**
  * Pixel generators for the intro page's night landscape: an ink-painted
- * crescent moon, a cloud wisp, and layered ink-wash mountain ranges. Everything is rendered at device
+ * crescent moon, cloud, banks of mist and a lake; the mountains and the
+ * village have their own files. Everything is rendered at device
  * resolution from seeded noise, so it stays sharp on any screen and looks the
  * same on every visit. Pure functions: they run in a Web Worker (see
  * inkLandscape.worker.ts) and in unit tests.
  */
 
-export const mulberry32 = (seed: number): (() => number) => {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-};
+import { createValueNoise, mulberry32, smoothstep } from './inkNoise';
+import { paintLampVillage } from './lampVillage';
+import { planNight, SEA_LEVEL, SEA_TOP, skylineAt, type NightPlan } from './nightPlan';
+import { paintFarRange, paintWolfMountain } from './wolfMountain';
 
-export interface ValueNoise {
-  noise2(x: number, y: number): number;
-  fbm2(x: number, y: number, octaves: number): number;
-}
-
-/** Smooth 2D value noise in 0..1. */
-export const createValueNoise = (seed: number): ValueNoise => {
-  const rand = mulberry32(seed);
-  const values = new Float32Array(256);
-  const perm = new Uint8Array(512);
-  for (let i = 0; i < 256; i++) { values[i] = rand(); perm[i] = i; }
-  for (let i = 255; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    const swap = perm[i]; perm[i] = perm[j]; perm[j] = swap;
-  }
-  for (let i = 0; i < 256; i++) perm[i + 256] = perm[i];
-
-  const noise2 = (x: number, y: number): number => {
-    const x0 = Math.floor(x);
-    const y0 = Math.floor(y);
-    const X = x0 & 255;
-    const Y = y0 & 255;
-    const xf = x - x0;
-    const yf = y - y0;
-    const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10);
-    const v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
-    const a = values[perm[perm[X] + Y]];
-    const b = values[perm[perm[X + 1] + Y]];
-    const c = values[perm[perm[X] + Y + 1]];
-    const d = values[perm[perm[X + 1] + Y + 1]];
-    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-  };
-  const fbm2 = (x: number, y: number, octaves: number): number => {
-    let sum = 0;
-    let amp = 0.5;
-    let norm = 0;
-    let freq = 1;
-    for (let o = 0; o < octaves; o++) {
-      sum += amp * noise2(x * freq + o * 17.31, y * freq + o * 9.13);
-      norm += amp;
-      amp *= 0.5;
-      freq *= 2.03;
-    }
-    return sum / norm;
-  };
-  return { noise2, fbm2 };
-};
-
-const smoothstep = (edge0: number, edge1: number, value: number): number => {
-  const t = Math.min(1, Math.max(0, (value - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
-};
+export { createValueNoise, mulberry32, type ValueNoise } from './inkNoise';
 
 // ─── Moon ───────────────────────────────────────────────────────────────────
 
@@ -160,33 +104,41 @@ export const paintCloudWisp = (width: number, height: number, seed = 17): Uint8C
   return pixels;
 };
 
-// ─── Mountains ──────────────────────────────────────────────────────────────
+/**
+ * The bank of cloud the moon goes behind: long torn streaks, thickest over the
+ * moon at the canvas center, frayed all round so it never shows its sheet.
+ */
+export const paintMoonShade = (width: number, height: number, seed: number): Uint8ClampedArray => {
+  const W = Math.max(8, Math.round(width));
+  const H = Math.max(4, Math.round(height));
+  const pixels = new Uint8ClampedArray(W * H * 4);
+  const noise = createValueNoise(seed);
+  for (let j = 0; j < H; j++) {
+    const v = ((j + 0.5) / H) * 2 - 1;
+    for (let i = 0; i < W; i++) {
+      const u = ((i + 0.5) / W) * 2 - 1;
+      const warp = noise.fbm2(u * 2.2 + 9, v * 1.6 + 3, 3) - 0.5;
+      // The bank leans a little, and its outline wanders with the noise.
+      const y = v + u * 0.16 + warp * 0.5;
+      const r = Math.hypot(u * (1 + warp * 0.7), y * 1.45);
+      const body = 1 - smoothstep(0.12, 0.86, r);
+      const edge = (1 - smoothstep(0.8, 1, Math.abs(u))) * (1 - smoothstep(0.72, 1, Math.abs(v)));
+      const streak = noise.fbm2(u * 2.6 + warp * 2 + 40, y * 7 + 12, 4);
+      const alpha = body * edge * smoothstep(0.24 - 0.12 * body, 0.68, streak);
+      if (alpha <= 0.004) continue;
+      const near = Math.exp(-(u * u + v * v) / 0.12);
+      const lit = 0.1 + 0.34 * near + 0.3 * smoothstep(0.45, 0.75, streak) * near;
+      const o = (j * W + i) * 4;
+      pixels[o] = 24 + 95 * lit;
+      pixels[o + 1] = 32 + 106 * lit;
+      pixels[o + 2] = 44 + 121 * lit;
+      pixels[o + 3] = Math.min(1, alpha * 1.25) * 255 + 0.5;
+    }
+  }
+  return pixels;
+};
 
-export interface RidgeLayerSpec {
-  seed: number;
-  /** Ridge foot as a fraction of viewport height. */
-  baseline: number;
-  /** Composition: [center u, half-width u, rise as a fraction of height]. */
-  peaks: ReadonlyArray<readonly [number, number, number]>;
-  /** Jagged fractal detail, fraction of viewport height. */
-  roughness: number;
-  /** CSS px per base noise wavelength of the ridgeline detail. */
-  detailScale: number;
-  color: readonly [number, number, number];
-  /** Strength of the dark (or moonlit) contour stroke along the ridge. */
-  edgeAlpha: number;
-  /** Contour width in CSS px. */
-  edgeWidth: number;
-  bodyAlpha: number;
-  /** How far below the ridge the ink fades into mist, fraction of height; 0 = solid. */
-  fade: number;
-  /** Brush-texture (cun) strength. */
-  texture: number;
-  /** Moss dots (dian tai) per 100 CSS px of ridge. */
-  dots: number;
-  /** How much moonlight (from the upper right) catches slopes that face it. */
-  rim: number;
-}
+// ─── Mountains ──────────────────────────────────────────────────────────────
 
 export interface RidgeLayout {
   width: number;
@@ -206,157 +158,166 @@ export interface RidgePiece {
   pixels: Uint8ClampedArray;
 }
 
-/** Back to front. Colors sit just above the night sky: far ranges catch more moonlit haze. */
-export const INTRO_RANGES: Readonly<Record<'far' | 'mid' | 'near' | 'front', RidgeLayerSpec>> = {
-  far: {
-    seed: 11, baseline: 0.71,
-    peaks: [[0.8, 0.13, 0.15], [0.64, 0.06, 0.07], [0.18, 0.16, 0.085], [0.38, 0.06, 0.05]],
-    roughness: 0.06, detailScale: 260, color: [66, 73, 84], rim: 0.55,
-    edgeAlpha: 0.55, edgeWidth: 2.2, bodyAlpha: 0.5, fade: 0.15, texture: 0.6, dots: 0,
-  },
-  mid: {
-    seed: 23, baseline: 0.79,
-    peaks: [[0.27, 0.13, 0.11], [0.04, 0.07, 0.05], [0.55, 0.09, 0.045], [0.96, 0.12, 0.075]],
-    roughness: 0.048, detailScale: 220, color: [38, 43, 51], rim: 0.45,
-    edgeAlpha: 0.85, edgeWidth: 2.6, bodyAlpha: 0.82, fade: 0.13, texture: 0.7, dots: 0,
-  },
-  near: {
-    seed: 37, baseline: 0.88,
-    peaks: [[0.68, 0.15, 0.08], [0.9, 0.08, 0.045], [0.12, 0.1, 0.04]],
-    roughness: 0.034, detailScale: 180, color: [20, 22, 27], rim: 0.35,
-    edgeAlpha: 0.95, edgeWidth: 3, bodyAlpha: 0.94, fade: 0.11, texture: 0.65, dots: 0,
-  },
-  front: {
-    seed: 41, baseline: 0.97,
-    peaks: [[0.09, 0.12, 0.045], [0.4, 0.2, 0.016], [0.87, 0.13, 0.04]],
-    roughness: 0.02, detailScale: 140, color: [9, 10, 12], rim: 0.25,
-    edgeAlpha: 1, edgeWidth: 3.5, bodyAlpha: 1, fade: 0, texture: 0.4, dots: 0,
-  },
-};
-
-/** Ridgeline y (CSS px from the viewport top) for every device-pixel column. */
-export const ridgeHeights = (spec: RidgeLayerSpec, layout: RidgeLayout): Float32Array => {
-  const { width, height, margin, dpr } = layout;
-  const noise = createValueNoise(spec.seed);
-  const columns = Math.max(1, Math.ceil((width + margin * 2) * dpr));
-  const out = new Float32Array(columns);
-  // Portrait screens see the middle of a wider landscape, with gentler relief,
-  // so mountains keep their proportions instead of turning into spires.
-  const virtual = Math.max(1, width, height * 1.25);
-  const crop = (virtual - width) / 2;
-  const relief = Math.min(1, virtual / Math.max(1, height) / 1.6);
-  for (let c = 0; c < columns; c++) {
-    const x = c / dpr - margin;
-    const u = (x + crop) / virtual;
-    let envelope = 0;
-    for (const [center, half, rise] of spec.peaks) {
-      const t = (u - center) / half;
-      envelope += rise * Math.exp(-Math.pow(Math.abs(t), 1.35) * 2.3);
-    }
-    let detail = 0;
-    let amp = 0.5;
-    let norm = 0;
-    let freq = 1 / spec.detailScale;
-    for (let o = 0; o < 8; o++) {
-      const n = noise.noise2((x + crop) * freq + o * 31.7, o * 7.3 + 0.5);
-      const ridged = 1 - Math.abs(2 * n - 1);
-      detail += amp * ridged * ridged;
-      norm += amp;
-      amp *= 0.56;
-      freq *= 2.07;
-    }
-    detail /= norm;
-    const drift = (noise.noise2((x + crop) / 700, 3.3) - 0.5) * 0.02;
-    const jagged = 0.6 + 0.4 * Math.min(1, envelope / 0.08);
-    out[c] = height * (spec.baseline - (envelope + drift + spec.roughness * detail * jagged) * relief);
-  }
-  return out;
-};
-
-export const paintRidgeLayer = (spec: RidgeLayerSpec, layout: RidgeLayout): RidgePiece => {
-  const { height: H, margin, dpr } = layout;
-  const ridge = ridgeHeights(spec, layout);
-  let minY = Infinity;
-  let maxY = -Infinity;
-  for (let c = 0; c < ridge.length; c++) {
-    if (ridge[c] < minY) minY = ridge[c];
-    if (ridge[c] > maxY) maxY = ridge[c];
-  }
-  const fadeCss = spec.fade * H;
-  const top = Math.max(0, Math.floor(minY - spec.edgeWidth * 2));
-  const bottom = spec.fade > 0 ? Math.min(H, Math.ceil(maxY + fadeCss * 1.4 + spec.edgeWidth * 8)) : H;
-  const devTop = Math.floor(top * dpr);
-  const devW = ridge.length;
-  const devH = Math.max(1, Math.ceil(bottom * dpr) - devTop);
-  const pixels = new Uint8ClampedArray(devW * devH * 4);
-  const noise = createValueNoise(spec.seed * 7 + 1);
-  const [cr, cg, cb] = spec.color;
-  const RIM = [176, 184, 196];
-  const span = Math.max(1, Math.round(3 * dpr));
-
-  for (let c = 0; c < devW; c++) {
-    const y0 = ridge[c] * dpr - devTop;
-    const xc = c / dpr;
-    // Slopes falling away to the right face the moon and catch a thin rim of light.
-    const slope = (ridge[Math.min(devW - 1, c + span)] - ridge[Math.max(0, c - span)]) / ((2 * span) / dpr);
-    const lit = spec.rim * smoothstep(0.05, 0.9, slope);
-    // Mist eats into each range unevenly.
-    const reach = fadeCss * (0.55 + 0.9 * noise.noise2(xc / 170, 5.5));
-    for (let r = Math.max(0, Math.floor(y0)); r < devH; r++) {
-      const below = r + 0.5 - y0;
-      const coverage = below >= 0.5 ? 1 : below + 0.5;
-      if (coverage <= 0) continue;
-      const d = below / dpr;
-      const edge = Math.exp(-d / spec.edgeWidth);
-      const body = spec.fade > 0 ? 1 - smoothstep(0, reach, d) : 1;
-      if (body <= 0 && edge < 0.004) break;
-      const yc = (r + devTop) / dpr;
-      const cun = noise.fbm2(xc * 0.03, yc * 0.008, 3);
-      const grain = noise.noise2(xc * 0.55 + 91, yc * 0.55);
-      const texture = 1 + spec.texture * ((cun - 0.5) * 1.7 + (grain - 0.5) * 0.4);
-      let stroke = edge;
-      if (d < spec.edgeWidth * 2) stroke *= 0.5 + 0.5 * smoothstep(0.2, 0.6, noise.noise2(xc * 0.8 + 13, yc * 0.1));
-      let alpha = (spec.edgeAlpha * stroke + spec.bodyAlpha * body * (1 - stroke * 0.4)) * texture;
-      alpha = alpha < 0 ? 0 : alpha > 1 ? 1 : alpha;
-      const glow = lit * Math.exp(-d / (spec.edgeWidth * 0.9));
-      const o = (r * devW + c) * 4;
-      pixels[o] = cr + (RIM[0] - cr) * glow;
-      pixels[o + 1] = cg + (RIM[1] - cg) * glow;
-      pixels[o + 2] = cb + (RIM[2] - cb) * glow;
-      pixels[o + 3] = alpha * coverage * 255 + 0.5;
-    }
-  }
-
-  if (spec.dots > 0) {
-    const rand = mulberry32(spec.seed * 13 + 5);
-    const count = Math.round((spec.dots * devW) / dpr / 100);
-    const dot = [cr * 0.5, cg * 0.5, cb * 0.5];
-    for (let n = 0; n < count; n++) {
-      const xc = rand() * (devW / dpr);
-      const lift = rand();
-      const size = rand();
-      if (noise.noise2(xc / 70, 1.7) < 0.48) continue; // moss dots come in clusters
-      const column = Math.min(devW - 1, Math.floor(xc * dpr));
-      const cx = xc * dpr;
-      const cy = ridge[column] * dpr - devTop + (lift * spec.edgeWidth * 1.6 - 0.6) * dpr;
-      const rx = (0.8 + size * size * 1.9) * dpr * 1.3;
-      const ry = rx / 1.3;
-      for (let y = Math.max(0, Math.floor(cy - ry - 1)); y <= Math.min(devH - 1, Math.ceil(cy + ry + 1)); y++) {
-        for (let x = Math.max(0, Math.floor(cx - rx - 1)); x <= Math.min(devW - 1, Math.ceil(cx + rx + 1)); x++) {
-          const q = Math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry);
-          const a = Math.min(1, Math.max(0, (1 - q) * rx + 0.5)) * 0.9;
-          if (a <= 0) continue;
-          const o = (y * devW + x) * 4;
-          const under = pixels[o + 3] / 255;
-          const out = a + under * (1 - a);
-          for (let ch = 0; ch < 3; ch++) pixels[o + ch] = (dot[ch] * a + pixels[o + ch] * under * (1 - a)) / out;
-          pixels[o + 3] = out * 255;
-        }
+/**
+ * A bank of cloud-sea mist: billows with moonlight on their backs and ink in
+ * their folds, thinning out above and below. Soft, so it is painted small and
+ * drawn large.
+ */
+export const paintMistBank = (width: number, height: number, seed: number): Uint8ClampedArray => {
+  const W = Math.max(8, Math.round(width));
+  const H = Math.max(4, Math.round(height));
+  const noise = createValueNoise(seed);
+  const density = new Float32Array(W * H);
+  const cell = 1 / H;
+  for (let j = 0; j < H; j++) {
+    const y = j * cell;
+    for (let i = 0; i < W; i++) {
+      const x = i * cell;
+      const wx = noise.fbm2(x * 0.8 + 4, y * 2.2, 2) - 0.5;
+      const wy = noise.fbm2(x * 0.8 + 31, y * 2.2 + 7, 2) - 0.5;
+      // Billows: inverted ridges give rounded tops, stretched along the valley.
+      let billow = 0;
+      let amp = 0.5;
+      let freq = 0.72;
+      for (let o = 0; o < 4; o++) {
+        billow += amp * (1 - Math.abs(2 * noise.noise2((x + wx * 0.5) * freq + o * 13, (y + wy * 0.34) * freq * 3.4 + o * 5) - 1));
+        amp *= 0.46;
+        freq *= 2.2;
       }
+      const swell = 0.4 + 0.52 * (noise.fbm2(x * 0.5 + 60, 2.2, 2) - 0.5);
+      const band = smoothstep(swell - 0.4, swell + 0.2, y) * (1 - smoothstep(0.58, 1, y));
+      density[j * W + i] = band * smoothstep(0.16, 0.92, billow + band * 0.2);
     }
   }
+  const pixels = new Uint8ClampedArray(W * H * 4);
+  const lift = Math.max(1, Math.round(H * 0.07));
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) {
+      const d = density[j * W + i];
+      // Both ends of the sheet dissolve, so it can drift without showing an edge.
+      const ends = smoothstep(0, 0.12, i / W) * (1 - smoothstep(0.88, 1, i / W));
+      if (d * ends <= 0.004) continue;
+      const above = density[Math.max(0, j - lift) * W + i];
+      const lit = Math.min(1, Math.max(0, 0.36 + (d - above) * 1.15));
+      const o = (j * W + i) * 4;
+      pixels[o] = 40 + 118 * lit;
+      pixels[o + 1] = 49 + 119 * lit;
+      pixels[o + 2] = 61 + 119 * lit;
+      pixels[o + 3] = d * ends * (0.52 + 0.4 * lit) * 255 + 0.5;
+    }
+  }
+  return pixels;
+};
 
-  return { width: devW, height: devH, top, left: -margin, pixels };
+/**
+ * The sea of mist that climbs the mountain when the moon goes in: a slow
+ * surface with torn wisps on it, and under it nothing but pale depth. The
+ * sheet stands on the waterline and is SEA_TOP wolf units high.
+ */
+export const paintMistSea = (width: number, height: number, seed: number): Uint8ClampedArray => {
+  const W = Math.max(8, Math.round(width));
+  const H = Math.max(4, Math.round(height));
+  const noise = createValueNoise(seed);
+  const pixels = new Uint8ClampedArray(W * H * 4);
+  const unit = SEA_TOP / H;
+  for (let i = 0; i < W; i++) {
+    const x = i * unit;
+    const ends = smoothstep(0, 0.05, i / W) * (1 - smoothstep(0.95, 1, i / W));
+    const surface = SEA_LEVEL + (noise.fbm2(x * 0.7 + 3, 1.5, 2) - 0.5) * 0.24;
+    for (let j = 0; j < H; j++) {
+      const up = (H - j - 0.5) * unit;
+      const wx = noise.fbm2(x * 0.9 + 4, up * 2.4, 2) - 0.5;
+      const wy = noise.fbm2(x * 0.9 + 31, up * 2.4 + 7, 2) - 0.5;
+      const billow = noise.fbm2(x * 1.15 + wx * 1.1, up * 3.6 + wy * 1.5 + 20, 4);
+      const under = surface - up + (billow - 0.5) * 0.5;
+      const alpha = smoothstep(-0.12, 0.3, under) * smoothstep(SEA_TOP, SEA_TOP - 0.2, up) * ends;
+      if (alpha <= 0.004) continue;
+      // The last light lies along the surface and on the backs of the billows.
+      const high = 0.25 + 0.75 * smoothstep(0.15, 0.85, up);
+      const lit = 0.14 + (0.44 * smoothstep(0.34, 0.78, billow) + 0.2 * Math.exp(-(((under - 0.2) / 0.2) ** 2))) * high;
+      const o = (j * W + i) * 4;
+      pixels[o] = 34 + 62 * lit;
+      pixels[o + 1] = 42 + 65 * lit;
+      pixels[o + 2] = 54 + 68 * lit;
+      pixels[o + 3] = alpha * 0.95 * 255 + 0.5;
+    }
+  }
+  return pixels;
+};
+
+/**
+ * The lake at the wolf's feet: haze lying on the far water, the mountain and
+ * the roofs mirrored in it dark and broken, long flat strokes of the brush.
+ */
+export const paintLake = (plan: NightPlan, layout: RidgeLayout): RidgePiece => {
+  const { margin, dpr } = layout;
+  const noise = createValueNoise(47);
+  const W = Math.max(1, Math.ceil((layout.width + margin * 2) * dpr));
+  const top = Math.floor(plan.waterline * dpr);
+  const H = Math.max(1, Math.ceil((layout.height + 16) * dpr) - top);
+  const pixels = new Uint8ClampedArray(W * H * 4);
+  const deep = Math.max(1, layout.height - plan.waterline);
+  const roofs = new Float32Array(W);
+  for (const house of plan.houses) {
+    const reach = house.width * 0.62;
+    const rise = plan.waterline - house.ground + (house.kind === 'tower' ? house.width * 2.4 : house.wall + house.roof);
+    for (let c = Math.max(0, Math.floor((house.x - reach + margin) * dpr)); c < Math.min(W, (house.x + reach + margin) * dpr); c++) {
+      const off = Math.abs(c / dpr - margin - house.x) / reach;
+      roofs[c] = Math.max(roofs[c], rise * (1 - 0.34 * off * off));
+    }
+  }
+  for (let r = 0; r < H; r++) {
+    const down = (r + 0.5) / dpr;
+    const far = Math.min(1, down / deep);
+    for (let c = 0; c < W; c++) {
+      const x = c / dpr - margin;
+      const ripple = noise.noise2(x * 0.006 + 3, down * 0.42) - 0.5;
+      const fine = noise.noise2(x * 0.021, down * 1.35 + 40) - 0.5;
+      const sway = (ripple * 26 + fine * 9) * (0.25 + far);
+      // The mirror is foreshortened: water shows less than half the height above it.
+      const height = down * 2.3 + fine * 7 + ripple * 9;
+      const crest = skylineAt((x + sway - plan.head.x) / plan.unit) * plan.unit;
+      const roof = roofs[Math.min(W - 1, Math.max(0, Math.round((x + sway + margin) * dpr)))];
+      const mountain = smoothstep(-16, 16, crest - height);
+      const village = smoothstep(-6, 6, roof - height);
+      const haze = Math.exp(-down / (deep * 0.34));
+      const streak = smoothstep(0.52, 0.8, noise.fbm2(x * 0.0065 + 9, down * 0.55, 3));
+      let tone = 0.17 + 0.62 * haze + 0.24 * streak * (1 - far * 0.45) + fine * 0.08;
+      tone *= 1 - 0.46 * mountain * (1 - haze * 0.6);
+      tone *= 1 - 0.55 * village;
+      const o = (r * W + c) * 4;
+      pixels[o] = 7 + 62 * tone;
+      pixels[o + 1] = 10 + 71 * tone;
+      pixels[o + 2] = 14 + 82 * tone;
+      pixels[o + 3] = 255;
+    }
+  }
+  return { width: W, height: H, top: top / dpr, left: -margin, pixels };
+};
+
+/** One curl of mist for the pointer's trail: strands of ink let go in water. */
+export const paintMistCurl = (size: number, seed: number): Uint8ClampedArray => {
+  const S = Math.max(8, Math.round(size));
+  const pixels = new Uint8ClampedArray(S * S * 4);
+  const noise = createValueNoise(seed);
+  for (let j = 0; j < S; j++) {
+    for (let i = 0; i < S; i++) {
+      const x = ((i + 0.5) / S) * 2 - 1;
+      const y = ((j + 0.5) / S) * 2 - 1;
+      const r = Math.hypot(x, y);
+      if (r >= 1) continue;
+      const wx = (noise.fbm2(x * 1.5 + 7, y * 1.5, 2) - 0.5) * 1.5;
+      const wy = (noise.fbm2(x * 1.5 + 27, y * 1.5 + 5, 2) - 0.5) * 1.5;
+      const strand = 1 - Math.abs(2 * noise.fbm2((x + wx) * 2.1 + 50, (y + wy) * 2.1, 3) - 1);
+      const soft = (1 - r * r) * (1 - r * r);
+      const o = (j * S + i) * 4;
+      pixels[o] = 206;
+      pixels[o + 1] = 212;
+      pixels[o + 2] = 220;
+      pixels[o + 3] = soft * (0.24 + 0.76 * smoothstep(0.62, 0.98, strand)) * 255 + 0.5;
+    }
+  }
+  return pixels;
 };
 
 // ─── Worker protocol ────────────────────────────────────────────────────────
@@ -364,7 +325,8 @@ export const paintRidgeLayer = (spec: RidgeLayerSpec, layout: RidgeLayout): Ridg
 export type LandscapeRequest =
   | { id: number; kind: 'moon'; size: number }
   | { id: number; kind: 'cloud'; width: number; height: number }
-  | { id: number; kind: 'range'; range: keyof typeof INTRO_RANGES; layout: RidgeLayout };
+  | { id: number; kind: 'mist' | 'sea' | 'shade'; width: number; height: number; seed: number }
+  | { id: number; kind: 'far' | 'wolf' | 'village' | 'lake'; layout: RidgeLayout };
 
 export interface LandscapeResult {
   id: number;
@@ -375,19 +337,30 @@ export interface LandscapeResult {
   buffer: ArrayBuffer;
 }
 
+type PieceRequest = Extract<LandscapeRequest, { layout: RidgeLayout }>;
+
+const MISTS = { mist: paintMistBank, sea: paintMistSea, shade: paintMoonShade } as const;
+
+const paintPiece = (request: PieceRequest): RidgePiece => {
+  const { layout } = request;
+  const plan = planNight(layout.width, layout.height);
+  if (request.kind === 'far') return paintFarRange(plan, layout);
+  if (request.kind === 'wolf') return paintWolfMountain(plan, layout);
+  return request.kind === 'village' ? paintLampVillage(plan, layout) : paintLake(plan, layout);
+};
+
 export const renderLandscapePiece = (request: LandscapeRequest): LandscapeResult => {
+  const { id } = request;
   if (request.kind === 'moon') {
     const size = Math.max(8, Math.round(request.size));
-    return { id: request.id, width: size, height: size, top: 0, left: 0, buffer: paintCrescent(size).buffer as ArrayBuffer };
+    return { id, width: size, height: size, top: 0, left: 0, buffer: paintCrescent(size).buffer as ArrayBuffer };
   }
-  if (request.kind === 'cloud') {
+  if (request.kind === 'cloud' || request.kind === 'mist' || request.kind === 'sea' || request.kind === 'shade') {
     const width = Math.max(8, Math.round(request.width));
     const height = Math.max(4, Math.round(request.height));
-    return { id: request.id, width, height, top: 0, left: 0, buffer: paintCloudWisp(width, height).buffer as ArrayBuffer };
+    const pixels = request.kind === 'cloud' ? paintCloudWisp(width, height) : MISTS[request.kind](width, height, request.seed);
+    return { id, width, height, top: 0, left: 0, buffer: pixels.buffer as ArrayBuffer };
   }
-  const piece = paintRidgeLayer(INTRO_RANGES[request.range], request.layout);
-  return {
-    id: request.id, width: piece.width, height: piece.height, top: piece.top, left: piece.left,
-    buffer: piece.pixels.buffer as ArrayBuffer,
-  };
+  const piece = paintPiece(request as PieceRequest);
+  return { id, width: piece.width, height: piece.height, top: piece.top, left: piece.left, buffer: piece.pixels.buffer as ArrayBuffer };
 };

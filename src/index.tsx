@@ -5,8 +5,10 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import DisplayBrightness from './settings/DisplayBrightness';
 import { startDisplaySettings } from './settings/displaySettings';
+import { startWebFonts } from './webFonts';
 import '../index.css';
 
+startWebFonts();
 startDisplaySettings();
 
 /** The owner's ticket inbox. It stands apart from the game, so the game is not started behind it. */

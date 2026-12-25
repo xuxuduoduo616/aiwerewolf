@@ -2,10 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   INK_FOREGROUND_LAYERS,
   resolveInkScene,
+  scenePreview,
   type InkSceneId,
 } from './inkSceneConfig';
 import { InkWebGLRenderer } from './inkSceneShader';
 import InkParticlesCanvas from './InkParticlesCanvas';
+import { loadSceneImage } from './sceneLoading';
 import { useDisplaySettings } from '../settings/displaySettings';
 import '../styles/ink-world.css';
 
@@ -21,16 +23,6 @@ import { useReducedMotion } from '../settings/displaySettings';
 /** Scenes whose painting drifts through CSS (village.css) rather than the shader. */
 const CSS_PARALLAX_SCENES: ReadonlySet<InkSceneId> = new Set<InkSceneId>(['lobby']);
 
-const prefetchedUrls = new Set<string>();
-
-const prefetchUrl = (url: string) => {
-  if (typeof window === 'undefined' || prefetchedUrls.has(url)) return;
-  prefetchedUrls.add(url);
-  const img = new Image();
-  img.decoding = 'async';
-  img.src = url;
-};
-
 /**
  * Reusable dynamic Oriental ink-wash world backdrop.
  * Combines 2K concept art, WebGL localized wind/water/mist/moonlight shaders,
@@ -45,6 +37,8 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<InkWebGLRenderer | null>(null);
   const [webglReady, setWebglReady] = useState(false);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+  const paintingReady = loadedSrc === spec.imageSrc;
   // The village lobby drifts as one CSS layer (painting, lamps, inked copy), so
   // the shader's own parallax stays at rest there to keep them in register.
   const shaderParallaxRef = useRef(true);
@@ -110,12 +104,15 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
   useEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer) return;
+    // Until the new texture is in, the canvas still shows the previous scene.
+    setWebglReady(false);
     renderer.setScene(spec, () => setWebglReady(true));
   }, [spec]);
 
-  // Lazily warm adjacent scenes during idle time so page switches feel instant.
+  // Warm adjacent scenes so page switches feel instant, but only once this one is
+  // painted, and one at a time: they must not slow down the scene on screen.
   useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
+    if (!paintingReady) return undefined;
     const targets: InkSceneId[] = sceneId === 'sign-in'
       ? ['lobby']
       : sceneId === 'lobby'
@@ -123,22 +120,17 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
         : sceneId === 'match-setup'
           ? ['game-night', 'game-day']
           : [];
-    if (targets.length === 0) return undefined;
 
-    const warm = () => {
-      for (const id of targets) prefetchUrl(resolveInkScene(id, time).imageSrc);
+    let cancelled = false;
+    const warm = async () => {
+      for (const id of targets) {
+        if (cancelled) return;
+        await loadSceneImage(resolveInkScene(id, time).imageSrc);
+      }
     };
-    const win = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-    if (typeof win.requestIdleCallback === 'function') {
-      const handle = win.requestIdleCallback(warm, { timeout: 2200 });
-      return () => win.cancelIdleCallback?.(handle);
-    }
-    const timer = window.setTimeout(warm, 900);
-    return () => window.clearTimeout(timer);
-  }, [sceneId, time]);
+    void warm();
+    return () => { cancelled = true; };
+  }, [paintingReady, sceneId, time]);
 
   const objectPositionDesktop = `${Math.round(spec.desktopFocal[0] * 100)}% ${Math.round(spec.desktopFocal[1] * 100)}%`;
   const objectPositionMobile = `${Math.round(spec.mobileFocal[0] * 100)}% ${Math.round(spec.mobileFocal[1] * 100)}%`;
@@ -172,12 +164,18 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
         </defs>
       </svg>
 
-      {/* Instant-paint raster base & crisp reduced-motion / non-WebGL fallback */}
+      {/* Inline preview: the scene is there from the first frame, whatever the network does */}
+      <img className="ink-world-preview" src={scenePreview(spec)} alt="" />
+
+      {/* The painting, also the crisp reduced-motion / non-WebGL fallback. Keyed, so a
+          switch never leaves the previous painting up while the next one loads. */}
       <img
-        className="ink-world-still"
+        key={spec.imageSrc}
+        className={`ink-world-still ink-world-painting${paintingReady ? ' is-ready' : ''}`}
         src={spec.imageSrc}
         alt=""
         decoding="async"
+        onLoad={() => setLoadedSrc(spec.imageSrc)}
       />
 
       {/* GPU living shader layer (wind sway, cloth flutter, water ripples, FBM mist, moonlight) */}
@@ -190,7 +188,7 @@ const InkWorldBackdrop: React.FC<Props> = ({ sceneId, className }) => {
 
       {/* Village Day lobby: an inked copy of the painting, multiplied over the
           foreground only, so near things read dark and sharp and far things pale. */}
-      {inkedForeground && (
+      {inkedForeground && paintingReady && (
         <img className="ink-world-inked" src={spec.imageSrc} alt="" decoding="async" />
       )}
 

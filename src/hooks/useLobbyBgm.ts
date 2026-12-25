@@ -15,6 +15,9 @@ import {
   type BgmTrack,
 } from '../services/lobbyBgmTracks';
 import { getAudioSettings, subscribeAudioSettings } from '../settings/audioSettings';
+import { getDisplaySettings } from '../settings/displaySettings';
+import { resolveInkScene } from '../scene/inkSceneConfig';
+import { loadSceneImage } from '../scene/sceneLoading';
 
 const TARGET_GAIN = 0.42;
 const FADE_IN_SEC = 0.55;
@@ -148,6 +151,9 @@ export const useLobbyBgm = (active: boolean): LobbyBgmController => {
           return;
         }
 
+        // A track is 3 to 4 MB: on a slow line it would hold back the lobby painting.
+        await loadSceneImage(resolveInkScene('lobby', getDisplaySettings().time).imageSrc);
+        if (cancelled) return;
         const buffer = await loadBgmAudioBuffer(ctx, track.src);
         if (cancelled || !enabledRef.current || !activeRef.current) return;
 

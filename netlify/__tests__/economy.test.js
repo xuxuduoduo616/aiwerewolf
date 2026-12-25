@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,7 @@ import { parseAccountEconomyEnvelope } from '../../src/economy/accountEconomy';
 const testDir = dirname(fileURLToPath(import.meta.url));
 const functionPath = join(testDir, '../functions/economy.cjs');
 const requireForFunction = createRequire(functionPath);
+const guardStore = requireForFunction('./_shared/guardStore.cjs');
 const sqlPath = join(testDir, '../../docs/economy-schema.sql');
 const migrationPath = join(testDir, '../../supabase/migrations/20261128142121_economy_unequip_skin.sql');
 const hardeningMigrationPath = join(testDir, '../../supabase/migrations/20261207134500_economy_hardening.sql');
@@ -83,24 +84,24 @@ const defaultState = {
 };
 
 let createClient;
-let getUser;
+let accountService;
 let rpc;
 let requireMock;
 
-const loadHandler = ({ env = configuredEnv, authResult, authImplementation, rpcImplementation } = {}) => {
-  getUser = vi.fn(authImplementation).mockName('getUser');
-  if (!authImplementation) getUser.mockResolvedValue(authResult || {
-    data: { user: { id: USER_ID } },
-    error: null,
-  });
+const account = (user = { id: USER_ID }, status = 200) => new Response(JSON.stringify(user), { status });
+
+const loadModule = ({ env = configuredEnv, authImplementation = async () => account(), rpcImplementation } = {}) => {
+  // The shared modules run outside the vm context, so they see this fetch.
+  accountService = vi.fn(authImplementation).mockName('accountService');
+  vi.stubGlobal('fetch', accountService);
   rpc = vi.fn(rpcImplementation || (async (name) => ({
     data: name === 'economy_get_state' ? defaultState : { action: name },
     error: null,
   })));
-  createClient = vi.fn(() => ({ auth: { getUser }, rpc }));
+  createClient = vi.fn(() => ({ rpc }));
   requireMock = vi.fn((id) => {
     if (id === '@supabase/supabase-js') return { createClient };
-    if (id === './_shared/http.cjs' || id === './_shared/guardStore.cjs') return requireForFunction(id);
+    if (['./_shared/http.cjs', './_shared/guardStore.cjs', './_shared/supabaseAuth.cjs'].includes(id)) return requireForFunction(id);
     throw new Error(`Unexpected require: ${id}`);
   });
 
@@ -116,8 +117,9 @@ const loadHandler = ({ env = configuredEnv, authResult, authImplementation, rpcI
   });
   new vm.Script(functionSource, { filename: functionPath }).runInContext(context);
   requireMock.mockClear();
-  return module.exports.handler;
+  return module.exports;
 };
+const loadHandler = options => loadModule(options).handleEvent;
 
 const createEvent = (overrides = {}) => ({
   httpMethod: 'GET',
@@ -239,10 +241,18 @@ const insertHistoricalCheckInClaim = async ({
   `, [userId, serverDate, streakDay, receiptId]);
 };
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  guardStore.resetGuardMemory();
+  guardStore.setGuardMemoryStoreForTest(true);
+});
+afterEach(() => {
+  guardStore.setGuardMemoryStoreForTest(false);
+  guardStore.setBlobsStoreForTest(null);
+  vi.unstubAllGlobals();
+});
+
 describe('economy HTTP fail-closed boundary', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
 
   it.each([
     ['missing URL', { SUPABASE_ANON_KEY: ANON_KEY, ALLOWED_ORIGIN: ORIGIN }],
@@ -263,7 +273,7 @@ describe('economy HTTP fail-closed boundary', () => {
     expect(parse(result)).toEqual({ code: 'ECONOMY_NOT_CONFIGURED' });
     expect(createClient).not.toHaveBeenCalled();
     expect(requireMock).not.toHaveBeenCalled();
-    expect(getUser).not.toHaveBeenCalled();
+    expect(accountService).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -283,11 +293,11 @@ describe('economy HTTP fail-closed boundary', () => {
   });
 
   it.each([
-    ['invalid', { data: { user: null }, error: { message: 'invalid jwt details' } }],
-    ['expired', { data: { user: null }, error: { message: 'jwt expired details' } }],
-    ['malformed subject', { data: { user: { id: 'attacker-id' } }, error: null }],
-  ])('returns a generic 401 for %s verified-token result and never calls RPC', async (_label, authResult) => {
-    const handler = loadHandler({ authResult });
+    ['invalid', { message: 'invalid jwt details' }, 403],
+    ['expired', { message: 'jwt expired details' }, 401],
+    ['malformed subject', { id: 'attacker-id' }, 200],
+  ])('returns a generic 401 for %s verified-token result and never calls RPC', async (_label, body, status) => {
+    const handler = loadHandler({ authImplementation: async () => account(body, status) });
     const result = await handler(createEvent());
 
     expect(result.statusCode).toBe(401);
@@ -301,7 +311,9 @@ describe('economy HTTP fail-closed boundary', () => {
     const result = await handler(createEvent());
 
     expect(result.statusCode).toBe(200);
-    expect(getUser).toHaveBeenCalledWith(TOKEN);
+    expect(accountService).toHaveBeenCalledWith(`${SUPABASE_URL}/auth/v1/user`, expect.objectContaining({
+      headers: { apikey: ANON_KEY, Authorization: `Bearer ${TOKEN}` }, redirect: 'error',
+    }));
     expect(createClient).toHaveBeenCalledWith(SUPABASE_URL, ANON_KEY, {
       auth: { autoRefreshToken: false, persistSession: false },
       global: { headers: { Authorization: `Bearer ${TOKEN}` }, fetch: expect.any(Function) },
@@ -321,7 +333,7 @@ describe('economy HTTP fail-closed boundary', () => {
     }));
 
     expect(result.statusCode).toBe(200);
-    expect(getUser).toHaveBeenCalledWith(TOKEN);
+    expect(accountService).toHaveBeenCalledOnce();
     expect(rpc).toHaveBeenCalledWith('economy_get_state', { p_ledger_limit: 25, p_ledger_cursor: null });
   });
 
@@ -332,7 +344,7 @@ describe('economy HTTP fail-closed boundary', () => {
       headers: { host: new URL(ORIGIN).host, referer: `${ORIGIN}/lobby` },
     }));
     expect(result.statusCode).toBe(401);
-    expect(getUser).not.toHaveBeenCalled();
+    expect(accountService).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -351,21 +363,42 @@ describe('economy HTTP fail-closed boundary', () => {
     expect(createClient).not.toHaveBeenCalled();
   });
 
-  it('maps auth transport failures to an upstream error instead of requiring reauthentication', async () => {
-    const handler = loadHandler({
-      authResult: { data: { user: null }, error: { name: 'AuthRetryableFetchError', status: 0 } },
-    });
+  it.each([
+    ['a transport failure', () => Promise.reject(new TypeError('fetch failed')), 502, 'ECONOMY_UPSTREAM_ERROR'],
+    ['a server error', async () => account({}, 500), 502, 'ECONOMY_UPSTREAM_ERROR'],
+    ['an overload', async () => account({}, 503), 503, 'ECONOMY_UPSTREAM_ERROR'],
+    ['a rate limit', async () => account({}, 429), 503, 'ECONOMY_UPSTREAM_ERROR'],
+    ['a gateway timeout', async () => account({}, 504), 504, 'ECONOMY_TIMEOUT'],
+  ])('maps %s of the account service to an upstream error instead of requiring reauthentication', async (_label, authImplementation, status, code) => {
+    const handler = loadHandler({ authImplementation });
     const result = await handler(createEvent());
-    expect(result.statusCode).toBe(502);
-    expect(parse(result)).toEqual({ code: 'ECONOMY_UPSTREAM_ERROR' });
+    expect(result.statusCode).toBe(status);
+    expect(parse(result)).toEqual({ code });
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('accepts account, cursor and record ids of every UUID version from 1 to 8', async () => {
+    const v7 = '019b0000-0000-7000-8000-000000000001';
+    const handler = loadHandler({ authImplementation: async () => account({ id: v7 }) });
+    expect((await handler(createEvent({ queryStringParameters: { ledgerCursor: v7 } }))).statusCode).toBe(200);
+    const reward = { action: 'claim_gameplay_reward', idempotencyKey: IDEMPOTENCY_KEY };
+    expect((await handler(postEvent({ ...reward, gameRecordId: v7 }))).statusCode).toBe(200);
+    const v9 = v7.replace('-7000-', '-9000-');
+    expect(parse(await handler(postEvent({ ...reward, gameRecordId: v9 })))).toEqual({ code: 'INVALID_GAME_RECORD_ID' });
+  });
+
+  it('never lets an RPC follow a redirect with the bearer', async () => {
+    const handler = loadHandler();
+    await handler(createEvent());
+    await createClient.mock.calls[0][2].global.fetch(`${SUPABASE_URL}/rest/v1/rpc/x`, { method: 'POST' });
+    expect(accountService).toHaveBeenLastCalledWith(`${SUPABASE_URL}/rest/v1/rpc/x`, expect.objectContaining({ method: 'POST', redirect: 'error' }));
   });
 
   it('shares one request deadline between authentication and the RPC', async () => {
     vi.useFakeTimers();
     try {
       const handler = loadHandler({
-        authImplementation: () => new Promise(resolve => setTimeout(() => resolve({ data: { user: { id: USER_ID } }, error: null }), 15_000)),
+        authImplementation: () => new Promise(resolve => setTimeout(() => resolve(account()), 15_000)),
         rpcImplementation: () => new Promise(resolve => setTimeout(() => resolve({ data: defaultState, error: null }), 15_000)),
       });
       const pending = handler(createEvent());
@@ -412,7 +445,7 @@ describe('economy HTTP fail-closed boundary', () => {
 
     expect(result.statusCode).toBe(400);
     expect(parse(result)).toEqual({ code: 'INVALID_REQUEST' });
-    expect(getUser).toHaveBeenCalledOnce();
+    expect(accountService).toHaveBeenCalledOnce();
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -530,6 +563,98 @@ describe('economy HTTP fail-closed boundary', () => {
     const result = await handler(postEvent(body));
     expect(result.statusCode).toBe(400);
     expect(parse(result)).toEqual({ code });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe('economy request limits', () => {
+  const NETWORK = { 'x-nf-client-connection-ip': '198.51.100.7' };
+  const from = headers => createEvent({ headers: { origin: ORIGIN, authorization: `Bearer ${TOKEN}`, ...headers } });
+  const exhaust = async (scope, identifier, limit) => {
+    for (let count = 0; count < limit; count += 1) {
+      await guardStore.checkRateLimit({ scope, identifier, limit, windowMs: 60_000, onStoreError: 'fail-closed' });
+    }
+  };
+
+  it('limits a network before it verifies the token', async () => {
+    const handler = loadHandler();
+    await exhaust('economy-ip', '198.51.100.7', 120);
+    const limited = await handler(from(NETWORK));
+    expect([limited.statusCode, parse(limited)]).toEqual([429, { code: 'RATE_LIMITED' }]);
+    expect(Number(limited.headers['Retry-After'])).toBeGreaterThan(0);
+    expect(limited.headers['Access-Control-Allow-Origin']).toBe(ORIGIN);
+    expect(accountService).not.toHaveBeenCalled();
+    expect((await handler(from({ 'x-nf-client-connection-ip': '198.51.100.8' }))).statusCode).toBe(200);
+  });
+
+  it('limits a player on every network, before the database', async () => {
+    const handler = loadHandler();
+    await exhaust('economy-user', USER_ID, 60);
+    const limited = await handler(from(NETWORK));
+    expect([limited.statusCode, parse(limited)]).toEqual([429, { code: 'RATE_LIMITED' }]);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('refuses requests it cannot count', async () => {
+    guardStore.setGuardMemoryStoreForTest(false);
+    const handler = loadHandler();
+    const refused = await handler(from(NETWORK));
+    expect([refused.statusCode, parse(refused)]).toEqual([503, { code: 'GUARD_STORE_UNAVAILABLE' }]);
+    expect(accountService).not.toHaveBeenCalled();
+  });
+
+  it('answers a burst of parallel requests from one player', async () => {
+    // A store with real conflicts: every write checks the version it read.
+    const records = new Map();
+    let version = 0;
+    const pause = () => new Promise(resolve => setTimeout(resolve, 1));
+    guardStore.setBlobsStoreForTest({
+      getWithMetadata: async key => { await pause(); return records.get(key) ?? null; },
+      set: async (key, raw, { onlyIfNew, onlyIfMatch }) => {
+        await pause();
+        const current = records.get(key);
+        if (onlyIfNew ? current : current?.etag !== onlyIfMatch) return { modified: false };
+        version += 1;
+        records.set(key, { data: JSON.parse(raw), etag: `"v${version}"` });
+        return { modified: true };
+      },
+    });
+    const handler = loadHandler();
+    const results = await Promise.all(Array.from({ length: 12 }, () => handler(from(NETWORK))));
+    expect(results.map(result => result.statusCode)).toEqual(Array(12).fill(200));
+    expect([...records.values()].map(entry => entry.data.count)).toEqual([12, 12]);
+  });
+});
+
+describe('economy deployed entry point', () => {
+  const url = `${ORIGIN}/.netlify/functions/economy`;
+  const headers = { origin: ORIGIN, authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' };
+  const context = { ip: '198.51.100.7' };
+
+  it('is a Functions v2 entry point', () => {
+    const fn = loadModule();
+    expect(typeof fn.default).toBe('function');
+    expect(fn).not.toHaveProperty('handler');
+  });
+
+  it('serves GET, POST and OPTIONS requests', async () => {
+    const fn = loadModule();
+    const state = await fn.default(new Request(`${url}?ledgerLimit=50`, { headers }), context);
+    expect([state.status, await state.json()]).toEqual([200, { data: defaultState }]);
+    expect(rpc).toHaveBeenLastCalledWith('economy_get_state', { p_ledger_limit: 50, p_ledger_cursor: null });
+    const claim = await fn.default(new Request(url, {
+      method: 'POST', headers, body: JSON.stringify({ action: 'claim_check_in', idempotencyKey: IDEMPOTENCY_KEY }),
+    }), context);
+    expect(claim.status).toBe(200);
+    const preflight = await fn.default(new Request(url, { method: 'OPTIONS', headers: { origin: ORIGIN } }), context);
+    expect([preflight.status, preflight.headers.get('access-control-allow-origin'), preflight.headers.get('access-control-max-age')])
+      .toEqual([204, ORIGIN, '600']);
+  });
+
+  it('refuses a body that is too large while it streams', async () => {
+    const fn = loadModule();
+    const response = await fn.default(new Request(url, { method: 'POST', headers, body: 'x'.repeat(8193) }), context);
+    expect([response.status, await response.json()]).toEqual([413, { code: 'BODY_TOO_LARGE' }]);
     expect(rpc).not.toHaveBeenCalled();
   });
 });
@@ -1307,6 +1432,57 @@ describe('economy SQL behavior in PGlite', () => {
     `);
     expect(acl.rows[0]).toEqual({ trig_auth: false, get_anon: false, get_auth: true });
     await migrationDb.close();
+  });
+});
+
+describe('economy SQL audit', () => {
+  let db;
+  const FUNCTIONS = `
+    select p.oid::regprocedure::text as name, pg_get_functiondef(p.oid) as definition
+    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'economy%' order by 1`;
+  beforeAll(async () => {
+    db = new PGlite();
+    await db.exec(sqlPrerequisites);
+    await db.exec(sqlSource);
+  }, 30_000);
+  afterAll(async () => { await db.close(); });
+
+  it('evaluates auth.uid() once per query, not once per row, in every economy policy', async () => {
+    const { rows } = await db.query(`
+      select policyname as name, coalesce(qual, '') || ' ' || coalesce(with_check, '') as rule
+      from pg_policies where schemaname = 'public' and tablename like 'economy%'`);
+    const perPlayer = rows.filter(({ rule }) => rule.includes('auth.uid()'));
+    expect(perPlayer).toHaveLength(7);
+    // Postgres prints the initplan form as "( SELECT auth.uid() AS uid)".
+    for (const { name, rule } of perPlayer) expect(rule.replace(/\( SELECT auth\.uid\(\) AS uid\)/g, ''), name).not.toContain('auth.uid()');
+  });
+
+  it('reports the same server day from the state as from a claim', async () => {
+    const user = sqlUuid(9, 3);
+    await db.query('insert into auth.users (id) values ($1)', [user]);
+    const call = statement => db.transaction(async (tx) => {
+      await tx.query('set local role authenticated');
+      await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [user]);
+      // A session time zone far from UTC must not move the day.
+      await tx.query("set local time zone 'Pacific/Kiritimati'");
+      return (await tx.query(`select ${statement} as result`)).rows[0].result;
+    });
+    const today = () => new Date().toISOString().slice(0, 10);
+    const before = today();
+    const claim = await call(`public.economy_claim_check_in('${sqlKey('audit-day', 3)}')`);
+    const state = await call('public.economy_get_state(25, null)');
+    expect([before, today()]).toContain(claim.serverDate);
+    expect(state.checkIn).toMatchObject({ serverDate: claim.serverDate, lastClaimDate: claim.serverDate });
+  });
+
+  it('has the same functions in the schema file as after the migrations', async () => {
+    const definitions = async () => (await db.query(FUNCTIONS)).rows
+      .map(({ name, definition }) => [name, definition.replace(/--.*$/gm, '').replace(/\s+/g, ' ')]);
+    const schema = await definitions();
+    expect(schema.length).toBeGreaterThanOrEqual(12);
+    await db.exec(migrationSource);
+    await db.exec(hardeningMigrationSource);
+    expect(await definitions()).toEqual(schema);
   });
 });
 

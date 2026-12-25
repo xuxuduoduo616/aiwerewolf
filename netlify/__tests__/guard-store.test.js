@@ -716,3 +716,172 @@ describe('guardStore atomic accounting, CAS retries, and failure policy', () => 
     });
   });
 });
+
+/** A real SDK store whose requests go to `fetch`, as on Netlify. */
+const sdkStore = (fetch, name = 'aiwerewolf-tickets', overrides = {}) => netlifyBlobs.getStore({
+  name, siteID: 'fixture', token: 'synthetic-fixture',
+  edgeURL: 'https://cached.blobs.invalid', uncachedEdgeURL: 'https://strong.blobs.invalid', fetch, ...overrides,
+});
+
+describe('private key listing', () => {
+  const list = (options = {}) => guardStore.listPrivateKeys({ storeName: 'aiwerewolf-tickets', prefix: 'ticket:', ...options });
+  const pageOf = (count, from = 0) => Array.from({ length: count }, (_, index) => ({ key: `ticket:${from + index}`, etag: 'e' }));
+
+  afterEach(() => {
+    guardStore.setBlobsStoreForTest(null);
+    vi.useRealTimers();
+  });
+
+  it('follows every cursor of the real SDK store, so nothing past the first 1,000 keys is lost', async () => {
+    const requests = [];
+    guardStore.setBlobsStoreForTest(sdkStore(async (url) => {
+      const { searchParams } = new URL(url);
+      requests.push([searchParams.get('prefix'), searchParams.get('cursor')]);
+      const start = Number(searchParams.get('cursor') ?? 0);
+      const blobs = pageOf(Math.min(1_000, 2_500 - start), start);
+      return Response.json({ blobs, ...(start + 1_000 < 2_500 ? { next_cursor: String(start + 1_000) } : {}) });
+    }));
+    const keys = await list();
+    expect(new Set(keys).size).toBe(2_500);
+    expect(requests).toEqual([['ticket:', null], ['ticket:', '1000'], ['ticket:', '2000']]);
+  });
+
+  it('hands over each page as it arrives', async () => {
+    guardStore.setBlobsStoreForTest({
+      getWithMetadata: async () => null, set: async () => ({ modified: true }),
+      async* list() { yield { blobs: pageOf(2) }; yield { blobs: pageOf(1, 2) }; throw new Error('offline'); },
+    });
+    const seen = [];
+    await expect((async () => {
+      for await (const keys of guardStore.listPrivateKeyPages({ storeName: 'aiwerewolf-tickets', prefix: 'ticket:' })) seen.push(keys);
+    })()).rejects.toThrow('offline');
+    expect(seen).toEqual([['ticket:0', 'ticket:1'], ['ticket:2']]);
+    await expect(list()).rejects.toThrow('offline');
+  });
+
+  it('stops asking for pages once the deadline has passed or the caller has left', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: 0 });
+    let pages = 0;
+    guardStore.setBlobsStoreForTest({
+      getWithMetadata: async () => null, set: async () => ({ modified: true }),
+      async* list() { while (true) { pages += 1; vi.setSystemTime(pages * 1_000); yield { blobs: pageOf(1) }; } },
+    });
+    await expect(list({ deadlineMs: 2_500 })).rejects.toMatchObject({ name: 'GuardStoreError', code: 'guard-deadline' });
+    expect(pages).toBe(3);
+
+    pages = 0;
+    await expect(list({ deadlineMs: 60_000, signal: AbortSignal.abort() })).rejects.toMatchObject({ code: 'guard-deadline' });
+    expect(pages).toBe(0);
+  });
+
+  it('gives each page its own time limit', async () => {
+    vi.useFakeTimers();
+    guardStore.setBlobsStoreForTest({
+      getWithMetadata: async () => null, set: async () => ({ modified: true }),
+      list: () => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) }),
+    });
+    const pending = list({ deadlineMs: Date.now() + 60_000 });
+    const outcome = expect(pending).rejects.toMatchObject({ code: 'blobs-timeout', operation: 'listPrivateKeys' });
+    await vi.advanceTimersByTimeAsync(8_000);
+    await outcome;
+  });
+
+  it('fails instead of returning part of a listing that has no end', async () => {
+    guardStore.setBlobsStoreForTest({
+      getWithMetadata: async () => null, set: async () => ({ modified: true }),
+      async* list() { while (true) yield { blobs: pageOf(1_000) }; },
+    });
+    await expect(list()).rejects.toMatchObject({ name: 'GuardStoreError', code: 'blobs-list-limit' });
+  });
+});
+
+describe('test store injection', () => {
+  const memoryStore = () => createCasBlobsMock({ delayMs: 0 });
+  afterEach(() => { guardStore.setBlobsStoreForTest(null); });
+
+  it('keeps stores apart by name, so equal keys in two stores do not collide', async () => {
+    const tickets = memoryStore();
+    const mail = memoryStore();
+    guardStore.setBlobsStoreForTest(tickets.store, 'aiwerewolf-tickets');
+    guardStore.setBlobsStoreForTest(mail.store, 'aiwerewolf-mail');
+    expect(await guardStore.createPrivateRecord({ storeName: 'aiwerewolf-tickets', key: 'same', value: { from: 'tickets' } })).toBe(true);
+    expect(await guardStore.createPrivateRecord({ storeName: 'aiwerewolf-mail', key: 'same', value: { from: 'mail' } })).toBe(true);
+    expect(await guardStore.readPrivateRecord({ storeName: 'aiwerewolf-tickets', key: 'same' })).toEqual({ from: 'tickets' });
+    expect(await guardStore.readPrivateRecord({ storeName: 'aiwerewolf-mail', key: 'same' })).toEqual({ from: 'mail' });
+    // A store without a replacement stays unavailable instead of borrowing another one.
+    await expect(guardStore.readPrivateRecord({ storeName: 'aiwerewolf-other', key: 'same' })).rejects.toMatchObject({ code: 'blobs-unavailable' });
+  });
+
+  it('prefers a named store to the general one, and null removes them all', async () => {
+    const general = memoryStore();
+    const tickets = memoryStore();
+    guardStore.setBlobsStoreForTest(tickets.store, 'aiwerewolf-tickets');
+    guardStore.setBlobsStoreForTest(general.store);
+    await guardStore.createPrivateRecord({ storeName: 'aiwerewolf-tickets', key: 'a', value: {} });
+    await guardStore.createPrivateRecord({ storeName: 'aiwerewolf-mail', key: 'b', value: {} });
+    expect([[...tickets.entries.keys()], [...general.entries.keys()]]).toEqual([['a'], ['b']]);
+    guardStore.setBlobsStoreForTest(null, 'aiwerewolf-tickets');
+    await guardStore.createPrivateRecord({ storeName: 'aiwerewolf-tickets', key: 'c', value: {} });
+    expect([...general.entries.keys()]).toEqual(['b', 'c']);
+    guardStore.setBlobsStoreForTest(null);
+    await expect(guardStore.readPrivateRecord({ storeName: 'aiwerewolf-tickets', key: 'a' })).rejects.toMatchObject({ code: 'blobs-unavailable' });
+  });
+});
+
+// guardStore sends its own conditional requests through two internals of this
+// SDK, because the SDK's public writes cannot be trusted with a precondition.
+// When one of these tests fails after an upgrade, check sdkRequest again.
+describe('@netlify/blobs conditional transport contract', () => {
+  const recorded = (respond) => {
+    const calls = [];
+    return [calls, async (url, options = {}) => {
+      calls.push({ url, ...options, headers: new Headers(options.headers) });
+      return respond(options);
+    }];
+  };
+  const record = value => Response.json(value, { headers: { etag: '"v1"' } });
+
+  afterEach(() => { guardStore.setBlobsStoreForTest(null); });
+
+  it('is written against the installed version', () => {
+    expect(require('@netlify/blobs/package.json').version).toBe('10.7.9');
+    const store = sdkStore(async () => new Response(null));
+    expect(store.name).toBe('site:aiwerewolf-tickets');
+    expect(typeof store.client.getFinalRequest).toBe('function');
+    expect(typeof store.client.fetch).toBe('function');
+  });
+
+  it('reads strongly and writes with exactly one precondition, a signal, and no redirects', async () => {
+    const [calls, fetch] = recorded(({ method }) => (method === 'get' ? record({ n: 1 }) : new Response(null, { status: 200 })));
+    guardStore.setBlobsStoreForTest(sdkStore(fetch));
+    const target = { storeName: 'aiwerewolf-tickets', key: 'ticket:A' };
+    expect(await guardStore.createPrivateRecord({ ...target, value: { n: 1 } })).toBe(true);
+    await guardStore.updatePrivateRecord({ ...target, compute: current => ({ write: true, next: { n: current.n + 1 } }) });
+
+    expect(calls.map(({ method, url }) => [method, new URL(url).host])).toEqual([
+      ['put', 'cached.blobs.invalid'], ['get', 'strong.blobs.invalid'], ['put', 'cached.blobs.invalid'],
+    ]);
+    expect(calls.map(({ headers }) => [headers.get('if-none-match'), headers.get('if-match')])).toEqual([['*', null], [null, null], [null, '"v1"']]);
+    expect(calls.every(({ redirect, signal }) => redirect === 'error' && signal instanceof AbortSignal)).toBe(true);
+    expect(calls.every(({ headers }) => headers.get('authorization') === 'Bearer synthetic-fixture')).toBe(true);
+    expect(calls[2].body).toBe('{"n":2}');
+  });
+
+  it('keeps the precondition when the API answers with a signed upload URL', async () => {
+    const [calls, fetch] = recorded(({ headers, method }) => (new Headers(headers).get('accept')?.includes('signed-url')
+      ? Response.json({ url: `https://signed.blobs.invalid/${method}` }) : new Response(null, { status: 412 })));
+    guardStore.setBlobsStoreForTest(sdkStore(fetch, 'aiwerewolf-tickets', { edgeURL: undefined, uncachedEdgeURL: undefined }));
+    expect(await guardStore.createPrivateRecord({ storeName: 'aiwerewolf-tickets', key: 'ticket:A', value: {} })).toBe(false);
+    expect(calls.map(({ url }) => new URL(url).host)).toEqual(['api.netlify.com', 'signed.blobs.invalid']);
+    expect(calls[1].headers.get('if-none-match')).toBe('*');
+    expect(calls[1].headers.get('authorization')).toBeNull();
+  });
+
+  it('documents why the public writes are not used', async () => {
+    const [calls, fetch] = recorded(() => new Response(null, { status: 403 }));
+    const store = sdkStore(fetch);
+    expect(await store.set('k', '{}', { onlyIfNew: true })).toMatchObject({ modified: true });
+    expect(await store.setJSON('k', {}, { onlyIfNew: true })).toMatchObject({ modified: true });
+    expect(calls.map(({ headers }) => headers.get('if-none-match'))).toEqual(['*', null]);
+  });
+});

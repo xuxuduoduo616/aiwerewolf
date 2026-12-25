@@ -10,7 +10,7 @@ const {
   checkRateLimit,
   getSessionSecret,
 } = require('./_shared/guardStore.cjs');
-const { createDeadline, requestHeaders, methodHeaders, retryAfter } = require('./_shared/http.cjs');
+const { createDeadline, createV2Handler, methodHeaders, retryAfter } = require('./_shared/http.cjs');
 
 const MINT_RATE_LIMIT = 30;
 const MINT_RATE_WINDOW_MS = 10 * 60 * 1000;
@@ -75,14 +75,5 @@ const handleEvent = async (event = {}) => {
   }
 };
 
-const v2Handler = async (req, context) => {
-  const result = await handleEvent({
-    httpMethod: req.method, headers: requestHeaders(req), targetOrigin: new URL(req.url).origin,
-    signal: req.signal, platformIp: context?.ip,
-  });
-  const hasBody = result.statusCode !== 204 && result.body !== '';
-  return new Response(hasBody ? result.body : null, { status: result.statusCode, headers: result.headers });
-};
-
-exports.default = v2Handler;
+exports.default = createV2Handler(handleEvent);
 exports.handleEvent = handleEvent;

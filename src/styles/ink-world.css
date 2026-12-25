@@ -29,6 +29,30 @@
   transform: none;
 }
 
+/* The tiny inline copy under the painting. The blur turns its coarse pixels into
+   an ink wash; the overscan keeps the blurred edge off screen. */
+.ink-world-preview {
+  position: absolute;
+  inset: -40px;
+  width: calc(100% + 80px);
+  height: calc(100% + 80px);
+  max-width: none;
+  display: block;
+  object-fit: cover;
+  object-position: var(--ink-focal-desktop, 50% 50%);
+  filter: blur(12px);
+}
+
+/* Over the preview, the painting shows whole or not at all. */
+.ink-world-painting {
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+
+.ink-world-painting.is-ready {
+  opacity: 1;
+}
+
 .ink-world-webgl {
   opacity: 0;
   transition: opacity 480ms ease;
@@ -157,7 +181,8 @@
 }
 
 @media (max-width: 767px) {
-  .ink-world-still {
+  .ink-world-still,
+  .ink-world-preview {
     object-position: var(--ink-focal-mobile, 50% 50%);
   }
 
@@ -218,7 +243,7 @@ html[data-motion='reduced'] .ink-world-mist {
 
 .ink-world[data-ink-scene='lobby'] :is(.ink-world-still, .ink-world-webgl, .ink-world-inked) {
   translate: calc(var(--village-px, 0) * -4px) calc(var(--village-py, 0) * -4px);
-  transition: translate var(--dur-quick) var(--ease-ink);
+  transition: translate var(--dur-quick) var(--ease-ink), opacity 240ms ease;
 }
 
 .ink-world[data-ink-scene='lobby'] .ink-world-layer {
@@ -231,7 +256,9 @@ html[data-motion='reduced'] .ink-world-mist {
    across the five-tone depth ladder (墨分五色: near = scorched and sharp,
    mid = heavy, peaks = light, far = clear). The shader sways the painted pine
    and bamboo and ripples the water, so foreground layers sit above the scrim
-   for razor-sharp silhouettes while peaks and ridges keep clear separation. */
+   for razor-sharp silhouettes while peaks and ridges keep clear separation.
+   This copy stands still, so its mask keeps clear of everything the shader moves
+   (foliageZones and water.pools in inkSceneConfig.ts); over those it would ghost. */
 .ink-world-inked {
   position: absolute;
   inset: 0;
@@ -244,14 +271,14 @@ html[data-motion='reduced'] .ink-world-mist {
   mix-blend-mode: multiply;
   pointer-events: none;
   --inked-mask:
-    radial-gradient(ellipse 24% 38% at 88% 68%, color-mix(in srgb, black 95%, transparent) 32%, transparent 100%),
-    radial-gradient(ellipse 18% 30% at 82% 92%, color-mix(in srgb, black 85%, transparent) 24%, transparent 100%),
+    radial-gradient(ellipse 17% 32% at 88% 74%, color-mix(in srgb, black 95%, transparent) 32%, transparent 100%),
+    radial-gradient(ellipse 10% 10% at 82% 54%, color-mix(in srgb, black 85%, transparent) 38%, transparent 100%),
+    radial-gradient(ellipse 12% 30% at 88% 92%, color-mix(in srgb, black 85%, transparent) 24%, transparent 100%),
     radial-gradient(ellipse 14% 12% at 61% 63%, color-mix(in srgb, black 85%, transparent) 38%, transparent 100%),
     radial-gradient(ellipse 8% 8% at 54% 66%, color-mix(in srgb, black 72%, transparent) 32%, transparent 100%),
     radial-gradient(ellipse 14% 28% at 48% 38%, color-mix(in srgb, black 64%, transparent) 30%, transparent 100%),
-    radial-gradient(ellipse 13% 26% at 84% 34%, color-mix(in srgb, black 66%, transparent) 30%, transparent 100%),
-    radial-gradient(ellipse 22% 14% at 56% 86%, color-mix(in srgb, black 48%, transparent) 25%, transparent 100%),
-    radial-gradient(ellipse 20% 22% at 16% 66%, color-mix(in srgb, black 30%, transparent) 20%, transparent 100%);
+    radial-gradient(ellipse 6% 22% at 79% 34%, color-mix(in srgb, black 66%, transparent) 30%, transparent 100%),
+    radial-gradient(ellipse 20% 14% at 16% 54%, color-mix(in srgb, black 30%, transparent) 20%, transparent 100%);
   -webkit-mask-image: var(--inked-mask);
   mask-image: var(--inked-mask);
 }
@@ -266,7 +293,7 @@ html[data-motion='reduced'] .ink-world-mist {
     object-position: var(--ink-focal-mobile, 50% 50%);
     /* Phones crop to the village: crisp the right houses and the karst peaks behind them. */
     --inked-mask:
-      radial-gradient(ellipse 46% 32% at 78% 70%, color-mix(in srgb, black 92%, transparent) 30%, transparent 100%),
+      radial-gradient(ellipse 46% 20% at 78% 60%, color-mix(in srgb, black 92%, transparent) 30%, transparent 100%),
       radial-gradient(ellipse 42% 26% at 62% 36%, color-mix(in srgb, black 46%, transparent) 24%, transparent 100%);
   }
 }

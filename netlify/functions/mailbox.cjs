@@ -6,9 +6,12 @@
 // so merging in any order gives the same inbox. Mail text is never stored.
 
 const {
-  GuardStoreError, getHeader, resolveAllowedOrigin, clientIpFromHeaders, checkRateLimit, updatePrivateRecord,
+  GuardStoreError, resolveAllowedOrigin, clientIpFromHeaders, checkRateLimit, updatePrivateRecord,
 } = require('./_shared/guardStore.cjs');
-const { createDeadline, HttpBodyError, readBoundedBody, requestHeaders, methodHeaders, retryAfter } = require('./_shared/http.cjs');
+const {
+  createDeadline, createV2Handler, corsHeaders, HttpBodyError, isTimeout, jsonResult, methodHeaders, noContent, rateLimitRefusal, readEventBody,
+} = require('./_shared/http.cjs');
+const { bearerToken, supabaseConfig, verifySupabaseToken } = require('./_shared/supabaseAuth.cjs');
 
 const MAIL_STORE = 'aiwerewolf-mail';
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -16,16 +19,9 @@ const MAX_BODY_BYTES = 16 * 1024;
 const MAX_NOTICES = 30;
 const RATE_LIMIT = 60;
 const RATE_WINDOW_MS = 60_000;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const FAMILY_KINDS = { backup: ['network_daily', 'site_daily'], 'built-in': ['site_daily_exhausted'], pace: ['rate_limited'] };
 const ID_PATTERN = /^(backup|built-in|pace):\d{4}-\d{2}-\d{2}$/;
 const WELCOME_ID = 'welcome';
-
-const result = (statusCode, body, headers = {}) => ({
-  statusCode,
-  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
-  body: JSON.stringify(body),
-});
 
 const isTime = value => typeof value === 'string' && value.length <= 30 && Number.isFinite(Date.parse(value));
 const isNotice = (notice) => {
@@ -59,45 +55,40 @@ const mergeMailboxes = (stored, sent) => {
   return { notices, readIds };
 };
 
-const accountService = () => {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const anonKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-  return url && anonKey ? { url: url.replace(/\/$/, ''), anonKey } : null;
-};
-
-/** The account service verifies the token; the user id never comes from the browser's own claim. */
-const verifiedUserId = async (token, service, signal) => {
-  const response = await fetch(`${service.url}/auth/v1/user`, {
-    headers: { apikey: service.anonKey, Authorization: `Bearer ${token}` }, signal,
-  });
-  if (response.status >= 500 || response.status === 429) throw new Error('account service unavailable');
-  const user = response.ok ? await response.json() : null;
-  return UUID_PATTERN.test(user?.id) ? user.id.toLowerCase() : null;
-};
-
 const handleEvent = async (event = {}) => {
-  if (String(event.httpMethod || 'GET').toUpperCase() !== 'POST') return result(405, { code: 'METHOD_NOT_ALLOWED' }, methodHeaders('POST'));
-  if (!resolveAllowedOrigin(event.headers, [], { targetOrigin: event.targetOrigin })) return result(403, { code: 'FORBIDDEN_ORIGIN' });
-  const service = accountService();
-  if (!service) return result(503, { code: 'MAILBOX_NOT_CONFIGURED' });
-  const token = /^Bearer ([^\s]{16,4096})$/.exec(getHeader(event.headers, 'authorization').trim())?.[1];
+  const method = String(event.httpMethod || 'GET').toUpperCase();
+  const origin = resolveAllowedOrigin(event.headers, [], { targetOrigin: event.targetOrigin });
+  const cors = corsHeaders(origin, { methods: 'POST, OPTIONS', headers: 'Authorization, Content-Type' });
+  const result = (statusCode, body, headers = {}) => jsonResult(statusCode, body, { ...cors, ...headers });
+
+  if (method !== 'POST' && method !== 'OPTIONS') return result(405, { code: 'METHOD_NOT_ALLOWED' }, methodHeaders('POST', 'OPTIONS'));
+  if (!origin) return result(403, { code: 'FORBIDDEN_ORIGIN' });
+  if (method === 'OPTIONS') return noContent(cors);
+  const config = supabaseConfig();
+  if (!config) return result(503, { code: 'MAILBOX_NOT_CONFIGURED' });
+  const token = bearerToken(event.headers);
   if (!token) return result(401, { code: 'UNAUTHORIZED' });
 
   const deadline = createDeadline(REQUEST_TIMEOUT_MS, event.signal);
   const access = { deadlineMs: deadline.deadlineMs, signal: deadline.signal };
+  const timedOut = () => result(504, { code: 'REQUEST_TIMEOUT' });
   try {
     const rate = await checkRateLimit({
       ...access, scope: 'mailbox', identifier: clientIpFromHeaders(event.headers, event.platformIp),
-      limit: RATE_LIMIT, windowMs: RATE_WINDOW_MS,
+      limit: RATE_LIMIT, windowMs: RATE_WINDOW_MS, onStoreError: 'fail-closed',
     });
-    if (!rate.allowed) return result(429, { code: 'RATE_LIMITED' }, retryAfter(rate.resetAt));
-    const sent = parseMailbox(event.request ? await readBoundedBody(event.request, MAX_BODY_BYTES, deadline.signal) : event.body);
+    if (deadline.signal.aborted) return timedOut();
+    const refusal = rateLimitRefusal(rate, cors);
+    if (refusal) return refusal;
+    const sent = parseMailbox(await readEventBody(event, MAX_BODY_BYTES, deadline.signal));
     if (!sent) return result(400, { code: 'INVALID_REQUEST' });
-    const userId = await verifiedUserId(token, service, deadline.signal);
-    if (!userId) return result(401, { code: 'UNAUTHORIZED' });
+    const { status, user } = await verifySupabaseToken({ config, token, signal: deadline.signal });
+    if (status === 401) return result(401, { code: 'UNAUTHORIZED' });
+    if (status === 504) return timedOut();
+    if (!user) return result(status, { code: 'MAILBOX_UNAVAILABLE' });
 
     const { next } = await updatePrivateRecord({
-      ...access, storeName: MAIL_STORE, key: `mailbox:${userId}`,
+      ...access, storeName: MAIL_STORE, key: `mailbox:${user.id}`,
       compute: (stored) => {
         const merged = mergeMailboxes(stored, sent);
         const before = stored && JSON.stringify({ notices: stored.notices, readIds: stored.readIds });
@@ -107,18 +98,13 @@ const handleEvent = async (event = {}) => {
     return result(200, next);
   } catch (error) {
     if (error instanceof HttpBodyError) return result(error.status, { code: error.code });
-    if (!(error instanceof GuardStoreError) && !deadline.signal.aborted) console.warn(JSON.stringify({ event: 'mailbox_error', name: error?.name }));
+    if (isTimeout(error, deadline.signal)) return timedOut();
+    if (!(error instanceof GuardStoreError)) console.warn(JSON.stringify({ event: 'mailbox_error', name: error?.name }));
     return result(503, { code: 'MAILBOX_UNAVAILABLE' });
   } finally {
     deadline.dispose();
   }
 };
 
-exports.default = async (req, context) => {
-  const response = await handleEvent({
-    httpMethod: req.method, headers: requestHeaders(req), request: req, signal: req.signal,
-    targetOrigin: new URL(req.url).origin, platformIp: context?.ip,
-  });
-  return new Response(response.body, { status: response.statusCode, headers: response.headers });
-};
+exports.default = createV2Handler(handleEvent);
 exports.handleEvent = handleEvent;
