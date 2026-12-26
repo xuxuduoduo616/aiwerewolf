@@ -50,7 +50,7 @@ const Bars: React.FC<{ items: CountBucket[]; tone?: 'amber' | 'green' | 'red' }>
           <div className="an-bar-bg">
             <div
               className={`an-bar-fg ${tone === 'amber' ? '' : tone}`}
-              style={{ width: `${Math.max(4, Math.round((item.count / max) * 100))}%` }}
+              style={{ '--bar-w': `${Math.max(4, Math.round((item.count / max) * 100))}%` } as React.CSSProperties}
             />
           </div>
           <span className="an-bar-num">{item.count}</span>
@@ -73,14 +73,14 @@ const DailyChart: React.FC<{ buckets: TrendBucket[] }> = ({ buckets }) => {
 
   return (
     <>
-      <div style={{ overflowX: 'auto' }}>
-        <svg viewBox={`0 0 ${w} ${h}`} width="100%" style={{ minWidth: 420 }} role="img" aria-label="Daily matches">
+      <div className="an-chart-scroll">
+        <svg viewBox={`0 0 ${w} ${h}`} width="100%" className="an-chart-svg" role="img" aria-label="Daily matches">
           {[0, 0.5, 1].map(f => {
             const y = p.t + ih * (1 - f);
             return (
               <g key={f}>
-                <line x1={p.l} y1={y} x2={w - p.r} y2={y} stroke="#1a1d24" />
-                <text x={p.l - 6} y={y + 3} textAnchor="end" fontSize="10" fill="#6b6f78">{Math.round(max * f)}</text>
+                <line x1={p.l} y1={y} x2={w - p.r} y2={y} stroke="var(--an-bar-bg)" />
+                <text x={p.l - 6} y={y + 3} textAnchor="end" fontSize="10" fill="var(--an-text-dim)">{Math.round(max * f)}</text>
               </g>
             );
           })}
@@ -92,11 +92,11 @@ const DailyChart: React.FC<{ buckets: TrendBucket[] }> = ({ buckets }) => {
             return (
               <g key={b.key}>
                 <title>{`${b.key} · ${b.started} started · ${b.finished} done · ${b.abandoned} quit`}</title>
-                <rect x={cx - bw - 1} y={p.t + ih - hs} width={bw} height={hs} rx="1.5" fill="#d8b56b" opacity="0.88" />
-                <rect x={cx} y={p.t + ih - hf} width={bw} height={hf} rx="1.5" fill="#54c499" />
-                <rect x={cx + bw + 1} y={p.t + ih - ha} width={bw * 0.7} height={ha} rx="1.5" fill="#e2786e" opacity="0.8" />
+                <rect x={cx - bw - 1} y={p.t + ih - hs} width={bw} height={hs} rx="1.5" fill="var(--an-amber)" opacity="0.88" />
+                <rect x={cx} y={p.t + ih - hf} width={bw} height={hf} rx="1.5" fill="var(--an-green)" />
+                <rect x={cx + bw + 1} y={p.t + ih - ha} width={bw * 0.7} height={ha} rx="1.5" fill="var(--an-red)" opacity="0.8" />
                 {(buckets.length <= 12 || i % Math.ceil(buckets.length / 10) === 0 || i === buckets.length - 1) && (
-                  <text x={cx} y={h - 6} textAnchor="middle" fontSize="9.5" fill="#6b6f78">{b.key.slice(5)}</text>
+                  <text x={cx} y={h - 6} textAnchor="middle" fontSize="9.5" fill="var(--an-text-dim)">{b.key.slice(5)}</text>
                 )}
               </g>
             );
@@ -104,9 +104,9 @@ const DailyChart: React.FC<{ buckets: TrendBucket[] }> = ({ buckets }) => {
         </svg>
       </div>
       <div className="an-legend">
-        <span><i style={{ background: '#d8b56b' }} />Started</span>
-        <span><i style={{ background: '#54c499' }} />Finished</span>
-        <span><i style={{ background: '#e2786e' }} />Quit</span>
+        <span><i className="amber" />Started</span>
+        <span><i className="green" />Finished</span>
+        <span><i className="red" />Quit</span>
       </div>
     </>
   );
@@ -200,10 +200,10 @@ const AnalyticsDashboard: React.FC = () => {
       <main className="an-root">
         <form className="an-login" onSubmit={e => { void handleSignIn(e); }}>
           <h1>Analytics</h1>
-          {error && <div className="an-notice err" style={{ marginTop: 0, marginBottom: 14 }} role="alert">{error}</div>}
+          {error && <div className="an-notice err login-err" role="alert">{error}</div>}
           <label htmlFor="an-secret">Admin secret</label>
           <input id="an-secret" name="secret" type="password" autoComplete="current-password" required />
-          <div style={{ marginTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="an-login-foot">
             <a className="an-btn" href="#/tickets">Tickets</a>
             <button type="submit" className="an-btn solid" disabled={busy}>Sign in</button>
           </div>
@@ -320,7 +320,7 @@ const AnalyticsDashboard: React.FC = () => {
               </div>
               <div className="an-stat">
                 <div className="an-stat-label">Started / Quit</div>
-                <div className="an-stat-val">{s.matchesStarted} <span style={{ fontSize: 15, color: '#e2786e' }}>/ {s.matchesAbandoned}</span></div>
+                <div className="an-stat-val">{s.matchesStarted} <span className="an-stat-inline-quit">/ {s.matchesAbandoned}</span></div>
                 <div className="an-stat-sub">{s.matchesOpen} open · {s.neverPlayedPlayers} never played</div>
               </div>
               <div className="an-stat">
@@ -337,7 +337,7 @@ const AnalyticsDashboard: React.FC = () => {
                 <div className="an-stat-label">Pass (G1 → G3+)</div>
                 <div className="an-stat-val">
                   {g1?.matches ? `${g1.matchPassRate}%` : '—'}
-                  <span style={{ fontSize: 13, color: '#6b6f78', marginLeft: 5 }}>
+                  <span className="an-stat-inline-arrow">
                     → {g3?.matches ? `${g3.matchPassRate}%` : '—'}
                   </span>
                 </div>
@@ -368,8 +368,8 @@ const AnalyticsDashboard: React.FC = () => {
                           <td>{w.key}</td>
                           <td>{w.uniquePlayers}</td>
                           <td>{w.started}</td>
-                          <td style={{ color: '#54c499' }}>{w.finished}</td>
-                          <td style={{ color: '#e2786e' }}>{w.abandoned}</td>
+                          <td className="an-cell-green">{w.finished}</td>
+                          <td className="an-cell-red">{w.abandoned}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -431,7 +431,7 @@ const AnalyticsDashboard: React.FC = () => {
                       <thead><tr><th>Role</th><th>Games</th><th>Win %</th></tr></thead>
                       <tbody>
                         {s.roleWinRates.map(r => (
-                          <tr key={r.role}><td>{r.role}</td><td>{r.games}</td><td style={{ color: '#54c499' }}>{r.winRate}%</td></tr>
+                          <tr key={r.role}><td>{r.role}</td><td>{r.games}</td><td className="an-cell-green">{r.winRate}%</td></tr>
                         ))}
                       </tbody>
                     </table>
@@ -443,7 +443,7 @@ const AnalyticsDashboard: React.FC = () => {
         )}
 
         {data && tab === 'players' && (
-          <section className="an-panel" style={{ marginTop: 18 }}>
+          <section className="an-panel an-mt">
             <div className="an-panel-head">
               <h2>Players</h2>
               <div className="an-filter-row">
@@ -476,7 +476,7 @@ const AnalyticsDashboard: React.FC = () => {
                       <td>{p.last_device_type || '—'} · {p.last_os_family || '—'}</td>
                       <td>{p.last_country || '—'}</td>
                       <td>{p.visit_count}</td>
-                      <td>{p.matches_started} / <span style={{ color: '#54c499' }}>{p.matches_finished}</span> / <span style={{ color: '#e2786e' }}>{p.matches_abandoned}</span></td>
+                      <td>{p.matches_started} / <span className="an-cell-green">{p.matches_finished}</span> / <span className="an-cell-red">{p.matches_abandoned}</span></td>
                       <td>{fmtTime(p.last_seen_at)}</td>
                       <td>
                         <input
@@ -486,7 +486,7 @@ const AnalyticsDashboard: React.FC = () => {
                           onChange={e => setNoteDrafts(prev => ({ ...prev, [p.player_key]: e.target.value }))}
                         />
                       </td>
-                      <td style={{ display: 'flex', gap: 4 }}>
+                      <td className="an-cell-actions">
                         {p.is_excluded ? (
                           <button type="button" className="an-btn" disabled={busy} onClick={() => { void savePlayer(p, false, null); }}>
                             Restore
@@ -507,7 +507,7 @@ const AnalyticsDashboard: React.FC = () => {
         )}
 
         {data && tab === 'matches' && (
-          <section className="an-panel" style={{ marginTop: 18 }}>
+          <section className="an-panel an-mt">
             <div className="an-panel-head">
               <h2>Matches</h2>
               <div className="an-filter-row">
@@ -540,7 +540,7 @@ const AnalyticsDashboard: React.FC = () => {
                         <span className={`an-tag ${m.status === 'finished' ? 'green' : m.status === 'abandoned' ? 'red' : 'amber'}`}>
                           {m.status === 'abandoned' ? 'quit' : m.status}
                         </span>
-                        {m.was_hidden_before_finish && <span className="an-tag" style={{ marginLeft: 4 }}>recovered</span>}
+                        {m.was_hidden_before_finish && <span className="an-tag ml">recovered</span>}
                       </td>
                       <td>{m.board_id === '12-standard' ? '12p' : '9p'} · {m.difficulty}</td>
                       <td>{m.human_role || '—'}{m.human_result ? ` (${m.human_result === 'WIN' ? 'W' : 'L'})` : ''}</td>
@@ -557,7 +557,7 @@ const AnalyticsDashboard: React.FC = () => {
         )}
 
         {data && tab === 'history' && (
-          <div className="an-grid-2" style={{ marginTop: 18 }}>
+          <div className="an-grid-2 an-mt">
             <section className="an-panel">
               <div className="an-panel-head">
                 <h2>Saved game_records</h2>
@@ -573,7 +573,7 @@ const AnalyticsDashboard: React.FC = () => {
                         <td title={r.username}>{r.email}</td>
                         <td>{r.boardId === '12-standard' ? '12p' : '9p'}</td>
                         <td>{r.role}</td>
-                        <td style={{ color: r.result === 'WIN' ? '#54c499' : '#e2786e' }}>{r.result}</td>
+                        <td className={r.result === 'WIN' ? 'an-cell-green' : 'an-cell-red'}>{r.result}</td>
                         <td>{r.rounds}</td>
                       </tr>
                     ))}
@@ -594,8 +594,8 @@ const AnalyticsDashboard: React.FC = () => {
                       <tr key={d.day}>
                         <td>{d.day}</td>
                         <td>{d.counters.match_started || 0}</td>
-                        <td style={{ color: '#54c499' }}>{d.counters.match_finished || 0}</td>
-                        <td style={{ color: '#e2786e' }}>{d.counters.match_abandoned || 0}</td>
+                        <td className="an-cell-green">{d.counters.match_finished || 0}</td>
+                        <td className="an-cell-red">{d.counters.match_abandoned || 0}</td>
                         <td>{d.counters.llm_calls || 0}</td>
                         <td>{d.counters.replay_opened || 0}</td>
                       </tr>

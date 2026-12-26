@@ -16,7 +16,7 @@ const files = readdirSync(FUNCTIONS).filter(name => name.endsWith('.cjs'));
  */
 describe('function entry points', () => {
   it('covers every function', () => {
-    expect(files).toHaveLength(14);
+    expect(files).toHaveLength(15);
     expect(files).toEqual(expect.arrayContaining(LAMBDA_V1));
   });
 
