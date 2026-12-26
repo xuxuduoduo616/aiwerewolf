@@ -2,6 +2,7 @@ import React from 'react';
 import { selectAction, type ActionDecision } from '../../ai/actionSelector';
 import { generateAIAction, generateAIDialogue } from '../../ai/aiOrchestrator';
 import { globalBeliefTracker } from '../../ai/beliefTracker';
+import { recordHumanSpeech } from '../../services/matchTelemetry';
 import {
   isVerifiedRemoteSource,
   LOCAL_DIALOGUE_SOURCE,
@@ -520,6 +521,7 @@ export const runHumanSpeechSubmit = (ctx: DayResolutionContext): void => {
   if (!canProgress() || currentSpeaker?.id !== MY_PLAYER_ID || !playerClockRef.current) return;
   const nextSpeech = normalizeHumanSpeech(userInput);
   if (!nextSpeech) return;
+  recordHumanSpeech(/^(pass|skip|过|过了)[.。!！]*$/i.test(nextSpeech.trim()));
   stopPlayerClock();
   const speechRound = Math.max(1, roundCount);
   const logId = addLog(nextSpeech, false, MY_PLAYER_ID, nextSpeech, 'speech');

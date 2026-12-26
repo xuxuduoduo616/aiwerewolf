@@ -43,6 +43,7 @@ import { useGuidedNightEnd } from './hooks/useGuidedNightEnd';
 import { SKIN_CATALOG_BY_ID } from './economy/catalog';
 import { useEquippedAvatarFrame, useEquippedSkinProduct } from './economy/equippedSkin';
 import { navigateEconomyRoute, readEconomyRoute, type EconomyRoute } from './economy/routes';
+import { setAnalyticsAuthToken, trackGuestEntered, trackLobbyEntered, trackSiteVisit } from './services/playerAnalytics';
 import { getTerminalRewardRequest } from './economy/gameRewards';
 import type { SkinStoreFilter } from './components/SkinStore';
 import { setAIExpressionModel } from './ai/aiOrchestrator';
@@ -191,6 +192,12 @@ const App: React.FC = () => {
     setIsIntroOpen(false);
   }, []);
   // A restored session skips the intro; signing out later goes to the login page.
+  React.useEffect(() => {
+    setAnalyticsAuthToken(auth.isGuest ? null : (auth.session?.accessToken ?? null));
+  }, [auth.isGuest, auth.session?.accessToken]);
+  React.useEffect(() => {
+    trackSiteVisit(displayLanguage, auth.isGuest);
+  }, []);
   React.useEffect(() => {
     if (auth.isAuthenticated && isIntroOpen) closeIntro();
   }, [auth.isAuthenticated, isIntroOpen, closeIntro]);
@@ -362,8 +369,9 @@ const App: React.FC = () => {
         language={displayLanguage}
         auth={auth}
         onArrive={closeIntro}
-        onReady={records => { rec.setRecords(records); rec.setShowRecords(true); game.setPhase(GamePhase.LOBBY); }}
+        onReady={records => { trackLobbyEntered(false, displayLanguage); rec.setRecords(records); rec.setShowRecords(true); game.setPhase(GamePhase.LOBBY); }}
         onGuest={() => auth.handleGuest(identity => {
+          trackGuestEntered(displayLanguage);
           if (guestHoldMs(readMotionAllowed()) > 0) setGuestHold(true);
           rec.loadLocalRecords(identity.id);
           rec.setShowRecords(true);

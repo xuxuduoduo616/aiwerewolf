@@ -11,16 +11,25 @@ import '../index.css';
 startWebFonts();
 startDisplaySettings();
 
-/** The owner's ticket inbox. It stands apart from the game, so the game is not started behind it. */
+/** Owner-only views stand apart from the game so no match logic runs behind them. */
 const TicketInbox = lazy(() => import('./owner/TicketInbox'));
-const isTicketRoute = () => /^#\/tickets(\/|$)/.test(window.location.hash);
-const showsTickets = isTicketRoute();
-window.addEventListener('hashchange', () => { if (isTicketRoute() !== showsTickets) window.location.reload(); });
+const AnalyticsDashboard = lazy(() => import('./owner/AnalyticsDashboard'));
+const ownerRoute = (): 'tickets' | 'analytics' | null => {
+  if (/^#\/tickets(\/|$)/.test(window.location.hash)) return 'tickets';
+  if (/^#\/analytics(\/|$)/.test(window.location.hash)) return 'analytics';
+  return null;
+};
+const activeOwnerRoute = ownerRoute();
+window.addEventListener('hashchange', () => { if (ownerRoute() !== activeOwnerRoute) window.location.reload(); });
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <div className="app-layer">
-      {showsTickets ? <Suspense fallback={null}><TicketInbox /></Suspense> : <App />}
+      {activeOwnerRoute === 'tickets'
+        ? <Suspense fallback={null}><TicketInbox /></Suspense>
+        : activeOwnerRoute === 'analytics'
+          ? <Suspense fallback={null}><AnalyticsDashboard /></Suspense>
+          : <App />}
     </div>
     <DisplayBrightness />
   </React.StrictMode>,

@@ -166,6 +166,7 @@ const createV2Handler = handleEvent => async (req, context) => {
     rawUrl: req.url,
     targetOrigin: url.origin,
     platformIp: context?.ip,
+    ...(context?.geo ? { geo: context.geo } : {}),
     queryStringParameters: Object.fromEntries(url.searchParams.entries()),
     ...(typeof context?.waitUntil === 'function' ? { waitUntil: promise => context.waitUntil(promise) } : {}),
   });

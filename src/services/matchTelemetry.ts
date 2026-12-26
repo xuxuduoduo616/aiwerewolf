@@ -34,6 +34,8 @@
  * on unmount; this module still never sends data anywhere.
  */
 
+import { emitPlayerAnalytics } from './playerAnalytics';
+
 export const MATCH_TELEMETRY_STORAGE_KEY = 'werewolf.matchTelemetry.v1';
 export const MATCH_TELEMETRY_VERSION = 1;
 /** Keep the current match plus this many finished matches at most. */
@@ -177,6 +179,9 @@ export interface MatchEndOutcome {
   rounds?: number;
   /** Why an abandoned match ended (OBS-DENOM). Ignored for completed matches. */
   reason?: MatchAbandonReason | null;
+  /** Optional enum-only role/result metadata forwarded to server analytics. */
+  humanRole?: string | null;
+  humanResult?: string | null;
 }
 
 export interface MatchTelemetryRecord {
@@ -227,6 +232,27 @@ export interface ProviderOutcomeDetails {
 }
 
 let currentMatch: MatchTelemetryRecord | null = null;
+/**
+ * Separate remote analytics handle so a transient `page-hidden` > 20s
+ * abandonment does NOT prevent `match_finished` from being reported when the
+ * player returns and finishes the match.
+ */
+interface ActiveRemoteMatch {
+  id: string;
+  startedAtMs: number;
+  boardId: string;
+  difficulty: string;
+  language: string;
+  isGuest: boolean;
+  speechSendCount: number;
+  speechPassCount: number;
+  witchPassCount: number;
+  voiceInputCount: number;
+  hiddenBeforeFinish: boolean;
+  finishedSent: boolean;
+}
+let activeRemoteMatch: ActiveRemoteMatch | null = null;
+let lastRemoteMatchId: string | null = null;
 /** Lifecycle events of the active match; flushed together with the record. */
 let currentEvents: MatchLifecycleEvent[] = [];
 let memoryMatches: MatchTelemetryRecord[] = [];
@@ -442,14 +468,52 @@ const emitAnonymousEvent = (payload: Record<string, string | boolean>): void => 
   }
 };
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const remoteMatchIdFor = (value: string | null): string | undefined =>
+  value && UUID_PATTERN.test(value) ? value : undefined;
+
+/** Record a human daytime speech submission (enum/counter only, never text). */
+export const recordHumanSpeech = (isPass: boolean): void => {
+  if (!activeRemoteMatch) return;
+  if (isPass) activeRemoteMatch.speechPassCount += 1;
+  else activeRemoteMatch.speechSendCount += 1;
+};
+
+/** Record a human Witch passing both potions (counter only). */
+export const recordWitchPass = (): void => {
+  if (!activeRemoteMatch) return;
+  activeRemoteMatch.witchPassCount += 1;
+};
+
+/** Record one voice-input transcription attempt during a match. */
+export const recordVoiceInputUsed = (): void => {
+  if (activeRemoteMatch) activeRemoteMatch.voiceInputCount += 1;
+  emitAnonymousEvent({ event: 'voice_input_used' });
+  emitPlayerAnalytics({
+    event: 'voice_input_used',
+    matchId: remoteMatchIdFor(activeRemoteMatch?.id ?? lastRemoteMatchId),
+    isGuest: activeRemoteMatch?.isGuest ?? true,
+  });
+};
+
 /** Record an anonymous replay-review open event (enum-only, no PII). */
 export const recordReplayOpened = (): void => {
   emitAnonymousEvent({ event: 'replay_opened' });
+  emitPlayerAnalytics({
+    event: 'replay_opened',
+    matchId: remoteMatchIdFor(lastRemoteMatchId ?? activeRemoteMatch?.id ?? null),
+    isGuest: activeRemoteMatch?.isGuest ?? true,
+  });
 };
 
 /** Record an anonymous share-card export event (enum-only, no PII). */
 export const recordShareCardExported = (): void => {
   emitAnonymousEvent({ event: 'share_card_exported' });
+  emitPlayerAnalytics({
+    event: 'share_card_exported',
+    matchId: remoteMatchIdFor(lastRemoteMatchId ?? activeRemoteMatch?.id ?? null),
+    isGuest: activeRemoteMatch?.isGuest ?? true,
+  });
 };
 
 /** Start a new per-match aggregate. An unfinished previous match is recorded. */
@@ -458,6 +522,21 @@ export const startMatch = (input: StartMatchInput): void => {
     if (currentMatch) endMatch({ completed: false, phase: 'SUPERSEDED', reason: 'superseded' });
     const record = createRecord(input);
     currentMatch = record;
+    activeRemoteMatch = {
+      id: record.id,
+      startedAtMs: Date.now(),
+      boardId: record.boardId,
+      difficulty: record.difficulty,
+      language: record.language,
+      isGuest: record.isGuest,
+      speechSendCount: 0,
+      speechPassCount: 0,
+      witchPassCount: 0,
+      voiceInputCount: 0,
+      hiddenBeforeFinish: false,
+      finishedSent: false,
+    };
+    lastRemoteMatchId = record.id;
     // Buffered with the active match; written together with the final record so
     // a start event is never persisted without its matching end event.
     currentEvents = [startEventFor(record)];
@@ -468,17 +547,70 @@ export const startMatch = (input: StartMatchInput): void => {
       language: record.language,
       isGuest: record.isGuest,
     });
+    emitPlayerAnalytics({
+      event: 'match_started',
+      matchId: remoteMatchIdFor(record.id),
+      boardId: record.boardId,
+      difficulty: record.difficulty,
+      language: record.language,
+      isGuest: record.isGuest,
+      phase: 'NIGHT_START',
+    });
   } catch {
     currentMatch = null;
+    activeRemoteMatch = null;
     currentEvents = [];
   }
 };
 
 /** Finalize the active match. Repeated calls after finalization are no-ops. */
 export const endMatch = (outcome: MatchEndOutcome): void => {
-  if (!currentMatch) return;
+  // Fix for the page-hidden > 20s undercounting bug: if the local match was
+  // already closed by `page-hidden` and the player returns to reach GAME_OVER,
+  // still report `match_finished` once to remote analytics + Blobs.
+  if (!currentMatch) {
+    if (outcome.completed && activeRemoteMatch && !activeRemoteMatch.finishedSent) {
+      const remote = activeRemoteMatch;
+      remote.finishedSent = true;
+      const durationMs = Math.max(0, Date.now() - remote.startedAtMs);
+      const rounds = normalizeRounds(outcome.rounds);
+      const winner = typeof outcome.winner === 'string' ? outcome.winner : undefined;
+      emitAnonymousEvent({
+        event: 'match_finished',
+        boardId: remote.boardId,
+        difficulty: remote.difficulty,
+        language: remote.language,
+        isGuest: remote.isGuest,
+        ...(winner ? { winner } : {}),
+      });
+      emitPlayerAnalytics({
+        event: 'match_finished',
+        matchId: remoteMatchIdFor(remote.id),
+        boardId: remote.boardId,
+        difficulty: remote.difficulty,
+        language: remote.language,
+        isGuest: remote.isGuest,
+        ...(winner ? { winner } : {}),
+        ...(outcome.humanRole ? { humanRole: outcome.humanRole } : {}),
+        ...(outcome.humanResult ? { humanResult: outcome.humanResult } : {}),
+        rounds,
+        durationMs,
+        speechSendCount: remote.speechSendCount,
+        speechPassCount: remote.speechPassCount,
+        witchPassCount: remote.witchPassCount,
+        voiceInputCount: remote.voiceInputCount,
+        wasHiddenBeforeFinish: true,
+      });
+      lastRemoteMatchId = remote.id;
+      activeRemoteMatch = null;
+    } else if (!outcome.completed && outcome.reason === 'leave-game' && activeRemoteMatch) {
+      activeRemoteMatch = null;
+    }
+    return;
+  }
   try {
     const record = currentMatch;
+    const remote = activeRemoteMatch;
     record.endedAt = new Date().toISOString();
     record.completed = Boolean(outcome.completed);
     record.winner = outcome.completed && typeof outcome.winner === 'string' ? outcome.winner : null;
@@ -497,6 +629,16 @@ export const endMatch = (outcome: MatchEndOutcome): void => {
     // match "active" for a later pagehide/leaveGame to finalize a second time.
     currentMatch = null;
     currentEvents = [];
+    if (record.completed) {
+      if (remote) remote.finishedSent = true;
+      lastRemoteMatchId = record.id;
+      activeRemoteMatch = null;
+    } else if (reason === 'page-hidden' && remote) {
+      // Keep remote handle alive in case the user returns and finishes the match.
+      remote.hiddenBeforeFinish = true;
+    } else {
+      activeRemoteMatch = null;
+    }
     writeLedger([record, ...ledger.matches], events);
     emitAnonymousEvent(
       record.completed
@@ -516,6 +658,43 @@ export const endMatch = (outcome: MatchEndOutcome): void => {
             isGuest: record.isGuest,
             ...(record.phaseAtEnd ? { phase: record.phaseAtEnd } : {}),
             ...(reason ? { reason } : {}),
+          },
+    );
+    emitPlayerAnalytics(
+      record.completed
+        ? {
+            event: 'match_finished',
+            matchId: remoteMatchIdFor(record.id),
+            boardId: record.boardId,
+            difficulty: record.difficulty,
+            language: record.language,
+            isGuest: record.isGuest,
+            ...(record.winner ? { winner: record.winner } : {}),
+            ...(outcome.humanRole ? { humanRole: outcome.humanRole } : {}),
+            ...(outcome.humanResult ? { humanResult: outcome.humanResult } : {}),
+            rounds: record.rounds,
+            durationMs: record.durationMs,
+            speechSendCount: remote?.speechSendCount ?? 0,
+            speechPassCount: remote?.speechPassCount ?? 0,
+            witchPassCount: remote?.witchPassCount ?? 0,
+            voiceInputCount: remote?.voiceInputCount ?? 0,
+            wasHiddenBeforeFinish: Boolean(remote?.hiddenBeforeFinish),
+          }
+        : {
+            event: 'match_abandoned',
+            matchId: remoteMatchIdFor(record.id),
+            boardId: record.boardId,
+            difficulty: record.difficulty,
+            language: record.language,
+            isGuest: record.isGuest,
+            ...(record.phaseAtEnd ? { phase: record.phaseAtEnd } : {}),
+            ...(reason ? { reason } : {}),
+            rounds: record.rounds,
+            durationMs: record.durationMs,
+            speechSendCount: remote?.speechSendCount ?? 0,
+            speechPassCount: remote?.speechPassCount ?? 0,
+            witchPassCount: remote?.witchPassCount ?? 0,
+            voiceInputCount: remote?.voiceInputCount ?? 0,
           },
     );
   } catch {
@@ -725,6 +904,8 @@ export const snapshot = (): MatchTelemetrySnapshot => {
 /** Clear the active aggregate, every retained match and every lifecycle event. */
 export const reset = (): void => {
   currentMatch = null;
+  activeRemoteMatch = null;
+  lastRemoteMatchId = null;
   currentEvents = [];
   memoryMatches = [];
   memoryEvents = [];

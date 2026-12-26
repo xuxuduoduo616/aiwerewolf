@@ -290,8 +290,16 @@ export function useMatchPersistence({
   // ends. `endMatch` is idempotent, so repeated renders or a following
   // leaveGame() cannot double-record.
   useEffect(() => {
-    if (winner && phase === GamePhase.GAME_OVER) endMatch({ completed: true, winner, rounds: roundCount });
-  }, [winner, phase, roundCount]);
+    if (winner && phase === GamePhase.GAME_OVER) {
+      const humanRole = me?.role ?? undefined;
+      const humanResult = me
+        ? ((winner === 'WEREWOLVES' && me.role === Role.WEREWOLF) || (winner === 'VILLAGERS' && me.role !== Role.WEREWOLF)
+          ? 'WIN'
+          : 'LOSE')
+        : undefined;
+      endMatch({ completed: true, winner, rounds: roundCount, humanRole, humanResult });
+    }
+  }, [winner, phase, roundCount, me]);
 
   return {
     savedRecordId,

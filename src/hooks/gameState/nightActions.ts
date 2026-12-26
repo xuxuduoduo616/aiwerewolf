@@ -2,6 +2,7 @@ import React from 'react';
 import { selectAction, type ActionDecision } from '../../ai/actionSelector';
 import { generateAIAction } from '../../ai/aiOrchestrator';
 import { globalBeliefTracker } from '../../ai/beliefTracker';
+import { recordWitchPass } from '../../services/matchTelemetry';
 import { canWitchSelfSave, isTargetableAliveOther } from '../../gameEngine';
 import type { ReplayRecorder } from '../../replay';
 import type { HumanSkillCueKind } from '../../services/roleShowcaseConfig';
@@ -313,6 +314,7 @@ export const executeHumanWitchSkip = (ctx: NightActionContext): void => {
     outcome: 'HOLD',
   });
   addLog('Witch passed.', true, undefined, 'The Witch chose not to use a potion.', 'action', undefined, 'human-private');
+  recordWitchPass();
   emitHumanSkillCue('WITCH_HOLD', null, currentRound);
   setPhase(GamePhase.DAY_ANNOUNCE);
 };
