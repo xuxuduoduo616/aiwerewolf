@@ -970,7 +970,26 @@ describe('Multi-AI wait budget with a large pool', () => {
       { mixedModels: MIXED_POOL_MODEL_IDS, runWhenActive: async work => work(), deferCommit: commit => commit() },
     );
     expect(mockLLM.mock.calls.map(call => call[2])).toEqual([...MIXED_POOL_MODEL_IDS]);
-    expect(mockLLM.mock.calls[0][6]).toBe(24_000);
+    expect(mockLLM.mock.calls[0][6]).toBe(6_000);
     expect(mockLLM.mock.calls[8][6]).toBeGreaterThan(40_000);
+  });
+
+  it('still gives later models a usable window after slow failures', async () => {
+    const players = makeBoard();
+    const speaker = { ...players[7], aiAssignedModel: 'claude-haiku-5-5' as const };
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    mockLLM.mockImplementation(async (...call) => { now += call[6] ?? 0; return null; });
+    try {
+      await generateAIDialogue(
+        speaker, players, [], GamePhase.DAY_DISCUSSION, [], 1, null, [], emptyNight, 'en',
+        { mixedModels: MIXED_POOL_MODEL_IDS, runWhenActive: async work => work(), deferCommit: commit => commit() },
+      );
+    } finally {
+      clock.mockRestore();
+    }
+    const windows = mockLLM.mock.calls.map(call => call[6]);
+    expect(windows).toEqual(Array(8).fill(6_000));
+    expect(windows.every(window => (window ?? 0) >= 6_000)).toBe(true);
   });
 });

@@ -51,10 +51,11 @@ const commitExpression = (lifecycle: ExpressionLifecycle | undefined, commit: ()
 };
 
 // Stay within the existing longest client wait, reserving time for the next
-// alternatives. The reserve is capped so a large pool cannot starve the first
-// attempt. Fast failures leave the remaining time to the next candidate.
+// alternatives. Every attempt keeps a usable minimum, so a large pool cannot
+// starve the first attempt and slow failures cannot starve later ones. Fast
+// failures leave the remaining time to the next candidate.
 const MIXED_RESERVE_PER_ALTERNATIVE_MS = 6_000;
-const MIXED_MAX_RESERVE_MS = 24_000;
+const MIXED_MIN_ATTEMPT_MS = 6_000;
 const runMixedAttempts = async (
   candidates: readonly RoutedModelId[],
   lifecycle: ExpressionLifecycle | undefined,
@@ -68,7 +69,10 @@ const runMixedAttempts = async (
       if (lifecycle?.signal?.aborted || remainingMs < 1) return true;
       attempted.add(route);
       const alternatives = candidates.slice(index + 1).filter(model => !attempted.has(model)).length;
-      const reserveMs = Math.min(MIXED_MAX_RESERVE_MS, MIXED_RESERVE_PER_ALTERNATIVE_MS * alternatives);
+      const reserveMs = Math.min(
+        MIXED_RESERVE_PER_ALTERNATIVE_MS * alternatives,
+        Math.max(0, remainingMs - MIXED_MIN_ATTEMPT_MS),
+      );
       const started = performance.now();
       const accepted = await attempt(route, Math.max(1, Math.floor(remainingMs - reserveMs)), attempted);
       remainingMs -= performance.now() - started;
