@@ -97,7 +97,7 @@ PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium
 ```
 
 `.github/workflows/e2e.yml` runs the suite on pushes and pull requests
-targeting `main` in two independent jobs, `Playwright smoke` (10 minute limit)
+targeting `main` in two independent jobs, `Playwright smoke` (20 minute limit)
 and `Playwright deep` (35 minute limit); it is independent from the guarded
 deploy workflow.
 
