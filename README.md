@@ -12,10 +12,11 @@ The project separates game rules from generated expression. A deterministic rule
 
 ## Current interface
 
-- The six-step new-player guide connects the lobby, Shop, Start Game, Single-Player, and match setup in one sequence, including when replayed. Prompts share a consistent bottom position; Next advances and Skip dismisses the current guide.
-- Profile shows the skin inventory, including the permanent Default Outfit. Daily Check-In Coins can unlock Basic skins. Equip an owned skin from Shop or Profile to use its portrait in the lobby and its avatar in matches, or choose **Equip Default** in Profile to restore the original look.
-- Layered ink-wash scenes connect the sign-in screen, village and match. The village has a movable music control, and the match score follows the current phase.
-- Four floating role badges in the lobby reveal ink-wash character portraits on click or after a one-second hover. Click the same badge again to fade out its portrait.
+- A first visit opens on the ink-wash arrival scene. **Enter the Village** leads to **Play as Guest**, **Sign in**, or **Sign up**.
+- After entry, the village painting is home. **Star Terrace** starts a match, **Village Folk** shows role portraits and the How to play scroll, and **Your Lodging** holds records, wardrobe, the daily seal, and letters.
+- Your Lodging wardrobe keeps the permanent Default Outfit. Daily Check-In Coins can unlock Basic skins. Equip an owned skin to use its portrait in the village and its avatar in matches.
+- The village can follow the clock or switch between day and night from the HUD. Menu holds Settings, notices, help, and account. The village music control stays on the painting, and the match score follows the current phase.
+- Star Terrace is the single match-setup step: 9-player or 12-player table, difficulty, optional **Guided first night** hints, and dialogue models under **More options**.
 - At the start of a match, the assigned role is introduced with its own portrait, badge and recorded English or Chinese voice line. Night actions use role-specific visual cues.
 - The human Seer retains their check results across nights in the same match. Role knowledge badges show information available to the player's own role.
 - Voice input requires the server-side `QWEN_API_KEY`. iOS Safari real devices, noise conditions, and full 60-second human recordings remain unverified.
@@ -29,7 +30,7 @@ The project separates game rules from generated expression. A deterministic rule
 - Post-game replay review with suspicion curves, vote reasons, and werewolf night chat
 - Client-side share card export for a finished match
 - Click-to-record voice input with editable transcription
-- Multi-AI Models matches with stable seat assignments across the fast verified pool (Gemini 3.6 Flash, Gemini 3.8 Flash, DeepSeek V4.1 Flash, and Doubao Seed routes), soft-tiered graceful cost degradation, a side-by-side Single-Model Options entry housing Gemini 2.5 Flash and DeepSeek V4 Pro, and truthful fallback badges
+- Multi-AI Models matches with stable seat assignments across the fast verified pool (Gemini 3.6 Flash, Gemini 3.8 Flash, DeepSeek V4.1 Flash, and Doubao Seed routes), soft-tiered graceful cost degradation, Single-Model Options under More options for Gemini 2.5 Flash and DeepSeek V4 Pro, and truthful fallback badges
 - Six role-agnostic Jianghu folk speech archetypes (Village Elder, Cold Swordsman, Wandering Scholar, Tavern Regular, Misty Hermit, Sharp-Eyed Ranger) unified across live LLM prompts and a 100% original bilingual (EN + ZH) fallback corpus
 - Email OTP authentication, guest trial, local guest records, and player statistics
 - Responsive desktop, tablet, and mobile layouts with keyboard and safe-area support
@@ -40,17 +41,23 @@ Multiplayer rooms, premium purchases, real rewards, and live payment processing 
 
 ## Screenshots
 
-### Lobby
+These captures are from the live site at [ai-werewolf.net](https://ai-werewolf.net).
 
-![AI Werewolf desktop lobby](docs/images/lobby-desktop.jpg)
+### Arrival
+
+![AI Werewolf desktop arrival](docs/images/intro-desktop.jpg)
+
+### Village
+
+![AI Werewolf desktop village](docs/images/lobby-desktop.jpg)
 
 ### Gameplay
 
 ![AI Werewolf desktop gameplay](docs/images/gameplay-desktop.jpg)
 
-| Mobile lobby | Mobile gameplay |
-| --- | --- |
-| ![AI Werewolf mobile lobby](docs/images/lobby-mobile.jpg) | ![AI Werewolf mobile gameplay](docs/images/gameplay-mobile.jpg) |
+| Mobile arrival | Mobile village | Mobile gameplay |
+| --- | --- | --- |
+| ![AI Werewolf mobile arrival](docs/images/intro-mobile.jpg) | ![AI Werewolf mobile village](docs/images/lobby-mobile.jpg) | ![AI Werewolf mobile gameplay](docs/images/gameplay-mobile.jpg) |
 
 ### AI Conversation
 
@@ -78,7 +85,7 @@ Multiplayer rooms, premium purchases, real rewards, and live payment processing 
 | English application interface | Complete |
 | Guest trial, password, and email OTP authentication | Complete |
 | Player profile and game-record integration | Complete; production data policy verification remains owner-operated |
-| Social lobby surfaces | Preview only |
+| Village social surfaces | Preview only |
 | Real-player multiplayer | Planned |
 | Payment processing | Disabled; provider integration not configured |
 | Cloud text-to-speech | Complete; public access with session-token/rate-limit/budget guards and browser fallback |
@@ -101,7 +108,7 @@ Browser --> Netlify CDN / Functions --> Gemini / DeepSeek / Doubao
    +--> Supabase Auth / Postgres
 ```
 
-The browser can run a full match without an AI API key. In match setup, **Dialogue Model** presents **Multi-AI Models** on the left as the only top-level directly selectable mode and **Single-Model Options** on the right as an expandable single-model disclosure entry. **Multi-AI Models** uses the discovered subset of Gemini 3.6 Flash, Gemini 3.8 Flash, DeepSeek V4.1 Flash, Doubao Seed 1.6 Flash, Doubao Seed Character, and Doubao Seed 2.1 Lite. Expanding **Single-Model Options** lists Gemini 2.5 Flash (the safe single-model default and Gemini fallback) alongside Automatic · DeepSeek by difficulty and every discovered Gemini, DeepSeek, or Doubao model (including DeepSeek V4 Pro); expanding or collapsing the list preserves the current selection and displays the active single model on the summary card when collapsed. Setup also provides an accessible participating-model list; read-only discovery proves metadata access (via direct Gemini model lookup or the Netlify AI Gateway provider catalog when `GOOGLE_GEMINI_BASE_URL` is injected, plus DeepSeek and Volcano Ark `/models`), not successful generation, client acceptance, or account balance. At start, AI seats receive stable round-robin routes, independently of personality, role, and difficulty. Daytime and private night chat use each speaker's assigned model. DeepSeek effort remains low/high/max for Beginner/Intermediate/Expert; it never changes a mixed-pool seat's model. Gemini 3.6 Flash uses minimal thinking and Gemini 3.8 Flash uses low thinking (both without sampling overrides and able to fall back to Gemini 2.5 Flash on direct-key runtimes); DeepSeek and Doubao routes make one bounded upstream call (with Doubao's single HTTP 400 minimal-body compatibility retry) before local fallback, within existing budgets and cancellation. Badges distinguish assigned routes, accepted actual models, and unverified sources. Speech that names a seat or player outside the current match is rejected and gets one corrected retry; when no model produces a usable reply, a seat-filled local role template is spoken under a neutral "AI player" badge instead of skipping the turn. Rules and actions remain deterministic. Provider keys and Supabase service-role credentials remain server-only. See [Architecture](docs/architecture.md), [DeepSeek integration](docs/deepseek-integration.md), and [Doubao integration](docs/doubao-integration.md).
+The browser can run a full match without an AI API key. On the Star Terrace, **More options** holds **Dialogue model**. **Multi-AI Models** is the default and uses the discovered subset of Gemini 3.6 Flash, Gemini 3.8 Flash, DeepSeek V4.1 Flash, Doubao Seed 1.6 Flash, Doubao Seed Character, and Doubao Seed 2.1 Lite. Expanding **Single-Model Options** lists Gemini 2.5 Flash (the safe single-model default and Gemini fallback) alongside Automatic · DeepSeek by difficulty and every discovered Gemini, DeepSeek, or Doubao model (including DeepSeek V4 Pro); expanding or collapsing the list preserves the current selection and displays the active single model on the summary card when collapsed. Setup also provides an accessible participating-model list; read-only discovery proves metadata access (via direct Gemini model lookup or the Netlify AI Gateway provider catalog when `GOOGLE_GEMINI_BASE_URL` is injected, plus DeepSeek and Volcano Ark `/models`), not successful generation, client acceptance, or account balance. At start, AI seats receive stable round-robin routes, independently of personality, role, and difficulty. Daytime and private night chat use each speaker's assigned model. DeepSeek effort remains low/high/max for Beginner/Intermediate/Expert; it never changes a mixed-pool seat's model. Gemini 3.6 Flash uses minimal thinking and Gemini 3.8 Flash uses low thinking (both without sampling overrides and able to fall back to Gemini 2.5 Flash on direct-key runtimes); DeepSeek and Doubao routes make one bounded upstream call (with Doubao's single HTTP 400 minimal-body compatibility retry) before local fallback, within existing budgets and cancellation. Badges distinguish assigned routes, accepted actual models, and unverified sources. Speech that names a seat or player outside the current match is rejected and gets one corrected retry; when no model produces a usable reply, a seat-filled local role template is spoken under a neutral "AI player" badge instead of skipping the turn. Rules and actions remain deterministic. Provider keys and Supabase service-role credentials remain server-only. See [Architecture](docs/architecture.md), [DeepSeek integration](docs/deepseek-integration.md), and [Doubao integration](docs/doubao-integration.md).
 
 ## Local Development
 

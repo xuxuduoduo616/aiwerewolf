@@ -8,7 +8,8 @@ on:
 
 # Two independent jobs so a short, fast-signal smoke failure is visible
 # immediately instead of hiding behind the full-match suite:
-#  - Playwright smoke: the four short guest flows (minutes);
+#  - Playwright smoke: the short guest flows, run on one worker (about 10 to 12
+#    minutes on CI, so the job gets a 20 minute limit);
 #  - Playwright deep: the two full 9-player match specs (replay review, share
 #    card). Their matches are made reproducible by a test-only seeded
 #    Math.random, so retries are deliberately disabled and the job gets a
@@ -20,7 +21,7 @@ jobs:
   smoke:
     name: Playwright smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
