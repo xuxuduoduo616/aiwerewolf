@@ -9,7 +9,7 @@ const models = ['gemini-3.6-flash', 'deepseek-flash', 'doubao-seed-1.6-flash'] a
 const labels = ['Gemini 3.6 Flash', 'DeepSeek V4.1 Flash', 'Doubao Seed 1.6 Flash'];
 const evidence = path.resolve(process.env.MULTI_MODEL_EVIDENCE_DIR || 'test-results/multi-model');
 type RequestBody = { model: string; prompt: string; difficulty: string };
-const prepare = async (page: Page, available = true, discoveryGate?: Promise<void>, failover = false) => {
+const prepare = async (page: Page, available = true, discoveryGate?: Promise<void>, failover = false, pool: readonly string[] = models) => {
   await page.addInitScript(() => {
     Math.random = () => 0.9999; // Identity Fisher–Yates deal: the guest and seats 2–3 are wolves.
     localStorage.setItem('werewolf_audio_prefs', JSON.stringify({ enabled: false, volume: 0, rate: 1 }));
@@ -21,7 +21,7 @@ const prepare = async (page: Page, available = true, discoveryGate?: Promise<voi
     if (url.pathname !== '/.netlify/functions/provider-adapter') return route.continue();
     if (route.request().method() === 'GET' && discoveryGate) await discoveryGate;
     if (route.request().method() === 'GET') return route.fulfill({ json: available
-      ? { default_model: 'gemini-3.6-flash', models: [...models, 'gemini-2.5-flash'].map(id => ({ id, label: id })), verified_models: [...models, 'gemini-2.5-flash'] }
+      ? { default_model: 'gemini-3.6-flash', models: [...pool, 'gemini-2.5-flash'].map(id => ({ id, label: id })), verified_models: [...pool, 'gemini-2.5-flash'] }
       : { default_model: 'gemini-2.5-flash', models: [{ id: 'gemini-2.5-flash', label: 'Backup' }], verified_models: [] } });
     const body = route.request().postDataJSON() as RequestBody;
     posts.push(body);
@@ -78,11 +78,11 @@ for (const width of [1440, 390]) {
     await expect(dialog).toBeVisible();
     for (const label of labels) await expect(dialog.getByText(label, { exact: true })).toBeVisible();
     await expect(dialog.getByText('Available', { exact: true })).toHaveCount(3);
-    await expect(dialog.getByRole('listitem')).toHaveCount(6);
-    for (const label of ['Gemini 3.8 Flash', 'Doubao Seed Character', 'Doubao Seed 2.1 Lite']) {
+    await expect(dialog.getByRole('listitem')).toHaveCount(9);
+    for (const label of ['Gemini 3.8 Flash', 'Doubao Seed Character', 'Doubao Seed 2.1 Lite', 'Claude Haiku 5.5', 'GPT-6 Luna', 'Grok 4.3']) {
       await expect(dialog.getByText(label, { exact: true })).toBeVisible();
     }
-    await expect(dialog.getByText('Unavailable', { exact: true })).toHaveCount(3);
+    await expect(dialog.getByText('Unavailable', { exact: true })).toHaveCount(6);
     const close = dialog.getByRole('button', { name: 'Close participating AI models' });
     await expect(close).toBeFocused();
     await page.keyboard.press('Tab'); await expect(close).toBeFocused();
@@ -152,10 +152,31 @@ test('twelve-player setup keeps the complete stable pool across all eleven seats
   await page.screenshot({ path: path.join(evidence, 'mock-12-player-seats-390.png'), fullPage: true });
 });
 
+test('Claude, GPT, and Grok join the mixed pool and take seats', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const posts = await prepare(page, true, undefined, false, ['gemini-3.6-flash', 'deepseek-flash', 'doubao-seed-character', 'claude-haiku-5-5', 'gpt-6-luna', 'grok-4.3']);
+  await page.getByRole('button', { name: 'View participating AI models' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Participating AI models' });
+  await expect(dialog.getByText('Available', { exact: true })).toHaveCount(6);
+  await page.keyboard.press('Escape');
+  await terraceStartButton(page).click();
+  await expect(page.locator('.game-room')).toBeVisible();
+  await skipMatchIntro(page);
+  const expected = ['Claude Haiku 5.5', 'GPT-6 Luna', 'Gemini 3.6 Flash', 'DeepSeek V4.1 Flash', 'Doubao Seed Character', 'Grok 4.3', 'Claude Haiku 5.5', 'GPT-6 Luna'];
+  for (const [index, label] of expected.entries()) {
+    await expect(page.locator('.game-player-seat').nth(index + 1).locator('[data-model-badge]')).toHaveAttribute('aria-label', label);
+  }
+  await assertBadgesFit(page);
+  await page.screenshot({ path: path.join(evidence, 'mock-six-vendor-seats-390.png'), fullPage: true });
+  await page.getByRole('textbox', { name: 'Message your pack' }).fill('Player 2, please lead. Player 3, support the plan.');
+  await page.getByRole('button', { name: 'Send to pack' }).click();
+  await expect.poll(() => posts.map(body => body.model)).toEqual(['claude-haiku-5-5', 'gpt-6-luna']);
+});
+
 test('offline capability list distinguishes backup from available participants', async ({ page }) => {
   await prepare(page, false);
   await page.getByRole('button', { name: 'View participating AI models' }).click();
-  await expect(page.getByRole('dialog').getByText('Unavailable', { exact: true })).toHaveCount(6);
+  await expect(page.getByRole('dialog').getByText('Unavailable', { exact: true })).toHaveCount(9);
   await expect(page.getByRole('dialog')).toContainText('that player uses a built-in line');
 });
 

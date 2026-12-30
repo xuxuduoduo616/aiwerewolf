@@ -33,6 +33,8 @@ const original = {
   SESSION_TOKEN_SECRET: process.env.SESSION_TOKEN_SECRET,
   GUARD_STORE_FAILURE_POLICY: process.env.GUARD_STORE_FAILURE_POLICY,
 };
+const GATEWAY_ENV = ['ANTHROPIC_API_KEY', 'ANTHROPIC_BASE_URL', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'XAI_API_KEY', 'XAI_BASE_URL', 'NETLIFY_AI_GATEWAY_KEY', 'NETLIFY_AI_GATEWAY_URL'];
+for (const key of GATEWAY_ENV) { original[key] = process.env[key]; delete process.env[key]; }
 const load = ({ guardStore = realGuardStore } = {}) => {
   const module = { exports: {} };
   const context = vm.createContext({
@@ -78,7 +80,7 @@ describe('Gemini provider adapter', () => {
 
   it('whitelists the exact Gemini and DeepSeek model IDs plus local fallback', () => {
     const { MODEL_REGISTRY } = load();
-    expect(Object.keys(MODEL_REGISTRY)).toEqual(['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-2.5-flash', 'deepseek-flash', 'deepseek-v4-pro', 'doubao-seed-1.6-flash', 'doubao-seed-character', 'doubao-seed-2.1-lite', 'local-fallback']);
+    expect(Object.keys(MODEL_REGISTRY)).toEqual(['gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-2.5-flash', 'deepseek-flash', 'deepseek-v4-pro', 'doubao-seed-1.6-flash', 'doubao-seed-character', 'doubao-seed-2.1-lite', 'claude-haiku-5-5', 'gpt-6-luna', 'grok-4.3', 'local-fallback']);
     expect(MODEL_REGISTRY['gemini-3.6-flash'].maxRetries).toBe(0);
     expect(MODEL_REGISTRY['gemini-3.8-flash'].maxRetries).toBe(0);
     expect(MODEL_REGISTRY['gemini-2.5-flash'].maxRetries).toBe(0);
@@ -1297,5 +1299,179 @@ describe('session token admission and atomic guardStore spend accounting', () =>
     expect(res.statusCode).toBe(503);
     expect(json(res)).toEqual({ code: 'GUARD_STORE_UNAVAILABLE' });
     expect(mocks.generateContent).not.toHaveBeenCalled();
+  });
+});
+
+describe('Claude, GPT, and Grok through AI Gateway', () => {
+  const CATALOG_URL = 'https://api.netlify.com/api/v1/ai-gateway/providers';
+  const GATEWAY = 'https://game.example/.netlify/ai/';
+  const IDS = ['claude-haiku-5-5', 'gpt-6-luna', 'grok-4.3'];
+  const reply = '{"en":"Complete dialogue"}';
+  const catalog = { providers: {
+    anthropic: { models: ['claude-haiku-5-5', 'claude-opus-5-6'] },
+    openai: { models: ['gpt-6-luna'] },
+    xai: { models: ['grok-4.3'] },
+    gemini: { models: ['gemini-3.8-flash'] },
+  } };
+  const claudeReply = (overrides = {}) => ({
+    stop_reason: 'end_turn',
+    content: [{ type: 'thinking', thinking: 'PRIVATE REASONING', signature: 'sig' }, { type: 'text', text: reply }],
+    usage: { input_tokens: 100, output_tokens: 200 },
+    ...overrides,
+  });
+  const responsesReply = (overrides = {}) => ({
+    status: 'completed',
+    output: [
+      { type: 'reasoning', summary: [{ type: 'summary_text', text: 'PRIVATE REASONING' }] },
+      { type: 'message', content: [{ type: 'output_text', text: reply }] },
+    ],
+    usage: { input_tokens: 100, output_tokens: 200, total_tokens: 300 },
+    ...overrides,
+  });
+  const discover = async adapter => json(await adapter.handleEvent(event({}, { httpMethod: 'GET', body: '' })));
+  const ask = async (adapter, model, prompt = 'hello') =>
+    json(await adapter.handleEvent(event({ model, prompt, responseMimeType: 'application/json' })));
+  const useGateway = () => {
+    process.env.NETLIFY_AI_GATEWAY_KEY = 'gateway-token';
+    process.env.NETLIFY_AI_GATEWAY_URL = GATEWAY;
+    for (const name of ['ANTHROPIC', 'OPENAI', 'XAI']) {
+      process.env[name + '_API_KEY'] = 'gateway-token';
+      process.env[name + '_BASE_URL'] = GATEWAY;
+    }
+  };
+
+  beforeEach(() => {
+    for (const key of Object.keys(original)) delete process.env[key];
+    process.env.ALLOWED_ORIGIN = 'https://game.example';
+    mocks.fetch.mockReset();
+    mocks.GoogleGenAI.mockReset().mockImplementation(() => ({ models: { get: mocks.get, generateContent: mocks.generateContent } }));
+    useGateway();
+  });
+  afterEach(() => { for (const [key, value] of Object.entries(original)) value === undefined ? delete process.env[key] : process.env[key] = value; });
+
+  it('discovers all three from one shared catalog read and caches it', async () => {
+    process.env.GEMINI_API_KEY = 'gateway-token';
+    process.env.GOOGLE_GEMINI_BASE_URL = GATEWAY;
+    mocks.fetch.mockResolvedValue(httpResponse(catalog));
+    const adapter = load();
+    const result = await discover(adapter);
+    expect(result.default_model).toBe('gemini-3.8-flash');
+    expect(result.verified_models).toEqual(['gemini-3.8-flash', ...IDS]);
+    expect(result.models.slice(-3)).toEqual([
+      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna' },
+      { id: 'grok-4.3', label: 'Grok 4.3' },
+    ]);
+    await discover(adapter);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+    expect(mocks.fetch.mock.calls[0][0]).toBe(CATALOG_URL);
+  });
+
+  it('keeps the DeepSeek default and lists the new models after it', async () => {
+    process.env.DEEPSEEK_API_KEY = 'deepseek-key';
+    mocks.fetch.mockImplementation(async url => httpResponse(url === CATALOG_URL ? catalog : { data: [{ id: 'deepseek-flash' }] }));
+    const result = await discover(load());
+    expect(result.default_model).toBe('deepseek-flash');
+    expect(result.verified_models).toEqual(['deepseek-flash', ...IDS]);
+  });
+
+  it('lists only catalogued models and retries after a failed lookup', async () => {
+    const adapter = load();
+    mocks.fetch.mockResolvedValueOnce({ ok: false, status: 503 });
+    expect((await discover(adapter)).verified_models).toEqual([]);
+    mocks.fetch.mockResolvedValue(httpResponse({ providers: { xai: { models: ['grok-4.3'] } } }));
+    expect((await discover(adapter)).verified_models).toEqual(['grok-4.3']);
+  });
+
+  it('falls back to the shared gateway credentials', async () => {
+    for (const name of ['ANTHROPIC', 'OPENAI', 'XAI']) { delete process.env[name + '_API_KEY']; delete process.env[name + '_BASE_URL']; }
+    mocks.fetch.mockResolvedValue(httpResponse(catalog));
+    expect((await discover(load())).verified_models).toEqual(IDS);
+  });
+
+  it('verifies owner-supplied keys with each vendor', async () => {
+    for (const key of GATEWAY_ENV) delete process.env[key];
+    process.env.ANTHROPIC_API_KEY = 'own-anthropic';
+    process.env.OPENAI_API_KEY = 'own-openai';
+    process.env.OPENAI_BASE_URL = 'https://api.openai.com/v1/';
+    process.env.XAI_API_KEY = 'own-xai';
+    mocks.fetch.mockImplementation(async url => (url.startsWith('https://api.openai.com')
+      ? { ok: false, status: 401 } : httpResponse({ data: IDS.map(id => ({ id })) })));
+    expect((await discover(load())).verified_models).toEqual(['claude-haiku-5-5', 'grok-4.3']);
+    expect(mocks.fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://api.anthropic.com/v1/models?limit=1000', 'https://api.openai.com/v1/models', 'https://api.grok.com/v1/models',
+    ]);
+    expect(mocks.fetch.mock.calls[0][1].headers['x-api-key']).toBe('own-anthropic');
+    expect(mocks.fetch.mock.calls[2][1].headers.Authorization).toBe('Bearer own-xai');
+  });
+
+  it('sends a bounded Claude request and returns only the final text', async () => {
+    mocks.fetch.mockResolvedValue(httpResponse(claudeReply()));
+    const result = await ask(load(), 'claude-haiku-5-5');
+    expect(result).toEqual({ text: reply, model_used: 'claude-haiku-5-5', cost_estimate: 0.00011, fallback_used: false });
+    const [url, init] = mocks.fetch.mock.calls[0];
+    expect(url).toBe(GATEWAY + 'v1/messages');
+    expect(init.headers).toMatchObject({ 'x-api-key': 'gateway-token', 'anthropic-version': '2023-06-01' });
+    expect(JSON.parse(init.body)).toEqual({
+      model: 'claude-haiku-5-5', max_tokens: 2048, system: expect.stringContaining('JSON'),
+      messages: [{ role: 'user', content: 'hello' }], output_config: { effort: 'low' },
+    });
+  });
+
+  it.each([['gpt-6-luna', 'low', 2048, 0.00011], ['grok-4.3', 'none', 768, 0.000625]])('sends a bounded Responses request to %s', async (model, effort, limit, cost) => {
+    mocks.fetch.mockResolvedValue(httpResponse(responsesReply()));
+    const result = await ask(load(), model);
+    expect(result).toEqual({ text: reply, model_used: model, cost_estimate: cost, fallback_used: false });
+    const [url, init] = mocks.fetch.mock.calls[0];
+    expect(url).toBe(GATEWAY + 'v1/responses');
+    expect(init.headers.Authorization).toBe('Bearer gateway-token');
+    expect(JSON.parse(init.body)).toEqual({
+      model, max_output_tokens: limit, reasoning: { effort }, store: false, text: { format: { type: 'json_object' } },
+      input: [{ role: 'system', content: expect.stringContaining('JSON') }, { role: 'user', content: 'hello' }],
+    });
+  });
+
+  it('counts cached Claude input and separately reported Grok reasoning', async () => {
+    const adapter = load();
+    mocks.fetch.mockResolvedValueOnce(httpResponse(claudeReply({ usage: { input_tokens: 100, cache_read_input_tokens: 900, output_tokens: 0 } })));
+    expect((await ask(adapter, 'claude-haiku-5-5')).cost_estimate).toBe(0.0001);
+    mocks.fetch.mockResolvedValueOnce(httpResponse(responsesReply({ usage: { input_tokens: 0, output_tokens: 100, total_tokens: 400 } })));
+    expect((await ask(adapter, 'grok-4.3')).cost_estimate).toBe(0.001);
+  });
+
+  it.each(IDS)('admits the largest prompt for %s', async model => {
+    mocks.fetch.mockResolvedValue(httpResponse(model === 'claude-haiku-5-5' ? claudeReply() : responsesReply()));
+    const adapter = load();
+    expect((await ask(adapter, model, '汉'.repeat(adapter.MAX_PROMPT_LEN))).model_used).toBe(model);
+  });
+
+  it.each([
+    ['claude-haiku-5-5', claudeReply({ stop_reason: 'max_tokens' }), 'truncated'],
+    ['claude-haiku-5-5', claudeReply({ stop_reason: 'max_tokens', content: [{ type: 'thinking', thinking: '' }] }), 'reasoning-exhausted'],
+    ['claude-haiku-5-5', claudeReply({ stop_reason: 'refusal' }), 'unavailable'],
+    ['claude-haiku-5-5', claudeReply({ content: [{ type: 'text', text: 'no json' }] }), 'invalid-json'],
+    ['gpt-6-luna', responsesReply({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } }), 'truncated'],
+    ['gpt-6-luna', responsesReply({ output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'no' }] }] }), 'unavailable'],
+    ['grok-4.3', responsesReply({ status: 'incomplete', incomplete_details: { reason: 'content_filter' } }), 'unavailable'],
+  ])('falls back when %s returns an unusable reply (%#)', async (model, payload, cause) => {
+    mocks.fetch.mockResolvedValue(httpResponse(payload));
+    const adapter = load();
+    expect(await ask(adapter, model)).toMatchObject({ text: '', model_used: 'local-fallback', fallback_used: true });
+    expect(adapter.getCircuitState()[model].lastError).toBe(cause);
+    expect(mocks.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('makes no call without credentials, even when DeepSeek is configured', async () => {
+    for (const key of GATEWAY_ENV) delete process.env[key];
+    process.env.DEEPSEEK_API_KEY = 'deepseek-key';
+    expect((await ask(load(), 'gpt-6-luna')).model_used).toBe('local-fallback');
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it('opens the circuit after two upstream failures', async () => {
+    mocks.fetch.mockResolvedValue({ ok: false, status: 500 });
+    const adapter = load();
+    for (let i = 0; i < 3; i++) expect((await ask(adapter, 'grok-4.3')).model_used).toBe('local-fallback');
+    expect(mocks.fetch).toHaveBeenCalledTimes(2);
   });
 });

@@ -17,7 +17,7 @@ Browser
   |
   |-- Supabase client --> Auth / Postgres / row-level security
   +-- Netlify Functions
-         |-- Gemini / DeepSeek / Doubao expression adapter (bounded fallback)
+         |-- Claude / GPT / Grok / Gemini / DeepSeek / Doubao expression adapter (bounded fallback)
          |-- legacy Gemini-compatible proxy
          |-- payment fail-closed endpoint
          +-- protected Supabase administration endpoints
@@ -42,7 +42,7 @@ Browser
 - `src/ai/beliefTracker.ts` maintains explainable suspicions and observations.
 - `src/ai/actionSelector.ts` chooses legal actions from the current state.
 - `src/ai/aiOrchestrator.ts` is the public AI-expression entry point.
-- `src/ai/modelCatalog.ts` owns the typed catalog and participating pool (`gemini-3.6-flash`, `gemini-3.8-flash`, `deepseek-flash`, `deepseek-v4-pro`, `doubao-seed-1.6-flash`, `doubao-seed-character`, `doubao-seed-2.1-lite`). `modelRouting.ts` snapshots verified availability into stable per-seat round-robin assignments. Match setup presents **Multi-AI Models** on the left and the **Single-Model Options** disclosure entry on the right, housing `Gemini 2.5 Flash` (the safe single-model default and Gemini fallback) alongside every discovered single model. A separate `aiStyleId` and speech persona control delivery; offline capability data never claims remote availability.
+- `src/ai/modelCatalog.ts` owns the typed catalog and participating pool (`claude-haiku-5-5`, `gpt-6-luna`, `gemini-3.6-flash`, `gemini-3.8-flash`, `deepseek-flash`, `doubao-seed-1.6-flash`, `doubao-seed-character`, `doubao-seed-2.1-lite`, `grok-4.3`). `modelRouting.ts` snapshots verified availability into stable per-seat round-robin assignments, placing one model per vendor first. Match setup presents **Multi-AI Models** on the left and the **Single-Model Options** disclosure entry on the right, housing `Gemini 2.5 Flash` (the safe single-model default and Gemini fallback) alongside every discovered single model. A separate `aiStyleId` and speech persona control delivery; offline capability data never claims remote availability.
 - `src/services/speechLibrary.ts` provides offline role- and situation-aware fallback dialogue.
 - Each daytime speaker uses its assigned route. Night chat groups only speakers assigned to the same route, excluding the human. Prompts list the seats that exist, who is alive, and grounding/output rules. A reply that arrived but cannot be shown (a seat outside the roster, a name of someone not seated, wrong language, too short, missing field) is never softened into a vague placeholder: the same model gets one corrected retry within the wait budget (timeouts never retry). When no model yields a usable reply, single-model and mixed-model turns alike speak a local line (wolf plan line, speech library, or a role template from `src/ai/speechTemplates.ts` with this game's seats filled in) instead of skipping; its provenance stays `local` and the seat badge shows the neutral "AI player". The per-match pool cannot change when delayed discovery completes.
   It does not decide game rules, legal targets, or actions; those paths remain
@@ -53,7 +53,7 @@ Browser
 - `netlify/functions/provider-adapter.cjs` keeps provider keys on the server,
   validates requested model IDs, and reports a no-store capability catalog.
   `netlify/functions/genai-proxy.cjs` and `netlify/functions/model-adapter.cjs` remain compatibility aliases.
-- Capability discovery independently checks exact Gemini (via direct model lookup or the Netlify AI Gateway provider catalog when `GOOGLE_GEMINI_BASE_URL` is injected), DeepSeek (`/models`), and Doubao (`/models`) IDs, briefly caching successful results. `verified_models` distinguishes remotely verified access from the conservative selectable Gemini 2.5 backup. Supported partial pools remain usable; malformed envelopes unlock no remote routes.
+- Capability discovery independently checks exact Gemini (via direct model lookup or the Netlify AI Gateway provider catalog when `GOOGLE_GEMINI_BASE_URL` is injected), DeepSeek (`/models`), and Doubao (`/models`) IDs, plus Claude, GPT, and Grok IDs (see [gateway models](gateway-models-integration.md)), briefly caching successful results. `verified_models` distinguishes remotely verified access from the conservative selectable Gemini 2.5 backup. Supported partial pools remain usable; malformed envelopes unlock no remote routes.
 - Every request retains input/output bounds, per-call/daily cost guards, rate limits, timeouts, and circuit breakers. Gemini 3.6 Flash uses minimal thinking and Gemini 3.8 Flash uses low thinking (and may fall back to Gemini 2.5 Flash on direct-key runtimes); each DeepSeek or Doubao route makes one bounded upstream call (with Doubao's single HTTP 400 minimal-body compatibility retry) then signals local fallback.
 - The browser validates `model_used` / `fallback_used` against the assigned route and documented fallback. Accepted-output provenance is committed with the speech through existing lifecycle guards, stored on its log/private message and shown on the seat badge. Missing metadata remains unverified; language/roster/schema rejection uses local provenance. Cancelled or previous-match responses cannot update current labels.
 - Supabase provides email-password and email-code authentication alongside Postgres-backed profiles and records. Account public identity uses a normalized unique `@username` plus Nickname (`display_name`); the internal auth UUID remains the ownership key and is not presented as a public handle.
@@ -62,7 +62,7 @@ Browser
 
 ## Security Invariants
 
-1. `API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `ARK_API_KEY`, `QWEN_API_KEY`, `DASHSCOPE_API_KEY`, and Supabase service-role credentials remain server-only.
+1. `API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `ARK_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `XAI_API_KEY`, `QWEN_API_KEY`, `DASHSCOPE_API_KEY`, and Supabase service-role credentials remain server-only.
 2. The browser submits intent, not trusted final state, for any future multiplayer command.
 3. Hidden roles and private actions must be projected per player before multiplayer data is delivered.
 4. Database access requires ownership-aware row-level security and production verification.

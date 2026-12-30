@@ -6,6 +6,9 @@ export const AI_EXPRESSION_MODEL_IDS = [
   'doubao-seed-1.6-flash',
   'doubao-seed-character',
   'doubao-seed-2.1-lite',
+  'claude-haiku-5-5',
+  'gpt-6-luna',
+  'grok-4.3',
   'gemini-3.6-flash',
   'gemini-3.8-flash',
   'gemini-2.5-flash',
@@ -28,13 +31,18 @@ export interface ProviderCapabilities {
 
 // Default Multi-AI pool excludes slow/costly deepseek-v4-pro to prevent
 // Netlify 504 timeouts and budget spikes; Pro remains selectable in Single-Model Options.
+// Seats cycle in this order, so the cheapest models come first and take any
+// extra seats on the common boards.
 export const MIXED_POOL_MODEL_IDS = [
+  'claude-haiku-5-5',
+  'gpt-6-luna',
   'gemini-3.6-flash',
   'gemini-3.8-flash',
   'deepseek-flash',
   'doubao-seed-1.6-flash',
   'doubao-seed-character',
   'doubao-seed-2.1-lite',
+  'grok-4.3',
 ] as const;
 
 export const DEFAULT_EXPRESSION_MODEL: 'gemini-2.5-flash' = 'gemini-2.5-flash';
@@ -70,6 +78,21 @@ export const AI_EXPRESSION_MODELS: readonly AIExpressionModel[] = [
     id: 'doubao-seed-2.1-lite',
     label: 'Doubao Seed 2.1 Lite',
     description: 'ByteDance Doubao through Volcano Ark; expression only, no paid reasoning.',
+  },
+  {
+    id: 'claude-haiku-5-5',
+    label: 'Claude Haiku 5.5',
+    description: 'Fast Anthropic Claude dialogue with light reasoning.',
+  },
+  {
+    id: 'gpt-6-luna',
+    label: 'GPT-6 Luna',
+    description: 'Fast OpenAI GPT dialogue with light reasoning.',
+  },
+  {
+    id: 'grok-4.3',
+    label: 'Grok 4.3',
+    description: 'Fast Grok dialogue with reasoning turned off.',
   },
   {
     id: 'gemini-3.6-flash',

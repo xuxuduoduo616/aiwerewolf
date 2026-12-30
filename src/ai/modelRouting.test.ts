@@ -4,15 +4,22 @@ import { getAvailableExpressionModels, MIXED_POOL_MODEL_IDS } from './modelCatal
 const available = getAvailableExpressionModels({ default_model: 'gemini-3.6-flash', models: MIXED_POOL_MODEL_IDS.map(id => ({ id, label: id })) });
 
 describe('stable per-seat routing', () => {
-  it.each([8, 11])('covers all participating models for %s AI seats independently of difficulty', count => {
+  it.each([8, 11])('seats every vendor for %s AI seats independently of difficulty', count => {
     expect(MIXED_POOL_MODEL_IDS).toEqual([
+      'claude-haiku-5-5', 'gpt-6-luna',
       'gemini-3.6-flash', 'gemini-3.8-flash', 'deepseek-flash',
       'doubao-seed-1.6-flash', 'doubao-seed-character', 'doubao-seed-2.1-lite',
+      'grok-4.3',
     ]);
+    const order = [
+      'claude-haiku-5-5', 'gpt-6-luna', 'gemini-3.6-flash', 'deepseek-flash', 'doubao-seed-1.6-flash', 'grok-4.3',
+      'gemini-3.8-flash', 'doubao-seed-character', 'doubao-seed-2.1-lite',
+    ];
     for (const difficulty of ['easy', 'normal', 'hard'] as const) {
       const routes = createSeatRoutes(count, 'multi-ai-model', difficulty, available);
-      expect(new Set(routes)).toEqual(new Set(MIXED_POOL_MODEL_IDS));
-      expect(routes).toEqual(Array.from({ length: count }, (_, i) => MIXED_POOL_MODEL_IDS[i % MIXED_POOL_MODEL_IDS.length]));
+      expect(new Set(routes.map(id => id!.split('-')[0])).size).toBe(6);
+      expect(routes).toEqual(Array.from({ length: count }, (_, i) => order[i % order.length]));
+      if (count >= order.length) expect(new Set(routes)).toEqual(new Set(MIXED_POOL_MODEL_IDS));
     }
   });
   it('copies the verified pool and uses only its available subset', () => {
@@ -23,21 +30,23 @@ describe('stable per-seat routing', () => {
     expect(createSeatRoutes(8, 'multi-ai-model', 'hard', subset)).toEqual(Array(8).fill(undefined));
   });
   it('cycles through only the available routes when Ark discovery is partial', () => {
-    const verified = MIXED_POOL_MODEL_IDS.filter(id => id !== 'doubao-seed-2.1-lite');
+    const verified = MIXED_POOL_MODEL_IDS.filter(id => id !== 'doubao-seed-2.1-lite' && id !== 'gemini-3.6-flash');
     const subset = getAvailableExpressionModels({
       default_model: 'gemini-3.6-flash',
       models: MIXED_POOL_MODEL_IDS.map(id => ({ id, label: id })),
       verified_models: verified,
     });
     expect(createSeatRoutes(8, 'multi-ai-model', 'normal', subset)).toEqual([
-      ...verified, ...verified.slice(0, 3),
+      'claude-haiku-5-5', 'gpt-6-luna', 'gemini-3.8-flash', 'deepseek-flash', 'doubao-seed-1.6-flash', 'grok-4.3',
+      'doubao-seed-character', 'claude-haiku-5-5',
     ]);
   });
   it('uses a verified backup as an alternative, or as the only seat model if it is the sole route', () => {
     const backup = { id: 'gemini-2.5-flash', label: 'Gemini backup', description: '', available: true } as const;
     const verified = getVerifiedMixedRoutes([...available, backup]);
     expect(getMixedRouteCandidates('deepseek-flash', verified)).toEqual([
-      'deepseek-flash', 'gemini-3.6-flash', 'gemini-3.8-flash', 'doubao-seed-1.6-flash', 'doubao-seed-character', 'doubao-seed-2.1-lite', 'gemini-2.5-flash',
+      'deepseek-flash', 'claude-haiku-5-5', 'gpt-6-luna', 'gemini-3.6-flash', 'gemini-3.8-flash',
+      'doubao-seed-1.6-flash', 'doubao-seed-character', 'doubao-seed-2.1-lite', 'grok-4.3', 'gemini-2.5-flash',
     ]);
     expect(createSeatRoutes(2, 'multi-ai-model', 'normal', [...available, backup])).toEqual(MIXED_POOL_MODEL_IDS.slice(0, 2));
     expect(createSeatRoutes(2, 'multi-ai-model', 'normal', [backup])).toEqual([backup.id, backup.id]);
@@ -65,6 +74,9 @@ describe('truthful source validation and badges', () => {
     ['doubao-seed-1.6-flash', 'Doubao Seed 1.6 Flash'],
     ['doubao-seed-character', 'Doubao Seed Character'],
     ['doubao-seed-2.1-lite', 'Doubao Seed 2.1 Lite'],
+    ['claude-haiku-5-5', 'Claude Haiku 5.5'],
+    ['gpt-6-luna', 'GPT-6 Luna'],
+    ['grok-4.3', 'Grok 4.3'],
   ] as const)('reports the accepted source for %s', (id, label) => {
     const source = validateDialogueSource(id, id, false);
     expect(source).toEqual({ model: id, fallback: false });

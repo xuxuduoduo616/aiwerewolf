@@ -30,12 +30,21 @@ export const resolveRequestRoute = (
 export const getVerifiedMixedRoutes = (available: readonly AIExpressionModel[]): RoutedModelId[] =>
   [...MIXED_POOL_MODEL_IDS, DEFAULT_EXPRESSION_MODEL].filter(id => available.some(model => model.id === id && model.available === true));
 
+const vendorOf = (id: RoutedModelId) => id.split('-')[0];
+
+/** One model per vendor comes first, so every vendor is seated even when the pool outnumbers the seats. */
+const vendorFirst = (routes: readonly RoutedModelId[]): RoutedModelId[] => {
+  const seen = new Set<string>();
+  const first = routes.filter(id => !seen.has(vendorOf(id)) && Boolean(seen.add(vendorOf(id))));
+  return [...first, ...routes.filter(id => !first.includes(id))];
+};
+
 export const createSeatRoutes = (count: number, selection: AIExpressionModelId, difficulty: Difficulty,
   available: readonly AIExpressionModel[] = []): (RoutedModelId | undefined)[] => {
   if (selection !== 'multi-ai-model') return Array.from({ length: count }, () => resolveSingleRoute(selection, difficulty));
   const verified = getVerifiedMixedRoutes(available);
   const participating = verified.filter(id => id !== DEFAULT_EXPRESSION_MODEL);
-  const routes = participating.length ? participating : verified;
+  const routes = participating.length ? vendorFirst(participating) : verified;
   return Array.from({ length: count }, (_, index) => routes.length ? routes[index % routes.length] : undefined);
 };
 
