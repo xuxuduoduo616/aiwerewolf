@@ -1,4 +1,5 @@
 import type { AIExpressionModel } from './ai/modelCatalog';
+import { fetchAvailableExpressionModels } from './ai/providerCapabilities';
 import React, { Suspense, useState } from 'react';
 import { GamePhase, type Role } from './types';
 import useAuth from './hooks/useAuth';
@@ -303,6 +304,8 @@ const App: React.FC = () => {
     setGuidedMatch(Boolean(options?.guided));
 
     startRequestLockedRef.current = true;
+    // The menu may have been opened while the start waited for model discovery.
+    setIsUtilityMenuOpen(false);
     leaveRequestLockedRef.current = false;
     pendingStartRef.current = { setup, config, models: [...models] };
     if (game.difficulty === setup.difficulty) {
@@ -333,6 +336,11 @@ const App: React.FC = () => {
   }, [guestHold]);
 
   const atVillageHome = !utilityView && activeView === 'home' && lobbySubview === 'home';
+  // Discover dialogue models in the village so Start Game rarely has to wait.
+  const canDiscoverModels = atVillageHome && isLobbyBgmActive;
+  React.useEffect(() => {
+    if (canDiscoverModels) void fetchAvailableExpressionModels();
+  }, [canDiscoverModels]);
   React.useEffect(() => {
     if (!atVillageHome || !placeOpenerRef.current || typeof document === 'undefined') return undefined;
     const selector = placeOpenerSelector(placeOpenerRef.current);

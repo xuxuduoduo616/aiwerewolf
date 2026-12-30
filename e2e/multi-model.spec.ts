@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { chooseTerraceRadio, enterGuestLobby, advanceToHumanSpeech, advanceToVoting, openStarTerrace, skipMatchIntro, terraceStartButton } from './helpers/game';
+import { chooseTerraceRadio, enterGuestLobby, advanceToHumanSpeech, advanceToVoting, openStarTerrace, skipMatchIntro, terraceStartButton, villageStartButton } from './helpers/game';
 import path from 'node:path';
 
 // Explicit HTTP mock provenance: these are browser routing/accessibility tests,
@@ -201,4 +201,42 @@ test('late discovery preserves an explicitly selected safe model and expand/coll
   await expect(singleEntry).toContainText('Selected: Gemini 2.5 Flash');
   await singleEntry.click();
   await expect(safe).toBeChecked();
+});
+
+test('an early Start Game waits for model discovery, and leaving cancels it', async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await prepare(page, false, gate);
+  const footer = page.locator('.terrace__footer');
+  const waiting = 'Getting AI players ready…';
+  await terraceStartButton(page).click();
+  await expect(footer.getByRole('button', { name: 'Starting game…' })).toBeDisabled();
+  await expect(footer).toContainText(waiting);
+
+  // Leave while waiting: the late answer must not open a match.
+  await page.keyboard.press('Escape');
+  await expect(villageStartButton(page)).toBeVisible();
+  const answered = page.waitForResponse(response => response.url().endsWith('/provider-adapter'));
+  release();
+  await (await answered).finished();
+
+  // An empty answer is not kept, so the next visit discovers again.
+  let releaseAgain!: () => void;
+  const secondGate = new Promise<void>(resolve => { releaseAgain = resolve; });
+  await page.route('**/.netlify/functions/provider-adapter', async route => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    await secondGate;
+    return route.fulfill({ json: { default_model: models[0], models: models.map(id => ({ id, label: id })), verified_models: models } });
+  });
+  await openStarTerrace(page);
+  await expect(page.locator('.game-room')).toHaveCount(0);
+  await terraceStartButton(page).click();
+  await expect(footer).toContainText(waiting);
+  await expect(page.locator('.game-room')).toHaveCount(0);
+  releaseAgain();
+  await expect(page.locator('.game-room')).toBeVisible();
+  await skipMatchIntro(page);
+  for (let seat = 2; seat <= 9; seat++) {
+    await expect(page.locator('.game-player-seat').nth(seat - 1).locator('[data-model-badge]')).toHaveAttribute('aria-label', labels[(seat - 2) % 3]);
+  }
 });
