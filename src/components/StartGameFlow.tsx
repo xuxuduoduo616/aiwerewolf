@@ -7,7 +7,7 @@ import {
   type AIExpressionModel,
   type AIExpressionModelId,
 } from '../ai/modelCatalog';
-import { fetchAvailableExpressionModels } from '../ai/providerCapabilities';
+import { fetchAvailableExpressionModels, getKnownExpressionModels } from '../ai/providerCapabilities';
 import {
   mapGameSetupToConfig,
   type GameSetup,
@@ -111,6 +111,23 @@ export const pressStart = (
   return accepted;
 };
 
+/** Longest a pressed Start Game waits for model discovery before starting without it. */
+export const START_DISCOVERY_WAIT_MS = 8_000;
+
+/**
+ * Seats get their models once, when the match starts. A Multi-AI start pressed
+ * while discovery is still running waits for its answer; past the limit it
+ * starts with the conservative catalog and the built-in dialogue.
+ */
+export const awaitModelsForStart = (
+  discovery: Promise<readonly AIExpressionModel[]>,
+  waitMs = START_DISCOVERY_WAIT_MS,
+): Promise<readonly AIExpressionModel[]> => new Promise(resolve => {
+  const fallback = () => resolve(getAvailableExpressionModels(null));
+  const timer = setTimeout(fallback, waitMs);
+  void discovery.then(resolve, fallback).finally(() => clearTimeout(timer));
+});
+
 /** The footer line: "9 players, Intermediate". */
 export const describeSetup = (setup: Pick<GameSetup, 'boardId' | 'difficulty'>): string =>
   `${getTerraceBoard(setup.boardId).players} players, ${DIFFICULTY_CONFIGS[setup.difficulty].labelEn}`;
@@ -204,6 +221,7 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
   const guidedRef = useRef(guided);
   guidedRef.current = guided;
   const [isStarting, setIsStarting] = useState(false);
+  const [isAwaitingModels, setIsAwaitingModels] = useState(false);
   const [showModels, setShowModels] = useState(false);
   const modelsButtonRef = useRef<HTMLButtonElement>(null);
   const [setup, setSetup] = useState<GameSetup>(() => (
@@ -211,11 +229,14 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
       ? initialSetup
       : { ...initialSetup, expressionModel: DEFAULT_DIALOGUE_MODEL }
   ));
+  const [knownModels] = useState(getKnownExpressionModels);
   const [availableExpressionModels, setAvailableExpressionModels] = useState<readonly AIExpressionModel[]>(
-    getAvailableExpressionModels(null),
+    () => knownModels ?? getAvailableExpressionModels(null),
   );
   const modelsRef = useRef(availableExpressionModels);
-  modelsRef.current = availableExpressionModels;
+  /** The running discovery; null once its answer is in modelsRef. */
+  const discoveryRef = useRef<Promise<readonly AIExpressionModel[]> | null>(null);
+  const mountedRef = useRef(false);
   const startingRef = useRef(false);
   const onConfirmRef = useRef(onConfirm);
   const modelWasSelected = useRef(false);
@@ -230,9 +251,22 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
   useTerraceFit(terraceRef);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (knownModels) return undefined;
     let active = true;
-    void fetchAvailableExpressionModels().then(models => {
-      if (!active || startingRef.current) return;
+    const discovery = fetchAvailableExpressionModels();
+    discoveryRef.current = discovery;
+    void discovery.then(models => {
+      if (!active) return;
+      discoveryRef.current = null;
+      if (startingRef.current) return;
+      modelsRef.current = models;
       setAvailableExpressionModels(models);
       setSetup(current => (
         modelWasSelected.current
@@ -244,6 +278,31 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
       active = false;
     };
   }, []);
+
+  const changeSetup = (patch: Partial<GameSetup>) => {
+    if (startingRef.current) return;
+    setSetup(current => ({ ...current, ...patch }));
+  };
+
+  const start = () => {
+    const confirmOnce = confirmOnceRef.current;
+    if (!confirmOnce || startingRef.current) return;
+    const discovery = discoveryRef.current;
+    if (!discovery || setup.expressionModel !== 'multi-ai-model') {
+      if (pressStart(setup, confirmOnce, startingRef)) setIsStarting(true);
+      return;
+    }
+    startingRef.current = true;
+    setIsStarting(true);
+    setIsAwaitingModels(true);
+    void awaitModelsForStart(discovery).then(models => {
+      // Leaving the terrace while waiting cancels the start.
+      if (!mountedRef.current) return;
+      modelsRef.current = models;
+      setIsAwaitingModels(false);
+      if (!pressStart(setup, confirmOnce, startingRef)) setIsStarting(false);
+    });
+  };
 
   return (
     <main ref={terraceRef} className="terrace" aria-labelledby="start-game-title">
@@ -270,7 +329,7 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
                   key={board.id}
                   board={board}
                   checked={setup.boardId === board.id}
-                  onSelect={boardId => setSetup(current => ({ ...current, boardId }))}
+                  onSelect={boardId => changeSetup({ boardId })}
                 />
               ))}
             </div>
@@ -283,12 +342,13 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
               className="terrace-difficulty__strip"
               options={DIFFICULTIES.map(difficulty => ({ value: difficulty.id, label: difficulty.labelEn }))}
               value={setup.difficulty}
-              onChange={difficulty => setSetup(current => ({ ...current, difficulty }))}
+              onChange={difficulty => changeSetup({ difficulty })}
             />
             <p className="t-ui terrace-difficulty__line" aria-live="polite">{DIFFICULTY_LINES[setup.difficulty]}</p>
             <GuidedNightSwitch
               checked={guided}
               onChange={next => {
+                if (startingRef.current) return;
                 setGuided(next);
                 writeGuidedNight(principalId, next);
               }}
@@ -302,8 +362,9 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
                 models={availableExpressionModels}
                 selectedModel={setup.expressionModel}
                 onSelect={expressionModel => {
+                  if (startingRef.current) return;
                   modelWasSelected.current = true;
-                  setSetup(current => ({ ...current, expressionModel }));
+                  changeSetup({ expressionModel });
                 }}
               />
               <Button ref={modelsButtonRef} variant="text" className="terrace-more__models" onClick={() => setShowModels(true)}>
@@ -334,20 +395,15 @@ const StartGameFlow: React.FC<StartGameFlowProps> = ({
         </div>
 
         <footer className="terrace__footer">
-          <p className="t-ui terrace__summary">{describeSetup(setup)}</p>
+          <p className="t-ui terrace__summary" aria-live="polite">
+            {isAwaitingModels ? 'Getting AI players ready…' : describeSetup(setup)}
+          </p>
           <Button
             variant="seal"
             size="lg"
             className="terrace__start"
             disabled={isStarting}
-            onClick={event => {
-              const confirmOnce = confirmOnceRef.current;
-              const accepted = confirmOnce ? pressStart(setup, confirmOnce, startingRef) : false;
-              if (accepted) {
-                event.currentTarget.disabled = true;
-                setIsStarting(true);
-              }
-            }}
+            onClick={start}
           >
             {isStarting ? 'Starting game…' : 'Start Game'}
           </Button>

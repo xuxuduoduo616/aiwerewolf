@@ -13,6 +13,8 @@ import { mapGameSetupToConfig, type GameSetup } from '../lobbyFeatures';
 import StartGameFlow, {
   DIFFICULTY_LINES,
   ExpressionModelSelector,
+  START_DISCOVERY_WAIT_MS,
+  awaitModelsForStart,
   createSinglePlayerConfirmation,
   describeSetup,
   pressStart,
@@ -233,6 +235,31 @@ describe('Star Terrace (StartGameFlow)', () => {
     const rejected = { current: false };
     expect(pressStart({ ...setup, boardId: 'limited' as GameSetup['boardId'] }, createSinglePlayerConfirmation(onConfirm), rejected)).toBe(false);
     expect(rejected.current).toBe(false);
+  });
+});
+
+describe('start pressed during model discovery', () => {
+  it('hands the discovered models to the start', async () => {
+    const models = getAvailableExpressionModels({
+      default_model: 'deepseek-flash',
+      models: [{ id: 'deepseek-flash', label: 'Flash' }],
+      verified_models: ['deepseek-flash'],
+    });
+    expect(await awaitModelsForStart(Promise.resolve(models))).toBe(models);
+  });
+
+  it('stops waiting at the limit and starts with the conservative catalog', async () => {
+    vi.useFakeTimers();
+    try {
+      const settled = vi.fn();
+      void awaitModelsForStart(new Promise(() => undefined)).then(settled);
+      await vi.advanceTimersByTimeAsync(START_DISCOVERY_WAIT_MS - 1);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledWith(getAvailableExpressionModels(null));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
