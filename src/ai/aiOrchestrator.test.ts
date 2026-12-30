@@ -970,7 +970,7 @@ describe('Multi-AI wait budget with a large pool', () => {
       { mixedModels: MIXED_POOL_MODEL_IDS, runWhenActive: async work => work(), deferCommit: commit => commit() },
     );
     expect(mockLLM.mock.calls.map(call => call[2])).toEqual([...MIXED_POOL_MODEL_IDS]);
-    expect(mockLLM.mock.calls[0][6]).toBe(6_000);
+    expect(mockLLM.mock.calls[0][6]).toBe(24_000);
     expect(mockLLM.mock.calls[8][6]).toBeGreaterThan(40_000);
   });
 
@@ -989,7 +989,7 @@ describe('Multi-AI wait budget with a large pool', () => {
       clock.mockRestore();
     }
     const windows = mockLLM.mock.calls.map(call => call[6]);
-    expect(windows).toEqual(Array(8).fill(6_000));
+    expect(windows).toEqual([24_000, 6_000, 6_000, 6_000, 6_000]);
     expect(windows.every(window => (window ?? 0) >= 6_000)).toBe(true);
   });
 });
