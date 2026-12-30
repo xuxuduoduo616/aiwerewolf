@@ -13,6 +13,7 @@ Status: complete and deployed.
 - Responsive desktop, tablet, and mobile interface
 - English application chrome
 - Guest trial, email/password and email-code authentication, profiles, and game records
+- Ink-wash arrival, village, Star Terrace, Village Folk, and Your Lodging
 - Netlify production deployment and build verification
 
 ## v1.1 - AI Quality
@@ -37,7 +38,7 @@ Release gate: dialogue evaluation must preserve legal game knowledge, avoid inve
 
 ## v1.2 - Social Foundation
 
-Status: planned; current lobby social surfaces are previews only.
+Status: planned; current village social surfaces are previews only.
 
 - User-owned profiles and privacy controls
 - Friend requests, blocking, and reporting
