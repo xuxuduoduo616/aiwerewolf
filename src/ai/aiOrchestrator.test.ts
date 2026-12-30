@@ -16,6 +16,7 @@ import { pickSpeech, pickWolfNightSpeech } from '../services/speechLibrary';
 import { detectNameViolations } from '../diagnostics/nameDetector';
 import { generateSpeechWithLLM, generateWolfChatWithLLM } from './geminiAdapter';
 import { globalBeliefTracker } from './beliefTracker';
+import { MIXED_POOL_MODEL_IDS } from './modelCatalog';
 
 /**
  * Tests for lobby-language-authority: the game language captured at startGame
@@ -957,5 +958,38 @@ describe('Multi-AI soft-tier Doubao downgrade alignment (TODO-05)', () => {
     expect(partialChat.map(entry => entry.speakerId)).toEqual([2, 3, 4]);
     expect(partialChat[0].dialogueSource).toEqual({ model: 'doubao-seed-1.6-flash', fallback: true });
     expect(partialChat.slice(1).every(entry => entry.dialogueSource?.model === 'local' && entry.message.trim())).toBe(true);
+  });
+});
+
+describe('Multi-AI wait budget with a large pool', () => {
+  it('leaves the first model a full attempt when nine models are verified', async () => {
+    const players = makeBoard();
+    const speaker = { ...players[7], aiAssignedModel: 'claude-haiku-5-5' as const };
+    await generateAIDialogue(
+      speaker, players, [], GamePhase.DAY_DISCUSSION, [], 1, null, [], emptyNight, 'en',
+      { mixedModels: MIXED_POOL_MODEL_IDS, runWhenActive: async work => work(), deferCommit: commit => commit() },
+    );
+    expect(mockLLM.mock.calls.map(call => call[2])).toEqual([...MIXED_POOL_MODEL_IDS]);
+    expect(mockLLM.mock.calls[0][6]).toBe(24_000);
+    expect(mockLLM.mock.calls[8][6]).toBeGreaterThan(40_000);
+  });
+
+  it('still gives later models a usable window after slow failures', async () => {
+    const players = makeBoard();
+    const speaker = { ...players[7], aiAssignedModel: 'claude-haiku-5-5' as const };
+    let now = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    mockLLM.mockImplementation(async (...call) => { now += call[6] ?? 0; return null; });
+    try {
+      await generateAIDialogue(
+        speaker, players, [], GamePhase.DAY_DISCUSSION, [], 1, null, [], emptyNight, 'en',
+        { mixedModels: MIXED_POOL_MODEL_IDS, runWhenActive: async work => work(), deferCommit: commit => commit() },
+      );
+    } finally {
+      clock.mockRestore();
+    }
+    const windows = mockLLM.mock.calls.map(call => call[6]);
+    expect(windows).toEqual([24_000, 6_000, 6_000, 6_000, 6_000]);
+    expect(windows.every(window => (window ?? 0) >= 6_000)).toBe(true);
   });
 });

@@ -99,6 +99,47 @@ const MODEL_REGISTRY = Object.freeze({
     timeout: 20000,
     maxRetries: 0,
   }),
+  'claude-haiku-5-5': Object.freeze({
+    model: 'claude-haiku-5-5',
+    label: 'Claude Haiku 5.5',
+    provider: 'anthropic',
+    // Anthropic standard rates up to 100K input tokens, checked 2026-12-30.
+    inputCostPer1kTokens: 0.0001,
+    outputCostPer1kTokens: 0.0005,
+    // Thinking counts toward this limit.
+    maxOutputTokens: 2048,
+    timeout: 20000,
+    maxRetries: 0,
+  }),
+  'gpt-6-luna': Object.freeze({
+    model: 'gpt-6-luna',
+    label: 'GPT-6 Luna',
+    provider: 'openai',
+    effort: 'low',
+    // OpenAI standard short-context rates, checked 2026-12-30.
+    inputCostPer1kTokens: 0.0001,
+    outputCostPer1kTokens: 0.0005,
+    // Reasoning counts toward this limit.
+    maxOutputTokens: 2048,
+    timeout: 20000,
+    maxRetries: 0,
+  }),
+  'grok-4.3': Object.freeze({
+    model: 'grok-4.3',
+    label: 'Grok 4.3',
+    provider: 'xai',
+    // Grok's output limit excludes reasoning tokens, so reasoning stays off
+    // to keep the cost of a call bounded.
+    effort: 'none',
+    // Standard rates below 200K input tokens, checked 2026-12-30.
+    inputCostPer1kTokens: 0.00125,
+    outputCostPer1kTokens: 0.0025,
+    maxOutputTokens: 768,
+    // Covers the largest accepted prompt at three UTF-8 bytes per character.
+    costCeilingUsd: 0.03,
+    timeout: 20000,
+    maxRetries: 0,
+  }),
   'local-fallback': Object.freeze({ model: 'local-fallback', timeout: 0, maxRetries: 0 }),
 });
 
@@ -116,6 +157,15 @@ const DOUBAO_MODEL = 'doubao-seed-1.6-flash';
 const DOUBAO_MODEL_IDS = Object.freeze([DOUBAO_MODEL, 'doubao-seed-character', 'doubao-seed-2.1-lite']);
 const isDoubaoModel = id => DOUBAO_MODEL_IDS.includes(id);
 const ARK_BASE_URL = 'https://ark.cn-beijing.volces.com/api/v3';
+// Netlify AI Gateway injects each key and base URL unless the owner set their own.
+const GATEWAY_PROVIDERS = Object.freeze({
+  anthropic: Object.freeze({ keyEnv: 'ANTHROPIC_API_KEY', urlEnv: 'ANTHROPIC_BASE_URL', defaultUrl: 'https://api.anthropic.com' }),
+  openai: Object.freeze({ keyEnv: 'OPENAI_API_KEY', urlEnv: 'OPENAI_BASE_URL', defaultUrl: 'https://api.openai.com' }),
+  xai: Object.freeze({ keyEnv: 'XAI_API_KEY', urlEnv: 'XAI_BASE_URL', defaultUrl: 'https://api.grok.com' }),
+});
+const GATEWAY_MODEL_IDS = Object.freeze(Object.keys(MODEL_REGISTRY).filter(id => MODEL_REGISTRY[id].provider));
+const isGatewayModel = id => GATEWAY_MODEL_IDS.includes(id);
+const ANTHROPIC_VERSION = '2023-06-01';
 const DIFFICULTY_PROFILES = Object.freeze({
   easy: Object.freeze({ model: 'deepseek-flash', effort: 'low', maxTokens: 1024 }),
   normal: Object.freeze({ model: 'deepseek-flash', effort: 'high', maxTokens: 1536 }),
@@ -143,6 +193,7 @@ const DEEPSEEK_FALLBACK_MIN_REMAINING_MS = 8000;
 let capabilityCache = null;
 let deepseekCapabilityCache = null;
 let doubaoCapabilityCache = null;
+let gatewayCapabilityCache = null;
 const probes = new Map();
 const circuits = new Map();
 const requestCounters = new Map();
@@ -336,22 +387,49 @@ const sharedProbe = async (catalog, deadline, probe, unavailable) => {
   }
 };
 
-// AI Gateway publishes Gemini discovery separately from its inference proxy.
+const gatewayAccess = (provider) => {
+  const { keyEnv, urlEnv, defaultUrl } = GATEWAY_PROVIDERS[provider];
+  const gatewayKey = process.env.NETLIFY_AI_GATEWAY_KEY || '';
+  const gatewayUrl = process.env.NETLIFY_AI_GATEWAY_URL || '';
+  const ownKey = process.env[keyEnv] || '';
+  const ownUrl = process.env[urlEnv] || '';
+  const key = ownKey || (gatewayUrl ? gatewayKey : '');
+  if (!key) return null;
+  const configuredUrl = ownKey ? ownUrl : gatewayUrl;
+  const viaGateway = Boolean(configuredUrl) && (gatewayKey ? key === gatewayKey : configuredUrl.includes('/.netlify/ai'));
+  // Injected and hand-written base URLs differ on the trailing slash and /v1.
+  const baseUrl = (configuredUrl || defaultUrl).replace(/\/+$/, '').replace(/\/v1$/, '');
+  return { key, baseUrl, viaGateway };
+};
+
+const gatewayJson = (provider, path, options, deadline, limitMs) => {
+  const access = gatewayAccess(provider);
+  if (!access) throw new Error('unavailable');
+  const auth = provider === 'anthropic'
+    ? { 'x-api-key': access.key, 'anthropic-version': ANTHROPIC_VERSION }
+    : { Authorization: 'Bearer ' + access.key };
+  return providerJson(access.baseUrl + '/v1' + path, {
+    ...options,
+    headers: { ...auth, 'Content-Type': 'application/json' },
+  }, deadline, limitMs);
+};
+
+// AI Gateway publishes discovery separately from its inference proxy.
+const gatewayCatalog = deadline => sharedProbe('ai-gateway', deadline, own => providerJson(AI_GATEWAY_PROVIDERS_URL, {
+  method: 'GET',
+  headers: { Accept: 'application/json' },
+}, own, CAPABILITY_TIMEOUT_MS), null);
+const gatewayListedModels = (catalog, provider) => {
+  const models = catalog?.providers?.[provider]?.models;
+  return Array.isArray(models)
+    ? new Set(models)
+    : (models && typeof models === 'object' ? new Set(Object.keys(models)) : new Set());
+};
+
 const gatewayGeminiModels = async (deadline) => {
   if (!process.env.GOOGLE_GEMINI_BASE_URL) return [];
-  try {
-    const result = await providerJson(AI_GATEWAY_PROVIDERS_URL, {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    }, deadline, CAPABILITY_TIMEOUT_MS);
-    const models = result?.providers?.gemini?.models;
-    const listed = Array.isArray(models)
-      ? new Set(models)
-      : (models && typeof models === 'object' ? new Set(Object.keys(models)) : new Set());
-    return GEMINI_MODEL_IDS.filter(id => listed.has(id));
-  } catch {
-    return [];
-  }
+  const listed = gatewayListedModels(await gatewayCatalog(deadline), 'gemini');
+  return GEMINI_MODEL_IDS.filter(id => listed.has(id));
 };
 
 const probeGeminiModels = async (deadline) => {
@@ -433,24 +511,59 @@ const verifiedDoubaoModels = async (deadline) => {
   return sharedProbe('doubao', deadline, probeDoubaoModels, []);
 };
 
+const probeGatewayProvider = async (provider, deadline) => {
+  const access = gatewayAccess(provider);
+  if (!access) return { models: [], failed: false };
+  const ids = GATEWAY_MODEL_IDS.filter(id => MODEL_REGISTRY[id].provider === provider);
+  try {
+    let listed;
+    if (access.viaGateway) {
+      const catalog = await gatewayCatalog(deadline);
+      if (!catalog) return { models: [], failed: true };
+      listed = gatewayListedModels(catalog, provider);
+    } else {
+      const path = provider === 'anthropic' ? '/models?limit=1000' : '/models';
+      const result = await gatewayJson(provider, path, { method: 'GET' }, deadline, CAPABILITY_TIMEOUT_MS);
+      if (!Array.isArray(result?.data)) return { models: [], failed: true };
+      listed = new Set(result.data.map(model => model?.id));
+    }
+    return { models: ids.filter(id => listed.has(id)), failed: false };
+  } catch {
+    return { models: [], failed: true };
+  }
+};
+const probeGatewayModels = async (deadline) => {
+  const results = await Promise.all(Object.keys(GATEWAY_PROVIDERS).map(provider => probeGatewayProvider(provider, deadline)));
+  const models = results.flatMap(result => result.models);
+  if (models.length && !results.some(result => result.failed)) gatewayCapabilityCache = { at: Date.now(), models };
+  return models;
+};
+const verifiedGatewayModels = async (deadline) => {
+  if (!Object.keys(GATEWAY_PROVIDERS).some(gatewayAccess)) return [];
+  if (gatewayCapabilityCache && Date.now() - gatewayCapabilityCache.at < CAPABILITY_CACHE_MS) return gatewayCapabilityCache.models;
+  return sharedProbe('gateway-models', deadline, probeGatewayModels, []);
+};
+
 const capabilities = async (deadline) => {
-  const [gemini, deepseek, doubao] = await Promise.all([
+  const [gemini, deepseek, doubao, gateway] = await Promise.all([
     verifiedCapabilities(deadline),
     verifiedDeepseekModels(deadline),
     verifiedDoubaoModels(deadline),
+    verifiedGatewayModels(deadline),
   ]);
   const base = gemini || fallbackCapabilities();
-  const doubaoEntries = doubao.map(id => ({ id, label: MODEL_REGISTRY[id].label }));
+  const others = [...doubao, ...gateway];
+  const otherEntries = others.map(id => ({ id, label: MODEL_REGISTRY[id].label }));
   if (!deepseek.length) {
-    return doubao.length ? { ...base, verified_models: [...base.verified_models, ...doubao], models: [...base.models, ...doubaoEntries] } : base;
+    return others.length ? { ...base, verified_models: [...base.verified_models, ...others], models: [...base.models, ...otherEntries] } : base;
   }
   return {
     default_model: deepseek.length === DEEPSEEK_MODELS.length ? DEEPSEEK_AUTO : deepseek[0],
-    verified_models: [...deepseek, ...doubao, ...base.verified_models],
+    verified_models: [...deepseek, ...others, ...base.verified_models],
     models: [
       ...(deepseek.length === DEEPSEEK_MODELS.length ? [{ id: DEEPSEEK_AUTO, label: 'Automatic · DeepSeek by difficulty' }] : []),
       ...deepseek.map(id => ({ id, label: id === 'deepseek-flash' ? 'DeepSeek V4.1 Flash' : 'DeepSeek V4 Pro' })),
-      ...doubaoEntries,
+      ...otherEntries,
       ...base.models,
     ],
   };
@@ -628,10 +741,81 @@ const tryGemini = async (model, request, reservation) => {
   return text;
 };
 
+const GATEWAY_JSON_INSTRUCTION = 'Return exactly one complete JSON object matching the requested game dialogue schema. Do not include markdown fences, notes, or reasoning in the answer.';
+const listOf = value => (Array.isArray(value) ? value : []);
+
+const completeClaudeText = (response) => {
+  const blocks = listOf(response?.content);
+  const text = blocks.filter(block => block?.type === 'text' && typeof block.text === 'string').map(block => block.text).join('');
+  if (response?.stop_reason === 'max_tokens') {
+    throw new Error(!text.trim() && blocks.some(block => block?.type === 'thinking') ? 'reasoning-exhausted' : 'truncated-response');
+  }
+  if (response?.stop_reason !== 'end_turn' || !text.trim()) throw new Error('incomplete-response');
+  return text;
+};
+// Claude reports cached input apart from input_tokens.
+const claudeUsage = (usage) => {
+  const cached = [usage?.cache_creation_input_tokens ?? 0, usage?.cache_read_input_tokens ?? 0];
+  return {
+    input: isTokenCount(usage?.input_tokens) && cached.every(isTokenCount) ? usage.input_tokens + cached[0] + cached[1] : null,
+    output: usage?.output_tokens,
+  };
+};
+
+const completeResponsesText = (response) => {
+  const items = listOf(response?.output);
+  const text = items.filter(item => item?.type === 'message')
+    .flatMap(item => listOf(item.content))
+    .filter(part => part?.type === 'output_text' && typeof part.text === 'string')
+    .map(part => part.text).join('');
+  if (response?.status === 'incomplete' && response.incomplete_details?.reason === 'max_output_tokens') {
+    throw new Error(!text.trim() && items.some(item => item?.type === 'reasoning') ? 'reasoning-exhausted' : 'truncated-response');
+  }
+  if (response?.status !== 'completed' || !text.trim()) throw new Error('incomplete-response');
+  return text;
+};
+// Grok can report reasoning outside output_tokens; total_tokens includes it.
+const responsesUsage = (usage) => {
+  const input = usage?.input_tokens;
+  const output = usage?.output_tokens;
+  if (!isTokenCount(input) || !isTokenCount(output)) return { input: null, output: null };
+  return { input, output: isTokenCount(usage.total_tokens) ? Math.max(output, usage.total_tokens - input) : output };
+};
+
+const tryGatewayModel = async (model, request, reservation) => {
+  const cfg = MODEL_REGISTRY[model];
+  const claude = cfg.provider === 'anthropic';
+  const instruction = systemInstruction(request, GATEWAY_JSON_INSTRUCTION);
+  const body = claude ? {
+    model,
+    max_tokens: cfg.maxOutputTokens,
+    system: instruction,
+    messages: [{ role: 'user', content: request.prompt }],
+    output_config: { effort: 'low' },
+  } : {
+    model,
+    // JSON mode requires the word JSON inside an input message.
+    input: [{ role: 'system', content: instruction }, { role: 'user', content: request.prompt }],
+    max_output_tokens: cfg.maxOutputTokens,
+    reasoning: { effort: cfg.effort },
+    store: false,
+    ...(request.responseMimeType === 'application/json' ? { text: { format: { type: 'json_object' } } } : {}),
+  };
+  const response = await gatewayJson(cfg.provider, claude ? '/messages' : '/responses', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  }, request.deadline, cfg.timeout);
+  const text = await normalizeText(claude ? completeClaudeText(response) : completeResponsesText(response), request);
+  await settleUsage(model, claude ? claudeUsage(response.usage) : responsesUsage(response.usage), cfg.maxOutputTokens, request, reservation);
+  return text;
+};
+
 const attempt = async (model, request, profile, enforceSoftTier) => {
   const gemini = isGeminiModel(model);
   const doubao = isDoubaoModel(model);
-  const key = gemini ? getApiKey() : doubao ? process.env.ARK_API_KEY : process.env.DEEPSEEK_API_KEY;
+  const gateway = isGatewayModel(model);
+  const key = gemini ? getApiKey() : doubao ? process.env.ARK_API_KEY
+    : gateway ? gatewayAccess(MODEL_REGISTRY[model].provider)?.key : process.env.DEEPSEEK_API_KEY;
   if (!key) return { text: null, skipped: 'no-key' };
   if (!circuitAllows(model)) return { text: null, skipped: 'circuit' };
 
@@ -645,7 +829,8 @@ const attempt = async (model, request, profile, enforceSoftTier) => {
     incrementCounter(model);
     const outcome = gemini ? { text: await tryGemini(model, request, reservation) }
       : doubao ? await tryDoubao(model, request, reservation, enforceSoftTier)
-        : { text: await tryDeepseek(model, profile, request, reservation) };
+        : gateway ? { text: await tryGatewayModel(model, request, reservation) }
+          : { text: await tryDeepseek(model, profile, request, reservation) };
     if (outcome.text) recordCircuitSuccess(model);
     return outcome;
   } catch (error) {
@@ -751,7 +936,7 @@ const parseRequest = (rawBody) => {
   if (!rawPrompt.trim()) throw new AdapterError(400, 'MISSING_PROMPT');
   const requested = body.model || body.provider || PRIMARY_MODEL;
   if (!isGeminiModel(requested) && requested !== DEEPSEEK_AUTO
-    && !isDoubaoModel(requested) && !DEEPSEEK_MODELS.includes(requested)) {
+    && !isDoubaoModel(requested) && !isGatewayModel(requested) && !DEEPSEEK_MODELS.includes(requested)) {
     throw new AdapterError(400, 'INVALID_MODEL');
   }
   const difficulty = body.difficulty === undefined ? 'normal' : body.difficulty;
@@ -786,7 +971,7 @@ const generationResult = async (event, headers, deadline, startedAt, day) => {
     const ip = guardStore.clientIpFromHeaders(event.headers, event.platformIp);
     const dryRun = process.env.ADAPTER_DRY_RUN === 'true' && !guardStore.isProductionRuntime();
     if (dryRun) {
-      const inputTokens = profile || isDoubaoModel(initialModel)
+      const inputTokens = profile || isDoubaoModel(initialModel) || isGatewayModel(initialModel)
         ? promptBytes({ prompt }) : estimateTokens(prompt);
       return jsonResult(200, headers, {
         text: '[dry-run] mock response',
@@ -807,7 +992,8 @@ const generationResult = async (event, headers, deadline, startedAt, day) => {
       deadline: routeDeadline,
       prompt,
       responseMimeType,
-      ceilingUsd: profile ? DEEPSEEK_COST_CEILING_PER_CALL : COST_CEILING_PER_CALL,
+      ceilingUsd: profile ? DEEPSEEK_COST_CEILING_PER_CALL
+        : MODEL_REGISTRY[initialModel].costCeilingUsd ?? COST_CEILING_PER_CALL,
       reservedUsd: 0,
       costEstimate: 0,
       ipSoftLimitReached: false,
@@ -883,12 +1069,14 @@ exports.classifyError = classifyError;
 exports.parseJsonObject = parseJsonObject;
 exports.DOUBAO_MODEL = DOUBAO_MODEL;
 exports.DOUBAO_MODEL_IDS = DOUBAO_MODEL_IDS;
+exports.GATEWAY_MODEL_IDS = GATEWAY_MODEL_IDS;
 exports.getRequestCounters = () => Object.fromEntries(requestCounters);
 exports.getCircuitState = () => Object.fromEntries(circuits);
 exports.resetAdapterState = () => {
   capabilityCache = null;
   deepseekCapabilityCache = null;
   doubaoCapabilityCache = null;
+  gatewayCapabilityCache = null;
   probes.clear();
   circuits.clear();
   requestCounters.clear();

@@ -17,7 +17,8 @@ version IDs and billed rates against the Ark console. Each request has a
 browser timeout.
 
 Multi-AI Models assigns stable seats from the verified subset of Gemini 3.6
-Flash, Gemini 3.8 Flash, DeepSeek Flash, DeepSeek V4 Pro and the three Doubao routes. Each
+Flash, Gemini 3.8 Flash, DeepSeek Flash, the three Doubao routes, Claude Haiku 5.5,
+GPT-6 Luna, and Grok 4.3. Each
 discovered Doubao route is also available individually under the **Single-Model Options** disclosure entry alongside Gemini 2.5 Flash. Difficulty does not
 change a Doubao request.
 
